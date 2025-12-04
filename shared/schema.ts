@@ -56,6 +56,16 @@ export const screenMedia = pgTable("screen_media", {
   orderIndex: integer("order_index").notNull().default(0),
 });
 
+export const mediaSchedules = pgTable("media_schedules", {
+  id: serial("id").primaryKey(),
+  screenMediaId: integer("screen_media_id").notNull().references(() => screenMedia.id, { onDelete: "cascade" }),
+  daysOfWeek: integer("days_of_week").array().notNull(),
+  startTime: text("start_time").notNull(),
+  endTime: text("end_time").notNull(),
+  isEnabled: boolean("is_enabled").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const scheduleRules = pgTable("schedule_rules", {
   id: serial("id").primaryKey(),
   screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
@@ -114,7 +124,7 @@ export const mediaRelations = relations(media, ({ many, one }) => ({
   }),
 }));
 
-export const screenMediaRelations = relations(screenMedia, ({ one }) => ({
+export const screenMediaRelations = relations(screenMedia, ({ one, many }) => ({
   screen: one(screens, {
     fields: [screenMedia.screenId],
     references: [screens.id],
@@ -122,6 +132,14 @@ export const screenMediaRelations = relations(screenMedia, ({ one }) => ({
   media: one(media, {
     fields: [screenMedia.mediaId],
     references: [media.id],
+  }),
+  schedules: many(mediaSchedules),
+}));
+
+export const mediaSchedulesRelations = relations(mediaSchedules, ({ one }) => ({
+  screenMedia: one(screenMedia, {
+    fields: [mediaSchedules.screenMediaId],
+    references: [screenMedia.id],
   }),
 }));
 
@@ -191,6 +209,11 @@ export const insertScheduleRuleSchema = createInsertSchema(scheduleRules).omit({
   updatedAt: true,
 });
 
+export const insertMediaScheduleSchema = createInsertSchema(mediaSchedules).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertPlaybackEventSchema = createInsertSchema(playbackEvents).omit({
   id: true,
   createdAt: true,
@@ -224,20 +247,29 @@ export type ScreenMedia = typeof screenMedia.$inferSelect;
 export type InsertScheduleRule = z.infer<typeof insertScheduleRuleSchema>;
 export type ScheduleRule = typeof scheduleRules.$inferSelect;
 
+export type InsertMediaSchedule = z.infer<typeof insertMediaScheduleSchema>;
+export type MediaSchedule = typeof mediaSchedules.$inferSelect;
+
 export type InsertPlaybackEvent = z.infer<typeof insertPlaybackEventSchema>;
 export type PlaybackEvent = typeof playbackEvents.$inferSelect;
 
 export type InsertScreenStatusEvent = z.infer<typeof insertScreenStatusEventSchema>;
 export type ScreenStatusEvent = typeof screenStatusEvents.$inferSelect;
 
+export type MediaWithSchedule = Media & { 
+  orderIndex: number;
+  screenMediaId: number;
+  schedules: MediaSchedule[];
+};
+
 export type ScreenWithMedia = Screen & {
-  playlist: (Media & { orderIndex: number })[];
+  playlist: MediaWithSchedule[];
   scheduleRules: ScheduleRule[];
 };
 
 export type PlayerConfig = {
   screen: Screen;
-  playlist: (Media & { orderIndex: number })[];
+  playlist: MediaWithSchedule[];
   scheduleRules: ScheduleRule[];
   isScheduleActive: boolean;
   timezone: string;
