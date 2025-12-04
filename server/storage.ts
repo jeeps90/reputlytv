@@ -1,15 +1,16 @@
 import { 
   users, screens, media, screenMedia, scheduleRules, organizations,
-  playbackEvents, screenStatusEvents,
+  playbackEvents, screenStatusEvents, mediaSchedules,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
   type ScreenMedia, type InsertScreenMedia,
   type ScheduleRule, type InsertScheduleRule,
-  type ScreenWithMedia,
+  type ScreenWithMedia, type MediaWithSchedule,
   type Organization, type InsertOrganization,
   type PlaybackEvent, type InsertPlaybackEvent,
-  type ScreenStatusEvent, type InsertScreenStatusEvent
+  type ScreenStatusEvent, type InsertScreenStatusEvent,
+  type MediaSchedule, type InsertMediaSchedule
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, lt, isNull, gte, count, sql } from "drizzle-orm";
@@ -59,6 +60,13 @@ export interface IStorage {
   getScheduleRules(screenId: number): Promise<ScheduleRule[]>;
   createScheduleRule(rule: InsertScheduleRule): Promise<ScheduleRule>;
   deleteScheduleRule(id: number): Promise<void>;
+  
+  getMediaSchedules(screenMediaId: number): Promise<MediaSchedule[]>;
+  getMediaSchedulesByScreen(screenId: number): Promise<MediaSchedule[]>;
+  createMediaSchedule(schedule: InsertMediaSchedule): Promise<MediaSchedule>;
+  updateMediaSchedule(id: number, schedule: Partial<InsertMediaSchedule>): Promise<MediaSchedule | undefined>;
+  deleteMediaSchedule(id: number): Promise<void>;
+  getScreenMediaId(screenId: number, mediaId: number): Promise<number | undefined>;
   
   updateScreenHeartbeat(screenId: number): Promise<void>;
   updateScreensOnlineStatus(): Promise<void>;
@@ -253,7 +261,7 @@ export class DatabaseStorage implements IStorage {
     await db.delete(media).where(eq(media.id, id));
   }
 
-  async getScreenMedia(screenId: number): Promise<(Media & { orderIndex: number })[]> {
+  async getScreenMedia(screenId: number): Promise<MediaWithSchedule[]> {
     const result = await db
       .select({
         id: media.id,
@@ -265,13 +273,19 @@ export class DatabaseStorage implements IStorage {
         organizationId: media.organizationId,
         createdAt: media.createdAt,
         orderIndex: screenMedia.orderIndex,
+        screenMediaId: screenMedia.id,
       })
       .from(screenMedia)
       .innerJoin(media, eq(screenMedia.mediaId, media.id))
       .where(eq(screenMedia.screenId, screenId))
       .orderBy(screenMedia.orderIndex);
     
-    return result;
+    const allSchedules = await this.getMediaSchedulesByScreen(screenId);
+    
+    return result.map(item => ({
+      ...item,
+      schedules: allSchedules.filter(s => s.screenMediaId === item.screenMediaId),
+    }));
   }
 
   async addMediaToScreen(screenId: number, mediaIds: number[]): Promise<void> {
@@ -334,6 +348,44 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScheduleRule(id: number): Promise<void> {
     await db.delete(scheduleRules).where(eq(scheduleRules.id, id));
+  }
+
+  async getMediaSchedules(screenMediaId: number): Promise<MediaSchedule[]> {
+    return db.select().from(mediaSchedules).where(eq(mediaSchedules.screenMediaId, screenMediaId));
+  }
+
+  async getMediaSchedulesByScreen(screenId: number): Promise<MediaSchedule[]> {
+    const screenMediaItems = await db.select({ id: screenMedia.id }).from(screenMedia).where(eq(screenMedia.screenId, screenId));
+    const screenMediaIds = screenMediaItems.map(item => item.id);
+    
+    if (screenMediaIds.length === 0) return [];
+    
+    const result = await db.select().from(mediaSchedules);
+    return result.filter(schedule => screenMediaIds.includes(schedule.screenMediaId));
+  }
+
+  async createMediaSchedule(schedule: InsertMediaSchedule): Promise<MediaSchedule> {
+    const [created] = await db.insert(mediaSchedules).values(schedule).returning();
+    return created;
+  }
+
+  async updateMediaSchedule(id: number, scheduleUpdate: Partial<InsertMediaSchedule>): Promise<MediaSchedule | undefined> {
+    const [updated] = await db.update(mediaSchedules)
+      .set(scheduleUpdate)
+      .where(eq(mediaSchedules.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteMediaSchedule(id: number): Promise<void> {
+    await db.delete(mediaSchedules).where(eq(mediaSchedules.id, id));
+  }
+
+  async getScreenMediaId(screenId: number, mediaId: number): Promise<number | undefined> {
+    const [result] = await db.select({ id: screenMedia.id })
+      .from(screenMedia)
+      .where(and(eq(screenMedia.screenId, screenId), eq(screenMedia.mediaId, mediaId)));
+    return result?.id;
   }
 
   async updateScreenHeartbeat(screenId: number): Promise<void> {
