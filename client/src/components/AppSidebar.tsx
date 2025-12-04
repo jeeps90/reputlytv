@@ -1,11 +1,12 @@
 import { useLocation, Link } from "wouter";
-import { Monitor, ImageIcon, LayoutDashboard, LogOut } from "lucide-react";
+import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -13,6 +14,7 @@ import {
   SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 const navItems = [
   {
@@ -29,6 +31,24 @@ const navItems = [
     title: "Media",
     url: "/media",
     icon: ImageIcon,
+  },
+  {
+    title: "Analytics",
+    url: "/analytics",
+    icon: BarChart3,
+  },
+];
+
+const adminNavItems = [
+  {
+    title: "Users",
+    url: "/users",
+    icon: Users,
+  },
+  {
+    title: "Organizations",
+    url: "/organizations",
+    icon: Building2,
   },
 ];
 
@@ -73,11 +93,45 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        
+        {user?.role === "admin" && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Administration</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {adminNavItems.map((item) => {
+                  const isActive = location === item.url || location.startsWith(item.url);
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton 
+                        asChild
+                        data-active={isActive}
+                        className={isActive ? "bg-sidebar-accent text-sidebar-accent-foreground border-l-4 border-l-primary" : ""}
+                      >
+                        <Link href={item.url} data-testid={`link-nav-${item.title.toLowerCase()}`}>
+                          <item.icon className="w-4 h-4" />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-4">
         <div className="flex flex-col gap-3">
-          <div className="text-sm text-muted-foreground truncate">
-            {user?.email}
+          <div className="flex items-center gap-2">
+            <div className="text-sm text-muted-foreground truncate flex-1">
+              {user?.email}
+            </div>
+            {user?.role && (
+              <Badge variant="outline" className="text-xs capitalize">
+                {user.role}
+              </Badge>
+            )}
           </div>
           <Button
             variant="ghost"

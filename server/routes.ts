@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { 
-  insertScreenSchema, insertScheduleRuleSchema, loginSchema 
+  insertScreenSchema, insertScheduleRuleSchema, loginSchema, userRoles, type UserRole
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -13,6 +13,8 @@ declare module "express-session" {
   interface SessionData {
     userId: number;
     userEmail: string;
+    userRole: UserRole;
+    organizationId: number | null;
   }
 }
 
@@ -22,6 +24,21 @@ function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   }
   return res.status(401).json({ message: "Unauthorized" });
 }
+
+function requireRole(...allowedRoles: UserRole[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    if (!allowedRoles.includes(req.session.userRole)) {
+      return res.status(403).json({ message: "Forbidden: insufficient permissions" });
+    }
+    return next();
+  };
+}
+
+const isAdmin = requireRole("admin");
+const isEditorOrAdmin = requireRole("admin", "editor");
 
 function isScheduleActive(
   scheduleRules: { dayOfWeek: number; startTime: string; endTime: string }[],
@@ -97,8 +114,18 @@ export async function registerRoutes(
 
       req.session.userId = user.id;
       req.session.userEmail = user.email;
+      req.session.userRole = user.role as UserRole;
+      req.session.organizationId = user.organizationId;
       
-      return res.json({ user: { email: user.email } });
+      return res.json({ 
+        user: { 
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          organizationId: user.organizationId,
+        } 
+      });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid request data" });
@@ -118,21 +145,175 @@ export async function registerRoutes(
     });
   });
 
-  app.get("/api/auth/me", (req, res) => {
+  app.get("/api/auth/me", async (req, res) => {
     if (req.session.userId) {
-      return res.json({ user: { email: req.session.userEmail } });
+      const user = await storage.getUserById(req.session.userId);
+      if (user) {
+        return res.json({ 
+          user: { 
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            organizationId: user.organizationId,
+          } 
+        });
+      }
     }
     return res.status(401).json({ message: "Not authenticated" });
   });
 
+  app.get("/api/users", isAdmin, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      const allUsers = await storage.getAllUsers(organizationId);
+      return res.json(allUsers.map(u => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        role: u.role,
+        organizationId: u.organizationId,
+        createdAt: u.createdAt,
+      })));
+    } catch (error) {
+      console.error("Get users error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/users", isAdmin, async (req, res) => {
+    try {
+      const createUserSchema = z.object({
+        email: z.string().email(),
+        password: z.string().min(6),
+        name: z.string().optional(),
+        role: z.enum(userRoles).default("viewer"),
+      });
+      
+      const data = createUserSchema.parse(req.body);
+      
+      const existing = await storage.getUserByEmail(data.email);
+      if (existing) {
+        return res.status(400).json({ message: "User with this email already exists" });
+      }
+      
+      const user = await storage.createUser({
+        ...data,
+        organizationId: req.session.organizationId,
+      });
+      return res.status(201).json({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        organizationId: user.organizationId,
+        createdAt: user.createdAt,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Create user error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/users/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const updateUserSchema = z.object({
+        email: z.string().email().optional(),
+        password: z.string().min(6).optional(),
+        name: z.string().optional(),
+        role: z.enum(userRoles).optional(),
+      });
+      
+      const data = updateUserSchema.parse(req.body);
+      
+      const currentUser = await storage.getUserById(id);
+      if (!currentUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      if (currentUser.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Cannot modify user from another organization" });
+      }
+      
+      if (currentUser.role === "admin" && data.role && data.role !== "admin") {
+        const admins = (await storage.getAllUsers(organizationId)).filter(u => u.role === "admin");
+        if (admins.length <= 1) {
+          return res.status(400).json({ message: "Cannot remove the last admin" });
+        }
+      }
+      
+      const updated = await storage.updateUser(id, data);
+      if (!updated) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      return res.json({
+        id: updated.id,
+        email: updated.email,
+        name: updated.name,
+        role: updated.role,
+        organizationId: updated.organizationId,
+        createdAt: updated.createdAt,
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Update user error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/users/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      if (id === req.session.userId) {
+        return res.status(400).json({ message: "Cannot delete your own account" });
+      }
+      
+      const user = await storage.getUserById(id);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      if (user.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Cannot delete user from another organization" });
+      }
+      
+      if (user.role === "admin") {
+        const admins = (await storage.getAllUsers(organizationId)).filter(u => u.role === "admin");
+        if (admins.length <= 1) {
+          return res.status(400).json({ message: "Cannot delete the last admin" });
+        }
+      }
+      
+      await storage.deleteUser(id);
+      return res.status(204).send();
+    } catch (error) {
+      console.error("Delete user error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/dashboard", isAuthenticated, async (req, res) => {
     try {
-      const allScreens = await storage.getAllScreens();
-      const allMedia = await storage.getAllMedia();
+      const organizationId = req.session.organizationId;
+      await storage.updateScreensOnlineStatus();
+      const allScreens = await storage.getAllScreens(organizationId);
+      const allMedia = await storage.getAllMedia(organizationId);
       
       return res.json({
         totalScreens: allScreens.length,
         activeScreens: allScreens.filter(s => s.isActive).length,
+        onlineScreens: allScreens.filter(s => s.isOnline).length,
         totalMedia: allMedia.length,
         screens: allScreens,
         media: allMedia,
@@ -145,7 +326,8 @@ export async function registerRoutes(
 
   app.get("/api/screens", isAuthenticated, async (req, res) => {
     try {
-      const allScreens = await storage.getAllScreens();
+      const organizationId = req.session.organizationId;
+      const allScreens = await storage.getAllScreens(organizationId);
       return res.json(allScreens);
     } catch (error) {
       console.error("Get screens error:", error);
@@ -156,10 +338,15 @@ export async function registerRoutes(
   app.get("/api/screens/:id", isAuthenticated, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
       const screen = await storage.getScreenWithMedia(id);
       
       if (!screen) {
         return res.status(404).json({ message: "Screen not found" });
+      }
+      
+      if (screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
       }
       
       return res.json(screen);
@@ -169,10 +356,13 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens", isAuthenticated, async (req, res) => {
+  app.post("/api/screens", isEditorOrAdmin, async (req, res) => {
     try {
       const data = insertScreenSchema.parse(req.body);
-      const screen = await storage.createScreen(data);
+      const screen = await storage.createScreen({
+        ...data,
+        organizationId: req.session.organizationId,
+      });
       return res.status(201).json(screen);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -183,16 +373,21 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/screens/:id", isEditorOrAdmin, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
       const data = insertScreenSchema.partial().parse(req.body);
-      const screen = await storage.updateScreen(id, data);
       
-      if (!screen) {
+      const existing = await storage.getScreen(id);
+      if (!existing) {
         return res.status(404).json({ message: "Screen not found" });
       }
+      if (existing.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
+      const screen = await storage.updateScreen(id, data);
       return res.json(screen);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -203,9 +398,19 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/screens/:id", isEditorOrAdmin, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const existing = await storage.getScreen(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Screen not found" });
+      }
+      if (existing.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       await storage.deleteScreen(id);
       return res.status(204).send();
     } catch (error) {
@@ -214,10 +419,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens/:id/media", isAuthenticated, async (req, res) => {
+  app.post("/api/screens/:id/media", isEditorOrAdmin, async (req, res) => {
     try {
       const screenId = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
       const { mediaIds } = req.body as { mediaIds: number[] };
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
       if (!Array.isArray(mediaIds) || mediaIds.length === 0) {
         return res.status(400).json({ message: "mediaIds array is required" });
@@ -231,10 +442,17 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:screenId/media/:mediaId", isAuthenticated, async (req, res) => {
+  app.delete("/api/screens/:screenId/media/:mediaId", isEditorOrAdmin, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       await storage.removeMediaFromScreen(screenId, mediaId);
       return res.status(204).send();
     } catch (error) {
@@ -243,11 +461,17 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:screenId/media/:mediaId/reorder", isAuthenticated, async (req, res) => {
+  app.patch("/api/screens/:screenId/media/:mediaId/reorder", isEditorOrAdmin, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
+      const organizationId = req.session.organizationId;
       const { direction } = req.body as { direction: "up" | "down" };
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
       if (direction !== "up" && direction !== "down") {
         return res.status(400).json({ message: "direction must be 'up' or 'down'" });
@@ -261,9 +485,16 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens/:id/schedule", isAuthenticated, async (req, res) => {
+  app.post("/api/screens/:id/schedule", isEditorOrAdmin, async (req, res) => {
     try {
       const screenId = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       const data = insertScheduleRuleSchema.omit({ screenId: true }).parse(req.body);
       const rule = await storage.createScheduleRule({ ...data, screenId });
       return res.status(201).json(rule);
@@ -276,9 +507,17 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:screenId/schedule/:ruleId", isAuthenticated, async (req, res) => {
+  app.delete("/api/screens/:screenId/schedule/:ruleId", isEditorOrAdmin, async (req, res) => {
     try {
+      const screenId = parseInt(req.params.screenId);
       const ruleId = parseInt(req.params.ruleId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       await storage.deleteScheduleRule(ruleId);
       return res.status(204).send();
     } catch (error) {
@@ -289,7 +528,8 @@ export async function registerRoutes(
 
   app.get("/api/media", isAuthenticated, async (req, res) => {
     try {
-      const allMedia = await storage.getAllMedia();
+      const organizationId = req.session.organizationId;
+      const allMedia = await storage.getAllMedia(organizationId);
       return res.json(allMedia);
     } catch (error) {
       console.error("Get media error:", error);
@@ -297,9 +537,10 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/media", isAuthenticated, async (req, res) => {
+  app.post("/api/media", isEditorOrAdmin, async (req, res) => {
     try {
       const { uploadURL, filename, mimeType, size } = req.body;
+      const organizationId = req.session.organizationId;
       
       if (!uploadURL || !filename || !mimeType || !size) {
         return res.status(400).json({ message: "Missing required fields" });
@@ -315,6 +556,7 @@ export async function registerRoutes(
         url,
         mimeType,
         sizeBytes: size,
+        organizationId,
       });
       
       return res.status(201).json(mediaItem);
@@ -324,9 +566,19 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/media/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/media/:id", isEditorOrAdmin, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const mediaItem = await storage.getMedia(id);
+      if (!mediaItem) {
+        return res.status(404).json({ message: "Media not found" });
+      }
+      if (mediaItem.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       await storage.deleteMedia(id);
       return res.status(204).send();
     } catch (error) {
@@ -335,7 +587,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/objects/upload", isAuthenticated, async (req, res) => {
+  app.post("/api/objects/upload", isEditorOrAdmin, async (req, res) => {
     try {
       const objectStorageService = new ObjectStorageService();
       const uploadURL = await objectStorageService.getObjectEntityUploadURL();
@@ -401,6 +653,236 @@ export async function registerRoutes(
       });
     } catch (error) {
       console.error("Get player config error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/heartbeat/:token", async (req, res) => {
+    try {
+      const { token } = req.params;
+      const screen = await storage.getScreenByToken(token);
+      
+      if (!screen) {
+        return res.status(404).json({ message: "Screen not found" });
+      }
+
+      await storage.updateScreenHeartbeat(screen.id);
+      return res.json({ success: true, timestamp: new Date().toISOString() });
+    } catch (error) {
+      console.error("Heartbeat error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/screens/status", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      await storage.updateScreensOnlineStatus();
+      const screens = await storage.getAllScreens(organizationId);
+      return res.json(screens.map(s => ({
+        id: s.id,
+        name: s.name,
+        isOnline: s.isOnline,
+        lastHeartbeat: s.lastHeartbeat,
+      })));
+    } catch (error) {
+      console.error("Get screens status error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/analytics/summary", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId || undefined;
+      const summary = await storage.getAnalyticsSummary(organizationId);
+      return res.json(summary);
+    } catch (error) {
+      console.error("Get analytics summary error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/analytics/playback-events", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId || undefined;
+      const { since } = req.query;
+      const sinceDate = since ? new Date(since as string) : undefined;
+      const events = await storage.getPlaybackEvents(organizationId, sinceDate);
+      return res.json(events);
+    } catch (error) {
+      console.error("Get playback events error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/analytics/playback", async (req, res) => {
+    try {
+      const playbackSchema = z.object({
+        screenToken: z.string(),
+        mediaId: z.number().optional(),
+        eventType: z.enum(["start", "complete", "skip"]),
+        durationSeconds: z.number().optional(),
+      });
+      
+      const data = playbackSchema.parse(req.body);
+      const screen = await storage.getScreenByToken(data.screenToken);
+      
+      if (!screen) {
+        return res.status(404).json({ message: "Screen not found" });
+      }
+
+      const event = await storage.createPlaybackEvent({
+        screenId: screen.id,
+        mediaId: data.mediaId || null,
+        eventType: data.eventType,
+        durationSeconds: data.durationSeconds || null,
+        organizationId: screen.organizationId,
+      });
+      
+      return res.status(201).json(event);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Create playback event error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/analytics/screen-status-events", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId || undefined;
+      const { since } = req.query;
+      const sinceDate = since ? new Date(since as string) : undefined;
+      const events = await storage.getScreenStatusEvents(organizationId, sinceDate);
+      return res.json(events);
+    } catch (error) {
+      console.error("Get screen status events error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/organizations", isAdmin, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      if (organizationId) {
+        const org = await storage.getOrganization(organizationId);
+        return res.json(org ? [org] : []);
+      }
+      const allOrgs = await storage.getAllOrganizations();
+      return res.json(allOrgs);
+    } catch (error) {
+      console.error("Get organizations error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/organizations/current", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      if (!organizationId) {
+        return res.status(404).json({ message: "No organization assigned" });
+      }
+      const org = await storage.getOrganization(organizationId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+      return res.json(org);
+    } catch (error) {
+      console.error("Get current organization error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/organizations", isAdmin, async (req, res) => {
+    try {
+      if (req.session.organizationId) {
+        return res.status(403).json({ message: "Only super-admins can create organizations" });
+      }
+      
+      const createOrgSchema = z.object({
+        name: z.string().min(1, "Name is required"),
+        slug: z.string().min(1, "Slug is required").regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and hyphens only"),
+      });
+      
+      const data = createOrgSchema.parse(req.body);
+      
+      const existing = await storage.getOrganizationBySlug(data.slug);
+      if (existing) {
+        return res.status(400).json({ message: "Organization with this slug already exists" });
+      }
+      
+      const org = await storage.createOrganization(data);
+      return res.status(201).json(org);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Create organization error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/organizations/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      if (organizationId && organizationId !== id) {
+        return res.status(403).json({ message: "Cannot modify other organizations" });
+      }
+      
+      const updateOrgSchema = z.object({
+        name: z.string().min(1).optional(),
+        slug: z.string().min(1).regex(/^[a-z0-9-]+$/).optional(),
+      });
+      
+      const data = updateOrgSchema.parse(req.body);
+      
+      if (data.slug) {
+        const existing = await storage.getOrganizationBySlug(data.slug);
+        if (existing && existing.id !== id) {
+          return res.status(400).json({ message: "Organization with this slug already exists" });
+        }
+      }
+      
+      const updated = await storage.updateOrganization(id, data);
+      if (!updated) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+      
+      return res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+      }
+      console.error("Update organization error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/organizations/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      if (organizationId) {
+        return res.status(403).json({ message: "Only super-admins can delete organizations" });
+      }
+      
+      const org = await storage.getOrganization(id);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+      
+      if (org.slug === "default") {
+        return res.status(400).json({ message: "Cannot delete the default organization" });
+      }
+      
+      await storage.deleteOrganization(id);
+      return res.status(204).send();
+    } catch (error) {
+      console.error("Delete organization error:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   });

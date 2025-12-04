@@ -61,11 +61,14 @@ Preferred communication style: Simple, everyday language.
 - Database configuration in drizzle.config.ts
 
 **Data Models:**
-- **Users:** Admin accounts with email/password credentials
-- **Screens:** Display endpoints with unique tokens, active status, name/description
+- **Organizations:** Multi-tenant workspaces (name, slug, timestamps)
+- **Users:** Admin accounts with email/password credentials, role, organization assignment
+- **Screens:** Display endpoints with unique tokens, active status, name/description, online status
 - **Media:** Uploaded files with metadata (filename, URL, MIME type, size)
 - **ScreenMedia:** Junction table linking screens to media with ordering
 - **ScheduleRules:** Time-based scheduling (day of week, start/end times) for screens
+- **PlaybackEvents:** Analytics tracking for media plays (screen, media, event type, duration)
+- **ScreenStatusEvents:** Screen online/offline status change history
 
 **API Design Patterns:**
 - Resource-based endpoints (e.g., `/api/screens`, `/api/media`)
@@ -104,6 +107,35 @@ Preferred communication style: Simple, everyday language.
 - HTML5 video playback with auto-advance on completion
 - Offline/error states with user-friendly messaging
 - No authentication required for player endpoints (token-based access)
+- Heartbeat system for real-time screen online/offline monitoring
+- Analytics tracking for playback events (start, complete, skip)
+
+### Multi-Tenant Architecture
+
+**Organization-Based Isolation:**
+- Each organization has its own isolated workspace
+- Users are assigned to organizations with role-based access control
+- All data (screens, media, playback events) scoped to organization
+- Super-admin users (no organizationId) can manage all organizations
+
+**Role-Based Access Control (RBAC):**
+- Admin: Full access including user management
+- Editor: Manage screens and media
+- Viewer: Read-only access to screens and media
+
+### Analytics System
+
+**Playback Tracking:**
+- Players report media start/complete events with duration
+- Events stored with screen ID, media ID, and timestamp
+- Data scoped by organization for tenant isolation
+
+**Dashboard Metrics:**
+- Total screens count with online/offline status
+- Media library size
+- Total and daily playback events
+- Screen uptime percentage
+- Top performing content (most played)
 
 ### Development & Build Process
 

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, ImageIcon, Clock, Activity } from "lucide-react";
+import { Monitor, ImageIcon, Clock, Activity, Wifi } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { Screen, Media } from "@shared/schema";
 interface DashboardStats {
   totalScreens: number;
   activeScreens: number;
+  onlineScreens: number;
   totalMedia: number;
   screens: Screen[];
   media: Media[];
@@ -106,10 +107,10 @@ function RecentScreens({ screens, isLoading }: { screens: Screen[]; isLoading: b
                   </p>
                   <div className="flex items-center gap-2 mt-1">
                     <span className={`w-2 h-2 rounded-full ${
-                      screen.isActive ? 'bg-status-online' : 'bg-status-offline'
+                      screen.isOnline ? 'bg-green-500' : 'bg-muted-foreground'
                     }`} />
                     <span className="text-xs text-muted-foreground">
-                      {screen.isActive ? 'Active' : 'Inactive'}
+                      {screen.isOnline ? 'Online' : 'Offline'}
                     </span>
                     <span className="text-xs text-muted-foreground font-mono">
                       {screen.token}
@@ -209,6 +210,13 @@ export default function DashboardPage() {
           isLoading={isLoading}
         />
         <StatCard
+          title="Online Now"
+          value={data?.onlineScreens ?? 0}
+          icon={Wifi}
+          description="Connected screens"
+          isLoading={isLoading}
+        />
+        <StatCard
           title="Active Screens"
           value={data?.activeScreens ?? 0}
           icon={Activity}
@@ -220,13 +228,6 @@ export default function DashboardPage() {
           value={data?.totalMedia ?? 0}
           icon={ImageIcon}
           description="Images and videos"
-          isLoading={isLoading}
-        />
-        <StatCard
-          title="Schedules"
-          value={0}
-          icon={Clock}
-          description="Active rules"
           isLoading={isLoading}
         />
       </div>

@@ -15,6 +15,9 @@ import ScreensPage from "@/pages/screens";
 import ScreenDetailPage from "@/pages/screen-detail";
 import MediaPage from "@/pages/media";
 import PlayerPage from "@/pages/player";
+import UsersPage from "@/pages/users";
+import OrganizationsPage from "@/pages/organizations";
+import AnalyticsPage from "@/pages/analytics";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -77,6 +80,21 @@ function Router() {
       <Route path="/media">
         <ProtectedAdminRoute>
           <MediaPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/users">
+        <ProtectedAdminRoute>
+          <UsersPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/organizations">
+        <ProtectedAdminRoute>
+          <OrganizationsPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/analytics">
+        <ProtectedAdminRoute>
+          <AnalyticsPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/">

@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth";
 import type { ScreenWithMedia, Media, ScheduleRule } from "@shared/schema";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -39,7 +40,8 @@ function PlaylistItem({
   onMoveUp, 
   onMoveDown, 
   onRemove,
-  isLoading 
+  isLoading,
+  canEdit
 }: { 
   item: Media & { orderIndex: number }; 
   index: number;
@@ -48,6 +50,7 @@ function PlaylistItem({
   onMoveDown: () => void;
   onRemove: () => void;
   isLoading: boolean;
+  canEdit: boolean;
 }) {
   const isVideo = item.mimeType.startsWith("video/");
   const isFirst = index === 0;
@@ -85,46 +88,50 @@ function PlaylistItem({
           </span>
         </div>
       </div>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onMoveUp}
-          disabled={isFirst || isLoading}
-          data-testid={`button-move-up-${item.id}`}
-        >
-          <ChevronUp className="w-4 h-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onMoveDown}
-          disabled={isLast || isLoading}
-          data-testid={`button-move-down-${item.id}`}
-        >
-          <ChevronDown className="w-4 h-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onRemove}
-          disabled={isLoading}
-          className="text-destructive"
-          data-testid={`button-remove-media-${item.id}`}
-        >
-          <Trash2 className="w-4 h-4" />
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMoveUp}
+            disabled={isFirst || isLoading}
+            data-testid={`button-move-up-${item.id}`}
+          >
+            <ChevronUp className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onMoveDown}
+            disabled={isLast || isLoading}
+            data-testid={`button-move-down-${item.id}`}
+          >
+            <ChevronDown className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onRemove}
+            disabled={isLoading}
+            className="text-destructive"
+            data-testid={`button-remove-media-${item.id}`}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 function ScheduleRuleItem({ 
   rule, 
-  onDelete 
+  onDelete,
+  canEdit
 }: { 
   rule: ScheduleRule; 
   onDelete: () => void;
+  canEdit: boolean;
 }) {
   return (
     <div 
@@ -139,15 +146,17 @@ function ScheduleRuleItem({
           {rule.startTime} - {rule.endTime}
         </span>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={onDelete}
-        className="text-destructive"
-        data-testid={`button-delete-rule-${rule.id}`}
-      >
-        <Trash2 className="w-4 h-4" />
-      </Button>
+      {canEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onDelete}
+          className="text-destructive"
+          data-testid={`button-delete-rule-${rule.id}`}
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -412,6 +421,9 @@ export default function ScreenDetailPage() {
   const { id } = useParams<{ id: string }>();
   const screenId = parseInt(id);
   const { toast } = useToast();
+  const { user } = useAuth();
+  
+  const canEdit = user?.role === "admin" || user?.role === "editor";
   
   const [showAddMediaDialog, setShowAddMediaDialog] = useState(false);
   const [showAddScheduleDialog, setShowAddScheduleDialog] = useState(false);
@@ -593,24 +605,28 @@ export default function ScreenDetailPage() {
                 {screen.playlist.length} item{screen.playlist.length !== 1 ? 's' : ''} in rotation
               </CardDescription>
             </div>
-            <Button size="sm" onClick={() => setShowAddMediaDialog(true)} data-testid="button-add-media">
-              <Plus className="w-4 h-4 mr-1" />
-              Add Media
-            </Button>
+            {canEdit && (
+              <Button size="sm" onClick={() => setShowAddMediaDialog(true)} data-testid="button-add-media">
+                <Plus className="w-4 h-4 mr-1" />
+                Add Media
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {screen.playlist.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
                 <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-50" />
                 <p className="text-sm">No media in playlist</p>
-                <Button 
-                  variant="link" 
-                  size="sm" 
-                  onClick={() => setShowAddMediaDialog(true)}
-                  className="mt-1"
-                >
-                  Add media to get started
-                </Button>
+                {canEdit && (
+                  <Button 
+                    variant="link" 
+                    size="sm" 
+                    onClick={() => setShowAddMediaDialog(true)}
+                    className="mt-1"
+                  >
+                    Add media to get started
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -626,6 +642,7 @@ export default function ScreenDetailPage() {
                       onMoveDown={() => reorderMutation.mutate({ mediaId: item.id, direction: "down" })}
                       onRemove={() => removeMediaMutation.mutate(item.id)}
                       isLoading={reorderMutation.isPending || removeMediaMutation.isPending}
+                      canEdit={canEdit}
                     />
                   ))}
               </div>
@@ -644,10 +661,12 @@ export default function ScreenDetailPage() {
                 }
               </CardDescription>
             </div>
-            <Button size="sm" onClick={() => setShowAddScheduleDialog(true)} data-testid="button-add-schedule">
-              <Plus className="w-4 h-4 mr-1" />
-              Add Rule
-            </Button>
+            {canEdit && (
+              <Button size="sm" onClick={() => setShowAddScheduleDialog(true)} data-testid="button-add-schedule">
+                <Plus className="w-4 h-4 mr-1" />
+                Add Rule
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {screen.scheduleRules.length === 0 ? (
@@ -655,14 +674,16 @@ export default function ScreenDetailPage() {
                 <Clock className="w-10 h-10 mx-auto mb-3 opacity-50" />
                 <p className="text-sm">No schedule rules</p>
                 <p className="text-xs mt-1">Content will play 24/7</p>
-                <Button 
-                  variant="link" 
-                  size="sm" 
-                  onClick={() => setShowAddScheduleDialog(true)}
-                  className="mt-1"
-                >
-                  Add a schedule rule
-                </Button>
+                {canEdit && (
+                  <Button 
+                    variant="link" 
+                    size="sm" 
+                    onClick={() => setShowAddScheduleDialog(true)}
+                    className="mt-1"
+                  >
+                    Add a schedule rule
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -671,6 +692,7 @@ export default function ScreenDetailPage() {
                     key={rule.id}
                     rule={rule}
                     onDelete={() => setRuleToDelete(rule.id)}
+                    canEdit={canEdit}
                   />
                 ))}
               </div>

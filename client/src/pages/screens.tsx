@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink } from "lucide-react";
+import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink, Wifi, WifiOff } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth";
 import type { Screen } from "@shared/schema";
 
 const screenFormSchema = z.object({
@@ -28,7 +29,7 @@ const screenFormSchema = z.object({
 
 type ScreenFormData = z.infer<typeof screenFormSchema>;
 
-function ScreenCard({ screen }: { screen: Screen }) {
+function ScreenCard({ screen, canEdit }: { screen: Screen; canEdit: boolean }) {
   const { toast } = useToast();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -91,10 +92,12 @@ function ScreenCard({ screen }: { screen: Screen }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setShowEditDialog(true)}>
-                <Pencil className="w-4 h-4 mr-2" />
-                Edit
-              </DropdownMenuItem>
+              {canEdit && (
+                <DropdownMenuItem onClick={() => setShowEditDialog(true)}>
+                  <Pencil className="w-4 h-4 mr-2" />
+                  Edit
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={copyPlayerUrl}>
                 <Copy className="w-4 h-4 mr-2" />
                 Copy Player URL
@@ -105,13 +108,15 @@ function ScreenCard({ screen }: { screen: Screen }) {
                   Open Player
                 </a>
               </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => setShowDeleteDialog(true)}
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
+              {canEdit && (
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onClick={() => setShowDeleteDialog(true)}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </CardHeader>
@@ -125,6 +130,17 @@ function ScreenCard({ screen }: { screen: Screen }) {
                 screen.isActive ? 'bg-primary-foreground' : 'bg-muted-foreground'
               }`} />
               {screen.isActive ? 'Active' : 'Inactive'}
+            </Badge>
+            <Badge 
+              variant={screen.isOnline ? "default" : "outline"}
+              className={`gap-1.5 ${screen.isOnline ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30' : ''}`}
+            >
+              {screen.isOnline ? (
+                <Wifi className="w-3 h-3" />
+              ) : (
+                <WifiOff className="w-3 h-3" />
+              )}
+              {screen.isOnline ? 'Online' : 'Offline'}
             </Badge>
             <Badge variant="outline" className="font-mono text-xs">
               {screen.token}
@@ -423,7 +439,10 @@ function CreateScreenDialog({
 }
 
 export default function ScreensPage() {
+  const { user } = useAuth();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  
+  const canEdit = user?.role === "admin" || user?.role === "editor";
 
   const { data: screens, isLoading } = useQuery<Screen[]>({
     queryKey: ["/api/screens"],
@@ -435,13 +454,15 @@ export default function ScreensPage() {
         <div>
           <h1 className="text-2xl font-bold" data-testid="heading-screens">Screens</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your digital display screens
+            {canEdit ? "Manage your digital display screens" : "View your digital display screens"}
           </p>
         </div>
-        <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-screen">
-          <Plus className="w-4 h-4 mr-2" />
-          Add Screen
-        </Button>
+        {canEdit && (
+          <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-screen">
+            <Plus className="w-4 h-4 mr-2" />
+            Add Screen
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -473,18 +494,22 @@ export default function ScreensPage() {
             <Monitor className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h2 className="text-xl font-semibold mb-2">No screens yet</h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Create your first screen to start displaying content on your digital signage displays.
+              {canEdit 
+                ? "Create your first screen to start displaying content on your digital signage displays."
+                : "No screens have been created yet. Contact an administrator to set up screens."}
             </p>
-            <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-first-screen">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Your First Screen
-            </Button>
+            {canEdit && (
+              <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-first-screen">
+                <Plus className="w-4 h-4 mr-2" />
+                Add Your First Screen
+              </Button>
+            )}
           </div>
         </Card>
       ) : (
         <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           {screens?.map((screen) => (
-            <ScreenCard key={screen.id} screen={screen} />
+            <ScreenCard key={screen.id} screen={screen} canEdit={canEdit} />
           ))}
         </div>
       )}

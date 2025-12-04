@@ -1,10 +1,42 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "wouter";
-import { Monitor, AlertCircle } from "lucide-react";
+import { Monitor, AlertCircle, Wifi, WifiOff } from "lucide-react";
 import type { PlayerConfig, Media } from "@shared/schema";
+import {
+  saveConfigToCache,
+  getConfigFromCache,
+  prefetchMedia,
+  getMediaFromCache,
+  isOnline,
+  onOnlineStatusChange,
+  clearOldCache,
+} from "@/lib/offlineStorage";
 
 const POLL_INTERVAL = 60000;
+const HEARTBEAT_INTERVAL = 30000;
 const IMAGE_DURATION = 8000;
+
+async function sendPlaybackEvent(
+  screenToken: string, 
+  mediaId: number | undefined,
+  eventType: "start" | "complete" | "skip",
+  durationSeconds?: number
+) {
+  try {
+    await fetch("/api/analytics/playback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        screenToken,
+        mediaId,
+        eventType,
+        durationSeconds,
+      }),
+    });
+  } catch (error) {
+    console.warn("Failed to send playback event:", error);
+  }
+}
 
 function OfflineMessage({ message }: { message: string }) {
   return (
@@ -40,31 +72,69 @@ function LoadingDisplay() {
   );
 }
 
+function OnlineIndicator({ online }: { online: boolean }) {
+  return (
+    <div 
+      className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-500 ${
+        online 
+          ? 'bg-green-500/20 text-green-400 opacity-0 hover:opacity-100' 
+          : 'bg-yellow-500/30 text-yellow-400 opacity-100'
+      }`}
+    >
+      {online ? (
+        <>
+          <Wifi className="w-3 h-3" />
+          <span>Online</span>
+        </>
+      ) : (
+        <>
+          <WifiOff className="w-3 h-3" />
+          <span>Offline Mode</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 function VideoPlayer({ 
   media, 
-  onEnded 
+  cachedUrl,
+  onEnded,
+  screenToken,
 }: { 
   media: Media & { orderIndex: number }; 
+  cachedUrl?: string | null;
   onEnded: () => void;
+  screenToken: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const startTimeRef = useRef<number>(0);
+  const url = cachedUrl || media.url;
 
   useEffect(() => {
     const video = videoRef.current;
     if (video) {
+      startTimeRef.current = Date.now();
+      sendPlaybackEvent(screenToken, media.id, "start");
       video.play().catch(console.error);
     }
-  }, [media.url]);
+  }, [url, screenToken, media.id]);
+
+  const handleEnded = useCallback(() => {
+    const durationSeconds = Math.round((Date.now() - startTimeRef.current) / 1000);
+    sendPlaybackEvent(screenToken, media.id, "complete", durationSeconds);
+    onEnded();
+  }, [screenToken, media.id, onEnded]);
 
   return (
     <video
       ref={videoRef}
-      src={media.url}
+      src={url}
       className="fixed inset-0 w-full h-full object-cover"
       autoPlay
       muted
       playsInline
-      onEnded={onEnded}
+      onEnded={handleEnded}
       data-testid="player-video"
     />
   );
@@ -72,23 +142,32 @@ function VideoPlayer({
 
 function ImagePlayer({ 
   media, 
-  onComplete 
+  cachedUrl,
+  onComplete,
+  screenToken,
 }: { 
   media: Media & { orderIndex: number }; 
+  cachedUrl?: string | null;
   onComplete: () => void;
+  screenToken: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const url = cachedUrl || media.url;
 
   useEffect(() => {
     setLoaded(false);
-    const timer = setTimeout(onComplete, IMAGE_DURATION);
+    sendPlaybackEvent(screenToken, media.id, "start");
+    const timer = setTimeout(() => {
+      sendPlaybackEvent(screenToken, media.id, "complete", Math.round(IMAGE_DURATION / 1000));
+      onComplete();
+    }, IMAGE_DURATION);
     return () => clearTimeout(timer);
-  }, [media.url, onComplete]);
+  }, [url, onComplete, screenToken, media.id]);
 
   return (
     <div className="fixed inset-0 bg-black">
       <img
-        src={media.url}
+        src={url}
         alt=""
         className={`w-full h-full object-cover transition-opacity duration-500 ${
           loaded ? 'opacity-100' : 'opacity-0'
@@ -106,9 +185,57 @@ export default function PlayerPage() {
   const [error, setError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [online, setOnline] = useState(isOnline());
+  const [cachedMediaUrls, setCachedMediaUrls] = useState<Record<string, string>>({});
   const configRef = useRef<string>("");
 
+  useEffect(() => {
+    const cleanup = onOnlineStatusChange(setOnline);
+    clearOldCache();
+    return cleanup;
+  }, []);
+
+  const sendHeartbeat = useCallback(async () => {
+    if (!token || !online) return;
+    try {
+      await fetch(`/api/heartbeat/${token}`, { method: "POST" });
+    } catch (error) {
+      console.warn("Failed to send heartbeat:", error);
+    }
+  }, [token, online]);
+
+  useEffect(() => {
+    sendHeartbeat();
+    const interval = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL);
+    return () => clearInterval(interval);
+  }, [sendHeartbeat]);
+
+  const loadCachedConfig = useCallback(async () => {
+    if (!token) return;
+    
+    const cached = await getConfigFromCache(token);
+    if (cached) {
+      setConfig(cached as PlayerConfig);
+      setIsLoading(false);
+      
+      const playlist = (cached as PlayerConfig).playlist;
+      for (const item of playlist) {
+        const cachedUrl = await getMediaFromCache(item.url);
+        if (cachedUrl) {
+          setCachedMediaUrls(prev => ({ ...prev, [item.url]: cachedUrl }));
+        }
+      }
+    }
+  }, [token]);
+
   const fetchConfig = useCallback(async () => {
+    if (!token) return;
+    
+    if (!online) {
+      await loadCachedConfig();
+      return;
+    }
+    
     try {
       const response = await fetch(`/api/player-config/${token}`);
       
@@ -126,6 +253,13 @@ export default function PlayerPage() {
         configRef.current = configString;
         setConfig(data);
         
+        await saveConfigToCache(token, data);
+        
+        prefetchMedia(data.playlist.map(item => ({
+          url: item.url,
+          mimeType: item.mimeType,
+        })));
+        
         if (data.playlist.length > 0 && currentIndex >= data.playlist.length) {
           setCurrentIndex(0);
         }
@@ -134,10 +268,16 @@ export default function PlayerPage() {
       setError(null);
       setIsLoading(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      if (!config) {
+        await loadCachedConfig();
+      }
+      
+      if (!config) {
+        setError(err instanceof Error ? err.message : "Unknown error");
+      }
       setIsLoading(false);
     }
-  }, [token, currentIndex]);
+  }, [token, currentIndex, online, loadCachedConfig, config]);
 
   useEffect(() => {
     fetchConfig();
@@ -155,7 +295,7 @@ export default function PlayerPage() {
     return <LoadingDisplay />;
   }
 
-  if (error) {
+  if (error && !config) {
     return <ErrorDisplay message={error} />;
   }
 
@@ -167,7 +307,7 @@ export default function PlayerPage() {
     return <OfflineMessage message="Screen is currently inactive" />;
   }
 
-  if (!config.isScheduleActive) {
+  if (!config.isScheduleActive && online) {
     return <OfflineMessage message="No scheduled content at the moment" />;
   }
 
@@ -183,13 +323,25 @@ export default function PlayerPage() {
   }
 
   const isVideo = currentMedia.mimeType.startsWith("video/");
+  const cachedUrl = cachedMediaUrls[currentMedia.url];
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden">
+      <OnlineIndicator online={online} />
       {isVideo ? (
-        <VideoPlayer media={currentMedia} onEnded={handleMediaComplete} />
+        <VideoPlayer 
+          media={currentMedia} 
+          cachedUrl={cachedUrl}
+          onEnded={handleMediaComplete}
+          screenToken={token!}
+        />
       ) : (
-        <ImagePlayer media={currentMedia} onComplete={handleMediaComplete} />
+        <ImagePlayer 
+          media={currentMedia} 
+          cachedUrl={cachedUrl}
+          onComplete={handleMediaComplete}
+          screenToken={token!}
+        />
       )}
     </div>
   );

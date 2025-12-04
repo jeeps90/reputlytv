@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth";
 import type { Media } from "@shared/schema";
 
 function formatBytes(bytes: number): string {
@@ -29,7 +30,7 @@ function formatDate(dateString: string): string {
   });
 }
 
-function MediaCard({ item, onDelete }: { item: Media; onDelete: () => void }) {
+function MediaCard({ item, onDelete, canEdit }: { item: Media; onDelete: () => void; canEdit: boolean }) {
   const isVideo = item.mimeType.startsWith("video/");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
@@ -82,13 +83,15 @@ function MediaCard({ item, onDelete }: { item: Media; onDelete: () => void }) {
                     View Full Size
                   </a>
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-destructive"
-                  onClick={() => setShowDeleteDialog(true)}
-                >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
+                {canEdit && (
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => setShowDeleteDialog(true)}
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Delete
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -137,12 +140,14 @@ function MediaGrid({
   media, 
   isLoading, 
   filter,
-  onDeleteMedia 
+  onDeleteMedia,
+  canEdit
 }: { 
   media: Media[];
   isLoading: boolean;
   filter: "all" | "images" | "videos";
   onDeleteMedia: (id: number) => void;
+  canEdit: boolean;
 }) {
   const filteredMedia = media.filter((item) => {
     if (filter === "images") return item.mimeType.startsWith("image/");
@@ -191,6 +196,7 @@ function MediaGrid({
           key={item.id}
           item={item}
           onDelete={() => onDeleteMedia(item.id)}
+          canEdit={canEdit}
         />
       ))}
     </div>
@@ -199,7 +205,10 @@ function MediaGrid({
 
 export default function MediaPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [filter, setFilter] = useState<"all" | "images" | "videos">("all");
+  
+  const canEdit = user?.role === "admin" || user?.role === "editor";
 
   const { data: media, isLoading } = useQuery<Media[]>({
     queryKey: ["/api/media"],
@@ -269,19 +278,21 @@ export default function MediaPage() {
         <div>
           <h1 className="text-2xl font-bold" data-testid="heading-media">Media Library</h1>
           <p className="text-muted-foreground mt-1">
-            Upload and manage images and videos for your screens
+            {canEdit ? "Upload and manage images and videos for your screens" : "View images and videos for your screens"}
           </p>
         </div>
-        <ObjectUploader
-          maxNumberOfFiles={10}
-          maxFileSize={104857600}
-          allowedFileTypes={["image/png", "image/jpeg", "image/jpg", "video/mp4"]}
-          onGetUploadParameters={handleGetUploadParameters}
-          onComplete={handleUploadComplete}
-        >
-          <Upload className="w-4 h-4 mr-2" />
-          Upload Media
-        </ObjectUploader>
+        {canEdit && (
+          <ObjectUploader
+            maxNumberOfFiles={10}
+            maxFileSize={104857600}
+            allowedFileTypes={["image/png", "image/jpeg", "image/jpg", "video/mp4"]}
+            onGetUploadParameters={handleGetUploadParameters}
+            onComplete={handleUploadComplete}
+          >
+            <Upload className="w-4 h-4 mr-2" />
+            Upload Media
+          </ObjectUploader>
+        )}
       </div>
 
       <Tabs value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
@@ -302,6 +313,7 @@ export default function MediaPage() {
             isLoading={isLoading}
             filter={filter}
             onDeleteMedia={(id) => deleteMutation.mutate(id)}
+            canEdit={canEdit}
           />
         </TabsContent>
       </Tabs>

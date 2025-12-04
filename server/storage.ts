@@ -1,26 +1,43 @@
 import { 
-  users, screens, media, screenMedia, scheduleRules,
+  users, screens, media, screenMedia, scheduleRules, organizations,
+  playbackEvents, screenStatusEvents,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
   type ScreenMedia, type InsertScreenMedia,
   type ScheduleRule, type InsertScheduleRule,
-  type ScreenWithMedia
+  type ScreenWithMedia,
+  type Organization, type InsertOrganization,
+  type PlaybackEvent, type InsertPlaybackEvent,
+  type ScreenStatusEvent, type InsertScreenStatusEvent
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, lt, isNull, gte, count, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import bcrypt from "bcryptjs";
+
+const HEARTBEAT_TIMEOUT_MS = 2 * 60 * 1000;
 
 function generateScreenToken(): string {
   return nanoid(6);
 }
 
 export interface IStorage {
-  getUserByEmail(email: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getOrganization(id: number): Promise<Organization | undefined>;
+  getOrganizationBySlug(slug: string): Promise<Organization | undefined>;
+  getAllOrganizations(): Promise<Organization[]>;
+  createOrganization(org: InsertOrganization): Promise<Organization>;
+  updateOrganization(id: number, org: Partial<InsertOrganization>): Promise<Organization | undefined>;
+  deleteOrganization(id: number): Promise<void>;
   
-  getAllScreens(): Promise<Screen[]>;
+  getUserById(id: number): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  getAllUsers(organizationId?: number | null): Promise<User[]>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined>;
+  deleteUser(id: number): Promise<void>;
+  
+  getAllScreens(organizationId?: number | null): Promise<Screen[]>;
   getScreen(id: number): Promise<Screen | undefined>;
   getScreenByToken(token: string): Promise<Screen | undefined>;
   getScreenWithMedia(id: number): Promise<ScreenWithMedia | undefined>;
@@ -29,7 +46,7 @@ export interface IStorage {
   updateScreen(id: number, screen: Partial<InsertScreen>): Promise<Screen | undefined>;
   deleteScreen(id: number): Promise<void>;
   
-  getAllMedia(): Promise<Media[]>;
+  getAllMedia(organizationId?: number | null): Promise<Media[]>;
   getMedia(id: number): Promise<Media | undefined>;
   createMedia(media: InsertMedia): Promise<Media>;
   deleteMedia(id: number): Promise<void>;
@@ -43,13 +60,78 @@ export interface IStorage {
   createScheduleRule(rule: InsertScheduleRule): Promise<ScheduleRule>;
   deleteScheduleRule(id: number): Promise<void>;
   
+  updateScreenHeartbeat(screenId: number): Promise<void>;
+  updateScreensOnlineStatus(): Promise<void>;
+  
+  createPlaybackEvent(event: InsertPlaybackEvent): Promise<PlaybackEvent>;
+  getPlaybackEvents(organizationId?: number, since?: Date): Promise<PlaybackEvent[]>;
+  createScreenStatusEvent(event: InsertScreenStatusEvent): Promise<ScreenStatusEvent>;
+  getScreenStatusEvents(organizationId?: number, since?: Date): Promise<ScreenStatusEvent[]>;
+  getAnalyticsSummary(organizationId?: number): Promise<{
+    totalScreens: number;
+    onlineScreens: number;
+    offlineScreens: number;
+    totalMediaItems: number;
+    totalPlaybackEvents: number;
+    playbackEventsToday: number;
+    screenUptimePercent: number;
+    topMedia: { mediaId: number; filenameOriginal: string; playCount: number }[];
+  }>;
+  
   seedAdminUser(): Promise<void>;
+  seedDefaultOrganization(): Promise<Organization>;
 }
 
 export class DatabaseStorage implements IStorage {
+  async getOrganization(id: number): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, id));
+    return org;
+  }
+
+  async getOrganizationBySlug(slug: string): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.slug, slug));
+    return org;
+  }
+
+  async getAllOrganizations(): Promise<Organization[]> {
+    return db.select().from(organizations).orderBy(desc(organizations.createdAt));
+  }
+
+  async createOrganization(insertOrg: InsertOrganization): Promise<Organization> {
+    const [org] = await db.insert(organizations).values(insertOrg).returning();
+    return org;
+  }
+
+  async updateOrganization(id: number, orgUpdate: Partial<InsertOrganization>): Promise<Organization | undefined> {
+    const [updated] = await db.update(organizations)
+      .set({ ...orgUpdate, updatedAt: new Date() })
+      .where(eq(organizations.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteOrganization(id: number): Promise<void> {
+    await db.delete(organizations).where(eq(organizations.id, id));
+  }
+
+  async getUserById(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
   async getUserByEmail(email: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.email, email));
     return user;
+  }
+
+  async getAllUsers(organizationId?: number | null): Promise<User[]> {
+    if (organizationId !== undefined) {
+      if (organizationId === null) {
+        return db.select().from(users).where(isNull(users.organizationId)).orderBy(desc(users.createdAt));
+      }
+      return db.select().from(users).where(eq(users.organizationId, organizationId)).orderBy(desc(users.createdAt));
+    }
+    return db.select().from(users).orderBy(desc(users.createdAt));
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
@@ -61,7 +143,29 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getAllScreens(): Promise<Screen[]> {
+  async updateUser(id: number, userUpdate: Partial<InsertUser>): Promise<User | undefined> {
+    const updates: Record<string, unknown> = { ...userUpdate };
+    if (userUpdate.password) {
+      updates.password = await bcrypt.hash(userUpdate.password, 10);
+    }
+    const [updated] = await db.update(users)
+      .set(updates)
+      .where(eq(users.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteUser(id: number): Promise<void> {
+    await db.delete(users).where(eq(users.id, id));
+  }
+
+  async getAllScreens(organizationId?: number | null): Promise<Screen[]> {
+    if (organizationId !== undefined) {
+      if (organizationId === null) {
+        return db.select().from(screens).where(isNull(screens.organizationId)).orderBy(desc(screens.createdAt));
+      }
+      return db.select().from(screens).where(eq(screens.organizationId, organizationId)).orderBy(desc(screens.createdAt));
+    }
     return db.select().from(screens).orderBy(desc(screens.createdAt));
   }
 
@@ -124,7 +228,13 @@ export class DatabaseStorage implements IStorage {
     await db.delete(screens).where(eq(screens.id, id));
   }
 
-  async getAllMedia(): Promise<Media[]> {
+  async getAllMedia(organizationId?: number | null): Promise<Media[]> {
+    if (organizationId !== undefined) {
+      if (organizationId === null) {
+        return db.select().from(media).where(isNull(media.organizationId)).orderBy(desc(media.createdAt));
+      }
+      return db.select().from(media).where(eq(media.organizationId, organizationId)).orderBy(desc(media.createdAt));
+    }
     return db.select().from(media).orderBy(desc(media.createdAt));
   }
 
@@ -152,6 +262,7 @@ export class DatabaseStorage implements IStorage {
         url: media.url,
         mimeType: media.mimeType,
         sizeBytes: media.sizeBytes,
+        organizationId: media.organizationId,
         createdAt: media.createdAt,
         orderIndex: screenMedia.orderIndex,
       })
@@ -225,7 +336,148 @@ export class DatabaseStorage implements IStorage {
     await db.delete(scheduleRules).where(eq(scheduleRules.id, id));
   }
 
+  async updateScreenHeartbeat(screenId: number): Promise<void> {
+    await db.update(screens)
+      .set({ 
+        lastHeartbeat: new Date(),
+        isOnline: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(screens.id, screenId));
+  }
+
+  async updateScreensOnlineStatus(): Promise<void> {
+    const cutoffTime = new Date(Date.now() - HEARTBEAT_TIMEOUT_MS);
+    await db.update(screens)
+      .set({ isOnline: false })
+      .where(lt(screens.lastHeartbeat, cutoffTime));
+  }
+
+  async createPlaybackEvent(event: InsertPlaybackEvent): Promise<PlaybackEvent> {
+    const [created] = await db.insert(playbackEvents).values(event).returning();
+    return created;
+  }
+
+  async getPlaybackEvents(organizationId?: number, since?: Date): Promise<PlaybackEvent[]> {
+    const conditions = [];
+    if (organizationId !== undefined) {
+      conditions.push(eq(playbackEvents.organizationId, organizationId));
+    }
+    if (since) {
+      conditions.push(gte(playbackEvents.createdAt, since));
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(playbackEvents).where(and(...conditions)).orderBy(desc(playbackEvents.createdAt));
+    }
+    return db.select().from(playbackEvents).orderBy(desc(playbackEvents.createdAt));
+  }
+
+  async createScreenStatusEvent(event: InsertScreenStatusEvent): Promise<ScreenStatusEvent> {
+    const [created] = await db.insert(screenStatusEvents).values(event).returning();
+    return created;
+  }
+
+  async getScreenStatusEvents(organizationId?: number, since?: Date): Promise<ScreenStatusEvent[]> {
+    const conditions = [];
+    if (organizationId !== undefined) {
+      conditions.push(eq(screenStatusEvents.organizationId, organizationId));
+    }
+    if (since) {
+      conditions.push(gte(screenStatusEvents.createdAt, since));
+    }
+    
+    if (conditions.length > 0) {
+      return db.select().from(screenStatusEvents).where(and(...conditions)).orderBy(desc(screenStatusEvents.createdAt));
+    }
+    return db.select().from(screenStatusEvents).orderBy(desc(screenStatusEvents.createdAt));
+  }
+
+  async getAnalyticsSummary(organizationId?: number): Promise<{
+    totalScreens: number;
+    onlineScreens: number;
+    offlineScreens: number;
+    totalMediaItems: number;
+    totalPlaybackEvents: number;
+    playbackEventsToday: number;
+    screenUptimePercent: number;
+    topMedia: { mediaId: number; filenameOriginal: string; playCount: number }[];
+  }> {
+    const screenCondition = organizationId !== undefined 
+      ? eq(screens.organizationId, organizationId) 
+      : undefined;
+    const mediaCondition = organizationId !== undefined 
+      ? eq(media.organizationId, organizationId) 
+      : undefined;
+    const playbackCondition = organizationId !== undefined 
+      ? eq(playbackEvents.organizationId, organizationId) 
+      : undefined;
+    
+    const allScreens = screenCondition 
+      ? await db.select().from(screens).where(screenCondition)
+      : await db.select().from(screens);
+    
+    const totalScreens = allScreens.length;
+    const onlineScreens = allScreens.filter(s => s.isOnline).length;
+    const offlineScreens = totalScreens - onlineScreens;
+    
+    const allMedia = mediaCondition 
+      ? await db.select().from(media).where(mediaCondition)
+      : await db.select().from(media);
+    const totalMediaItems = allMedia.length;
+    
+    const allPlayback = playbackCondition 
+      ? await db.select().from(playbackEvents).where(playbackCondition)
+      : await db.select().from(playbackEvents);
+    const totalPlaybackEvents = allPlayback.length;
+    
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayConditions = [gte(playbackEvents.createdAt, startOfDay)];
+    if (playbackCondition) {
+      todayConditions.push(playbackCondition);
+    }
+    const todayPlayback = await db.select().from(playbackEvents).where(and(...todayConditions));
+    const playbackEventsToday = todayPlayback.length;
+    
+    const screenUptimePercent = totalScreens > 0 ? Math.round((onlineScreens / totalScreens) * 100) : 0;
+    
+    const topMediaQuery = db
+      .select({
+        mediaId: playbackEvents.mediaId,
+        filenameOriginal: media.filenameOriginal,
+        playCount: count(playbackEvents.id),
+      })
+      .from(playbackEvents)
+      .innerJoin(media, eq(playbackEvents.mediaId, media.id))
+      .groupBy(playbackEvents.mediaId, media.filenameOriginal)
+      .orderBy(desc(count(playbackEvents.id)))
+      .limit(5);
+    
+    const topMediaRaw = playbackCondition
+      ? await topMediaQuery.where(playbackCondition)
+      : await topMediaQuery;
+    
+    const topMedia = topMediaRaw.map(m => ({
+      mediaId: m.mediaId!,
+      filenameOriginal: m.filenameOriginal,
+      playCount: Number(m.playCount),
+    }));
+    
+    return {
+      totalScreens,
+      onlineScreens,
+      offlineScreens,
+      totalMediaItems,
+      totalPlaybackEvents,
+      playbackEventsToday,
+      screenUptimePercent,
+      topMedia,
+    };
+  }
+
   async seedAdminUser(): Promise<void> {
+    const defaultOrg = await this.seedDefaultOrganization();
     const adminEmail = process.env.ADMIN_EMAIL || "admin@reputly.com";
     const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
     
@@ -234,9 +486,38 @@ export class DatabaseStorage implements IStorage {
       await this.createUser({
         email: adminEmail,
         password: adminPassword,
+        name: "Admin",
+        role: "admin",
+        organizationId: defaultOrg.id,
       });
       console.log(`Admin user created: ${adminEmail}`);
+    } else {
+      const updates: Partial<InsertUser> = {};
+      if (existing.role !== "admin") {
+        updates.role = "admin";
+      }
+      if (!existing.organizationId) {
+        updates.organizationId = defaultOrg.id;
+      }
+      if (Object.keys(updates).length > 0) {
+        await this.updateUser(existing.id, updates);
+        console.log(`Admin user updated: ${adminEmail}`);
+      }
     }
+  }
+
+  async seedDefaultOrganization(): Promise<Organization> {
+    const defaultSlug = "default";
+    const existing = await this.getOrganizationBySlug(defaultSlug);
+    if (existing) {
+      return existing;
+    }
+    const org = await this.createOrganization({
+      name: "Default Organization",
+      slug: defaultSlug,
+    });
+    console.log(`Default organization created: ${org.name}`);
+    return org;
   }
 }
 

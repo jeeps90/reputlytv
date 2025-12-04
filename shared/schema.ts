@@ -4,10 +4,24 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 
+export const userRoles = ["admin", "editor", "viewer"] as const;
+export type UserRole = typeof userRoles[number];
+
+export const organizations = pgTable("organizations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: varchar("slug", { length: 50 }).notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   email: text("email").notNull().unique(),
   password: text("password").notNull(),
+  name: text("name"),
+  role: text("role").notNull().default("viewer").$type<UserRole>(),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -17,6 +31,9 @@ export const screens = pgTable("screens", {
   description: text("description"),
   token: varchar("token", { length: 10 }).notNull().unique(),
   isActive: boolean("is_active").default(true).notNull(),
+  lastHeartbeat: timestamp("last_heartbeat"),
+  isOnline: boolean("is_online").default(false).notNull(),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -28,6 +45,7 @@ export const media = pgTable("media", {
   url: text("url").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -48,13 +66,52 @@ export const scheduleRules = pgTable("schedule_rules", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-export const screensRelations = relations(screens, ({ many }) => ({
-  screenMedia: many(screenMedia),
-  scheduleRules: many(scheduleRules),
+export const playbackEvents = pgTable("playback_events", {
+  id: serial("id").primaryKey(),
+  screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
+  mediaId: integer("media_id").references(() => media.id, { onDelete: "set null" }),
+  eventType: text("event_type").notNull().$type<"start" | "complete" | "skip">(),
+  durationSeconds: integer("duration_seconds"),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const screenStatusEvents = pgTable("screen_status_events", {
+  id: serial("id").primaryKey(),
+  screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
+  status: text("status").notNull().$type<"online" | "offline">(),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const organizationsRelations = relations(organizations, ({ many }) => ({
+  users: many(users),
+  screens: many(screens),
+  media: many(media),
 }));
 
-export const mediaRelations = relations(media, ({ many }) => ({
+export const usersRelations = relations(users, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [users.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const screensRelations = relations(screens, ({ many, one }) => ({
   screenMedia: many(screenMedia),
+  scheduleRules: many(scheduleRules),
+  organization: one(organizations, {
+    fields: [screens.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const mediaRelations = relations(media, ({ many, one }) => ({
+  screenMedia: many(screenMedia),
+  organization: one(organizations, {
+    fields: [media.organizationId],
+    references: [organizations.id],
+  }),
 }));
 
 export const screenMediaRelations = relations(screenMedia, ({ one }) => ({
@@ -74,6 +131,38 @@ export const scheduleRulesRelations = relations(scheduleRules, ({ one }) => ({
     references: [screens.id],
   }),
 }));
+
+export const playbackEventsRelations = relations(playbackEvents, ({ one }) => ({
+  screen: one(screens, {
+    fields: [playbackEvents.screenId],
+    references: [screens.id],
+  }),
+  media: one(media, {
+    fields: [playbackEvents.mediaId],
+    references: [media.id],
+  }),
+  organization: one(organizations, {
+    fields: [playbackEvents.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const screenStatusEventsRelations = relations(screenStatusEvents, ({ one }) => ({
+  screen: one(screens, {
+    fields: [screenStatusEvents.screenId],
+    references: [screens.id],
+  }),
+  organization: one(organizations, {
+    fields: [screenStatusEvents.organizationId],
+    references: [organizations.id],
+  }),
+}));
+
+export const insertOrganizationSchema = createInsertSchema(organizations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -102,10 +191,23 @@ export const insertScheduleRuleSchema = createInsertSchema(scheduleRules).omit({
   updatedAt: true,
 });
 
+export const insertPlaybackEventSchema = createInsertSchema(playbackEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertScreenStatusEventSchema = createInsertSchema(screenStatusEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
+
+export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
+export type Organization = typeof organizations.$inferSelect;
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -121,6 +223,12 @@ export type ScreenMedia = typeof screenMedia.$inferSelect;
 
 export type InsertScheduleRule = z.infer<typeof insertScheduleRuleSchema>;
 export type ScheduleRule = typeof scheduleRules.$inferSelect;
+
+export type InsertPlaybackEvent = z.infer<typeof insertPlaybackEventSchema>;
+export type PlaybackEvent = typeof playbackEvents.$inferSelect;
+
+export type InsertScreenStatusEvent = z.infer<typeof insertScreenStatusEventSchema>;
+export type ScreenStatusEvent = typeof screenStatusEvents.$inferSelect;
 
 export type ScreenWithMedia = Screen & {
   playlist: (Media & { orderIndex: number })[];
