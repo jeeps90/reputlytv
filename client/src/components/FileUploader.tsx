@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
 import { Upload, X, CheckCircle, AlertCircle, Loader2, FileVideo, FileImage, File } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import type { Media } from "@shared/schema";
 
@@ -35,6 +35,35 @@ function getFileIcon(mimeType: string) {
   if (mimeType.startsWith("video/")) return FileVideo;
   if (mimeType.startsWith("image/")) return FileImage;
   return File;
+}
+
+async function getUploadUrl(): Promise<{ uploadURL: string; objectPath: string }> {
+  const response = await fetch("/api/objects/upload", {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to get upload URL");
+  }
+  return response.json();
+}
+
+async function confirmUpload(data: {
+  objectPath: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+}): Promise<Media> {
+  const response = await fetch("/api/media/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to confirm upload");
+  }
+  return response.json();
 }
 
 export function FileUploader({
@@ -99,12 +128,11 @@ export function FileUploader({
       ));
 
       try {
-        const formData = new FormData();
-        formData.append("file", fileItem.file);
+        const { uploadURL, objectPath } = await getUploadUrl();
 
-        const xhr = new XMLHttpRequest();
-        
-        const mediaResult = await new Promise<Media>((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          
           xhr.upload.addEventListener("progress", (e) => {
             if (e.lengthComputable) {
               const progress = Math.round((e.loaded / e.total) * 100);
@@ -116,19 +144,9 @@ export function FileUploader({
 
           xhr.addEventListener("load", () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const response = JSON.parse(xhr.responseText);
-                resolve(response);
-              } catch {
-                reject(new Error("Invalid response"));
-              }
+              resolve();
             } else {
-              try {
-                const errorResponse = JSON.parse(xhr.responseText);
-                reject(new Error(errorResponse.message || `Upload failed with status ${xhr.status}`));
-              } catch {
-                reject(new Error(`Upload failed with status ${xhr.status}`));
-              }
+              reject(new Error(`Upload failed with status ${xhr.status}`));
             }
           });
 
@@ -136,9 +154,16 @@ export function FileUploader({
             reject(new Error("Upload failed - network error"));
           });
 
-          xhr.open("POST", "/api/media/upload");
-          xhr.withCredentials = true;
-          xhr.send(formData);
+          xhr.open("PUT", uploadURL);
+          xhr.setRequestHeader("Content-Type", fileItem.file.type);
+          xhr.send(fileItem.file);
+        });
+
+        const mediaResult = await confirmUpload({
+          objectPath,
+          filename: fileItem.file.name,
+          mimeType: fileItem.file.type,
+          size: fileItem.file.size,
         });
 
         setFiles(prev => prev.map((f, idx) => 
@@ -218,6 +243,9 @@ export function FileUploader({
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Upload Media</DialogTitle>
+            <DialogDescription>
+              Upload images and videos to your media library for use on screens.
+            </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4 py-4">
