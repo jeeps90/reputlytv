@@ -1,5 +1,7 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { randomUUID } from "crypto";
+import https from "https";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID || "";
@@ -17,14 +19,29 @@ function getR2Client(): S3Client {
       );
     }
     
+    const accountId = R2_ACCOUNT_ID.trim();
+    const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
+    console.log(`[R2] Initializing client with endpoint: ${endpoint}`);
+    console.log(`[R2] Bucket: ${R2_BUCKET}`);
+    
+    const httpsAgent = new https.Agent({
+      rejectUnauthorized: true,
+      minVersion: "TLSv1.2",
+    });
+    
     r2Client = new S3Client({
       region: "auto",
-      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint,
       credentials: {
-        accessKeyId: R2_ACCESS_KEY_ID,
-        secretAccessKey: R2_SECRET_ACCESS_KEY,
+        accessKeyId: R2_ACCESS_KEY_ID.trim(),
+        secretAccessKey: R2_SECRET_ACCESS_KEY.trim(),
       },
       forcePathStyle: true,
+      requestHandler: new NodeHttpHandler({
+        httpsAgent,
+        connectionTimeout: 30000,
+        socketTimeout: 60000,
+      }),
     });
   }
   return r2Client;
