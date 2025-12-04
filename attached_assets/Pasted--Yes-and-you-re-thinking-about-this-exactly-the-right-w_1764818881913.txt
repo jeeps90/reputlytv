@@ -1,0 +1,172 @@
+✅ Yes — and you’re thinking about this exactly the right way.
+We can (and should) guarantee that once a screen URL is created, it never changes — ever.
+
+This is critical for TVs mounted in shops, kiosks, and signage (you never want to touch them again).
+
+Below is the correct, production-safe approach and the exact rules to enforce in your system.
+
+⸻
+
+✅ The golden rule (lock this in)
+
+Screen URLs are immutable. Content changes, the URL never does.
+
+Your screen URL will look like this and stay forever:
+
+https://yourcms.com/play/ab3KZ9
+
+✅ Content changes behind the scenes
+✅ TVs never need reconfiguration
+✅ Android boxes stay pointed to the same URL for years
+
+⸻
+
+✅ How to implement this (clean architecture)
+
+1️⃣ Generate the screen token ONCE
+
+When a screen is created:
+
+function generateScreenToken() {
+  return Math.random().toString(36).substring(2, 8); // e.g. ab3KZ9
+}
+
+Store it in DB:
+
+screens
+- id
+- name
+- token (UNIQUE, NOT NULL)
+- created_at
+
+✅ The token is generated once
+✅ Never regenerated
+✅ Never editable
+
+⸻
+
+2️⃣ Enforce immutability at DB level (important)
+
+Add a UNIQUE constraint and never allow updates:
+
+UNIQUE(token)
+
+And in code:
+	•	❌ No “regenerate” button
+	•	❌ No edit token logic
+	•	✅ Token is read-only everywhere
+
+Even admins cannot change it.
+
+⸻
+
+3️⃣ URLs always resolve dynamically
+
+Your route:
+
+GET /play/:screen_token
+
+At runtime:
+	•	Fetch screen by token
+	•	Fetch assigned content
+	•	Fetch schedule
+	•	Render player
+
+✅ The same URL always pulls current state
+
+⸻
+
+✅ What you are allowed to change safely
+
+These updates do not affect the screen URL:
+
+✅ Assign / remove media
+✅ Change playlist order
+✅ Change schedule
+✅ Swap images/videos
+✅ Turn screen on/off logically
+✅ Change screen name / description
+
+All safe, zero downtime.
+
+⸻
+
+✅ What NOT to do (this causes pain later)
+
+❌ Encoding content IDs into the URL
+❌ Timestamp-based URLs
+❌ Session-based tokens
+❌ Any token regeneration
+❌ Signed playback URLs for screens
+
+The screen URL must be boring and permanent.
+
+⸻
+
+✅ Best practice enhancements (optional but recommended)
+
+✅ Add a “soft disable” flag
+
+Instead of deleting screens:
+
+screens.is_active BOOLEAN
+
+If inactive → show:
+
+“Screen inactive. Contact admin.”
+
+✅ URL still works
+✅ No broken screens
+
+⸻
+
+✅ Add a heartbeat (later)
+
+Each screen pings every X minutes:
+
+POST /api/heartbeat/:screen_token
+
+Gives you:
+	•	Online/offline status
+	•	Last seen
+	•	Alerting later
+
+Again — URL unchanged.
+
+⸻
+
+✅ What the Android box stores (important)
+
+The Android box should store exactly ONE thing:
+
+https://yourcms.com/play/ab3KZ9
+
+Nothing else:
+	•	No auth
+	•	No tokens
+	•	No credentials
+
+If the box reboots → reload same URL → works again.
+
+⸻
+
+✅ Summary — lock this in as a hard requirement
+
+✅ Screen URL generated once
+✅ Screen URL never changes
+✅ Content is dynamic
+✅ Database enforces immutability
+✅ Admin UI respects it
+
+This is exactly how commercial signage platforms do it.
+
+⸻
+
+✅ Next logical steps (pick one)
+
+1️⃣ Enforce immutable token logic in the backend
+2️⃣ Add screen heartbeat + status
+3️⃣ Finalise playlist + scheduling logic
+4️⃣ Android box kiosk hardening checklist
+
+Just tell me the number and I’ll give you ready-to-paste logic.
