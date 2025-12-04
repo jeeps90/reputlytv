@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Plus, ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload } from "lucide-react";
+import { ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ObjectUploader } from "@/components/ObjectUploader";
+import { FileUploader } from "@/components/FileUploader";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
@@ -232,40 +232,11 @@ export default function MediaPage() {
     },
   });
 
-  const handleGetUploadParameters = async () => {
-    const response = await fetch("/api/objects/upload", { method: "POST" });
-    const data = await response.json();
-    return {
-      method: "PUT" as const,
-      url: data.uploadURL,
-    };
-  };
-
-  const handleUploadComplete = async (result: { successful: { uploadURL: string; data: File }[] }) => {
-    const successful = result.successful || [];
-    
-    for (const file of successful) {
-      const uploadURL = file.uploadURL;
-      const fileData = file.data;
-      
-      if (uploadURL && fileData) {
-        try {
-          await apiRequest("POST", "/api/media", {
-            uploadURL,
-            filename: fileData.name,
-            mimeType: fileData.type,
-            size: fileData.size,
-          });
-        } catch (error) {
-          console.error("Failed to register media:", error);
-        }
-      }
-    }
-    
+  const handleUploadComplete = (uploadedMedia: Media[]) => {
     queryClient.invalidateQueries({ queryKey: ["/api/media"] });
     toast({
       title: "Upload complete",
-      description: `${successful.length} file${successful.length !== 1 ? 's' : ''} uploaded successfully.`,
+      description: `${uploadedMedia.length} file${uploadedMedia.length !== 1 ? 's' : ''} uploaded successfully.`,
     });
   };
 
@@ -282,16 +253,15 @@ export default function MediaPage() {
           </p>
         </div>
         {canEdit && (
-          <ObjectUploader
+          <FileUploader
             maxNumberOfFiles={10}
             maxFileSize={104857600}
             allowedFileTypes={["image/png", "image/jpeg", "image/jpg", "video/mp4"]}
-            onGetUploadParameters={handleGetUploadParameters}
             onComplete={handleUploadComplete}
           >
             <Upload className="w-4 h-4 mr-2" />
             Upload Media
-          </ObjectUploader>
+          </FileUploader>
         )}
       </div>
 

@@ -2,12 +2,36 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
 import bcrypt from "bcryptjs";
+import multer from "multer";
 import { storage } from "./storage";
-import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { uploadMediaToR2, deleteMediaFromR2, extractKeyFromUrl, isR2Configured } from "./r2Storage";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, userRoles, type UserRole
 } from "@shared/schema";
 import { z } from "zod";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 100 * 1024 * 1024,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/gif",
+      "image/webp",
+      "video/mp4",
+      "video/webm",
+      "video/quicktime",
+    ];
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Invalid file type. Only images (JPEG, PNG, GIF, WebP) and videos (MP4, WebM, MOV) are allowed."));
+    }
+  },
+});
 
 declare module "express-session" {
   interface SessionData {
@@ -537,32 +561,42 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/media", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/media/upload", isEditorOrAdmin, upload.single("file"), async (req, res) => {
     try {
-      const { uploadURL, filename, mimeType, size } = req.body;
       const organizationId = req.session.organizationId;
+      const file = req.file;
       
-      if (!uploadURL || !filename || !mimeType || !size) {
-        return res.status(400).json({ message: "Missing required fields" });
+      if (!file) {
+        return res.status(400).json({ message: "No file uploaded" });
       }
 
-      const objectStorageService = new ObjectStorageService();
-      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
-      const url = objectStorageService.getObjectURL(uploadURL);
+      if (!isR2Configured()) {
+        return res.status(503).json({ message: "Storage not configured. Please set R2 environment variables." });
+      }
+
+      const result = await uploadMediaToR2(
+        file.buffer,
+        file.originalname,
+        file.mimetype,
+        organizationId
+      );
       
       const mediaItem = await storage.createMedia({
-        filenameOriginal: filename,
-        objectPath,
-        url,
-        mimeType,
-        sizeBytes: size,
+        filenameOriginal: file.originalname,
+        objectPath: result.key,
+        url: result.url,
+        mimeType: result.mimeType,
+        sizeBytes: result.size,
         organizationId,
       });
       
       return res.status(201).json(mediaItem);
     } catch (error) {
-      console.error("Create media error:", error);
-      return res.status(500).json({ message: "Internal server error" });
+      console.error("Upload media error:", error);
+      if (error instanceof Error && error.message.includes("Invalid file type")) {
+        return res.status(400).json({ message: error.message });
+      }
+      return res.status(500).json({ message: "Failed to upload file" });
     }
   });
 
@@ -579,6 +613,14 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Access denied" });
       }
       
+      if (mediaItem.objectPath && isR2Configured()) {
+        try {
+          await deleteMediaFromR2(mediaItem.objectPath);
+        } catch (r2Error) {
+          console.error("Failed to delete from R2:", r2Error);
+        }
+      }
+      
       await storage.deleteMedia(id);
       return res.status(204).send();
     } catch (error) {
@@ -587,44 +629,11 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/objects/upload", isEditorOrAdmin, async (req, res) => {
-    try {
-      const objectStorageService = new ObjectStorageService();
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-      return res.json({ uploadURL });
-    } catch (error) {
-      console.error("Get upload URL error:", error);
-      return res.status(500).json({ message: "Failed to get upload URL" });
-    }
-  });
-
-  app.get("/objects/:objectPath(*)", async (req, res) => {
-    const objectStorageService = new ObjectStorageService();
-    try {
-      const objectFile = await objectStorageService.getObjectEntityFile(req.path);
-      objectStorageService.downloadObject(objectFile, res);
-    } catch (error) {
-      console.error("Error serving object:", error);
-      if (error instanceof ObjectNotFoundError) {
-        return res.sendStatus(404);
-      }
-      return res.sendStatus(500);
-    }
-  });
-
-  app.get("/public-objects/:filePath(*)", async (req, res) => {
-    const filePath = req.params.filePath;
-    const objectStorageService = new ObjectStorageService();
-    try {
-      const file = await objectStorageService.searchPublicObject(filePath);
-      if (!file) {
-        return res.status(404).json({ error: "File not found" });
-      }
-      objectStorageService.downloadObject(file, res);
-    } catch (error) {
-      console.error("Error searching for public object:", error);
-      return res.status(500).json({ error: "Internal server error" });
-    }
+  app.get("/api/storage-status", isAuthenticated, async (req, res) => {
+    return res.json({ 
+      configured: isR2Configured(),
+      provider: "cloudflare-r2"
+    });
   });
 
   app.get("/api/player-config/:token", async (req, res) => {
