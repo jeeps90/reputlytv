@@ -528,6 +528,117 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/screens/:screenId/media/:mediaId/schedules", isAuthenticated, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.screenId);
+      const mediaId = parseInt(req.params.mediaId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const screenMediaId = await storage.getScreenMediaId(screenId, mediaId);
+      if (!screenMediaId) {
+        return res.status(404).json({ message: "Media not found in screen playlist" });
+      }
+      
+      const schedules = await storage.getMediaSchedules(screenMediaId);
+      return res.json(schedules);
+    } catch (error) {
+      console.error("Get media schedules error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/screens/:screenId/media/:mediaId/schedules", isEditorOrAdmin, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.screenId);
+      const mediaId = parseInt(req.params.mediaId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const screenMediaId = await storage.getScreenMediaId(screenId, mediaId);
+      if (!screenMediaId) {
+        return res.status(404).json({ message: "Media not found in screen playlist" });
+      }
+      
+      const { daysOfWeek, startTime, endTime, isEnabled } = req.body;
+      
+      if (!daysOfWeek || !Array.isArray(daysOfWeek) || !startTime || !endTime) {
+        return res.status(400).json({ message: "Missing required fields: daysOfWeek, startTime, endTime" });
+      }
+      
+      const schedule = await storage.createMediaSchedule({
+        screenMediaId,
+        daysOfWeek,
+        startTime,
+        endTime,
+        isEnabled: isEnabled !== false,
+      });
+      
+      return res.status(201).json(schedule);
+    } catch (error) {
+      console.error("Create media schedule error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", isEditorOrAdmin, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.screenId);
+      const scheduleId = parseInt(req.params.scheduleId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const { daysOfWeek, startTime, endTime, isEnabled } = req.body;
+      const updates: Record<string, unknown> = {};
+      
+      if (daysOfWeek !== undefined) updates.daysOfWeek = daysOfWeek;
+      if (startTime !== undefined) updates.startTime = startTime;
+      if (endTime !== undefined) updates.endTime = endTime;
+      if (isEnabled !== undefined) updates.isEnabled = isEnabled;
+      
+      const updated = await storage.updateMediaSchedule(scheduleId, updates);
+      if (!updated) {
+        return res.status(404).json({ message: "Schedule not found" });
+      }
+      
+      return res.json(updated);
+    } catch (error) {
+      console.error("Update media schedule error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", isEditorOrAdmin, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.screenId);
+      const scheduleId = parseInt(req.params.scheduleId);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteMediaSchedule(scheduleId);
+      return res.status(204).send();
+    } catch (error) {
+      console.error("Delete media schedule error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/media", isAuthenticated, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
