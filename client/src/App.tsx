@@ -55,13 +55,16 @@ function Router() {
   const [location] = useLocation();
 
   if (location.startsWith("/p/")) {
-    return <PlayerPage />;
+    return (
+      <Switch>
+        <Route path="/p/:token" component={PlayerPage} />
+      </Switch>
+    );
   }
 
   return (
     <Switch>
       <Route path="/login" component={LoginPage} />
-      <Route path="/p/:token" component={PlayerPage} />
       <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />

@@ -118,7 +118,8 @@ Preferred communication style: Simple, everyday language.
 - API endpoints: GET/POST/PATCH/DELETE /api/screens/:id/media/:mediaId/schedules
 
 **Player Architecture:**
-- Dedicated fullscreen player route (`/play/:token`)
+- Dedicated fullscreen player route (`/p/:token`) - short URL format
+- Production domain: tv.reputly.ai (e.g., https://tv.reputly.ai/p/abc123)
 - Polling-based configuration updates (60-second intervals)
 - Automatic image rotation with 8-second display duration
 - HTML5 video playback with auto-advance on completion
