@@ -67,6 +67,7 @@ Preferred communication style: Simple, everyday language.
 - **Media:** Uploaded files with metadata (filename, URL, MIME type, size)
 - **ScreenMedia:** Junction table linking screens to media with ordering
 - **ScheduleRules:** Time-based scheduling (day of week, start/end times) for screens
+- **ScreenMediaSchedules:** Time-based scheduling for individual media items within a screen's playlist (days of week array, start/end times, enabled flag)
 - **PlaybackEvents:** Analytics tracking for media plays (screen, media, event type, duration)
 - **ScreenStatusEvents:** Screen online/offline status change history
 
@@ -101,12 +102,20 @@ Preferred communication style: Simple, everyday language.
 
 ### Content Scheduling System
 
-**Schedule Logic:**
+**Screen-Level Scheduling:**
 - Time-based rules using day of week (0-6) and HH:MM time ranges
 - Timezone-aware calculations (default: Europe/London)
 - If no schedule rules exist, content is always active
 - Player checks schedule before displaying content
 - Schedule evaluation happens server-side during player config fetch
+
+**Media-Level Scheduling:**
+- Individual media items within a screen's playlist can have their own time windows
+- Each media schedule has: days of week (array), start/end times, enabled toggle
+- Multiple schedules can be added per media item
+- Media without schedules plays whenever the screen is active
+- Schedules are managed via MediaScheduleDialog in the screen detail page
+- API endpoints: GET/POST/PATCH/DELETE /api/screens/:id/media/:mediaId/schedules
 
 **Player Architecture:**
 - Dedicated fullscreen player route (`/play/:token`)

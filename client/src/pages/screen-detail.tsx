@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { 
   ArrowLeft, Monitor, Copy, ExternalLink, Plus, Trash2, 
-  GripVertical, Clock, ChevronUp, ChevronDown, Play, Image as ImageIcon 
+  GripVertical, Clock, ChevronUp, ChevronDown, Play, Image as ImageIcon,
+  Calendar
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,13 +18,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
-import type { ScreenWithMedia, Media, ScheduleRule } from "@shared/schema";
+import type { ScreenWithMedia, Media, ScheduleRule, MediaSchedule, MediaWithSchedule } from "@shared/schema";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const shortDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const scheduleFormSchema = z.object({
   dayOfWeek: z.number().min(0).max(6),
@@ -31,30 +34,44 @@ const scheduleFormSchema = z.object({
   endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format"),
 });
 
+const mediaScheduleFormSchema = z.object({
+  daysOfWeek: z.array(z.number()).min(1, "Select at least one day"),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format"),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Invalid time format"),
+  isEnabled: z.boolean().default(true),
+});
+
 type ScheduleFormData = z.infer<typeof scheduleFormSchema>;
+type MediaScheduleFormData = z.infer<typeof mediaScheduleFormSchema>;
 
 function PlaylistItem({ 
   item, 
+  screenId,
   index, 
   total, 
   onMoveUp, 
   onMoveDown, 
   onRemove,
+  onSchedule,
   isLoading,
   canEdit
 }: { 
-  item: Media & { orderIndex: number }; 
+  item: MediaWithSchedule;
+  screenId: number;
   index: number;
   total: number;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
+  onSchedule: () => void;
   isLoading: boolean;
   canEdit: boolean;
 }) {
   const isVideo = item.mimeType.startsWith("video/");
   const isFirst = index === 0;
   const isLast = index === total - 1;
+  const hasSchedule = item.schedules && item.schedules.length > 0;
+  const enabledSchedules = item.schedules?.filter(s => s.isEnabled) || [];
 
   return (
     <div 
@@ -79,17 +96,38 @@ function PlaylistItem({
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium truncate">{item.filenameOriginal}</p>
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           <Badge variant="outline" className="text-xs">
             {isVideo ? "Video" : "Image"}
           </Badge>
           <span className="text-xs text-muted-foreground">
             {(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB
           </span>
+          {hasSchedule && (
+            <Badge 
+              variant={enabledSchedules.length > 0 ? "default" : "secondary"} 
+              className="text-xs gap-1"
+            >
+              <Calendar className="w-3 h-3" />
+              {enabledSchedules.length > 0 
+                ? `${enabledSchedules.length} schedule${enabledSchedules.length !== 1 ? 's' : ''}` 
+                : 'Scheduled (disabled)'}
+            </Badge>
+          )}
         </div>
       </div>
       {canEdit && (
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onSchedule}
+            disabled={isLoading}
+            data-testid={`button-schedule-media-${item.id}`}
+            title="Manage schedule"
+          >
+            <Calendar className="w-4 h-4" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -158,6 +196,319 @@ function ScheduleRuleItem({
         </Button>
       )}
     </div>
+  );
+}
+
+function MediaScheduleDialog({
+  screenId,
+  media,
+  open,
+  onOpenChange
+}: {
+  screenId: number;
+  media: MediaWithSchedule | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { toast } = useToast();
+  const [showAddForm, setShowAddForm] = useState(false);
+  
+  const mediaId = media?.id;
+
+  const form = useForm<MediaScheduleFormData>({
+    resolver: zodResolver(mediaScheduleFormSchema),
+    defaultValues: {
+      daysOfWeek: [1, 2, 3, 4, 5],
+      startTime: "09:00",
+      endTime: "17:00",
+      isEnabled: true,
+    },
+  });
+
+  useEffect(() => {
+    if (media) {
+      form.reset({
+        daysOfWeek: [1, 2, 3, 4, 5],
+        startTime: "09:00",
+        endTime: "17:00",
+        isEnabled: true,
+      });
+      setShowAddForm(false);
+    }
+  }, [mediaId, form]);
+
+  const createMutation = useMutation({
+    mutationFn: (data: MediaScheduleFormData) => {
+      if (!mediaId) throw new Error("No media selected");
+      return apiRequest("POST", `/api/screens/${screenId}/media/${mediaId}/schedules`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+      toast({
+        title: "Schedule added",
+        description: "The media schedule has been added successfully.",
+      });
+      form.reset();
+      setShowAddForm(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add the schedule.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (scheduleId: number) => {
+      if (!mediaId) throw new Error("No media selected");
+      return apiRequest("DELETE", `/api/screens/${screenId}/media/${mediaId}/schedules/${scheduleId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+      toast({
+        title: "Schedule deleted",
+        description: "The schedule has been removed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete the schedule.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ scheduleId, isEnabled }: { scheduleId: number; isEnabled: boolean }) => {
+      if (!mediaId) throw new Error("No media selected");
+      return apiRequest("PATCH", `/api/screens/${screenId}/media/${mediaId}/schedules/${scheduleId}`, { isEnabled });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update the schedule.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleClose = () => {
+    setShowAddForm(false);
+    form.reset();
+    onOpenChange(false);
+  };
+
+  const toggleDay = (day: number, currentDays: number[]) => {
+    if (currentDays.includes(day)) {
+      return currentDays.filter(d => d !== day);
+    }
+    return [...currentDays, day].sort();
+  };
+
+  if (!media) return null;
+
+  const schedules = media.schedules || [];
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Media Schedule</DialogTitle>
+          <DialogDescription>
+            Set time windows for when "{media.filenameOriginal}" should play.
+            If no schedules are set, the media plays whenever the screen is active.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {schedules.length === 0 && !showAddForm ? (
+            <div className="text-center py-6 text-muted-foreground border-2 border-dashed rounded-lg">
+              <Calendar className="w-10 h-10 mx-auto mb-3 opacity-50" />
+              <p className="text-sm">No schedules set</p>
+              <p className="text-xs mt-1">This media plays whenever the screen is active</p>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={() => setShowAddForm(true)}
+                className="mt-2 text-primary"
+                data-testid="button-add-first-media-schedule"
+              >
+                Add a schedule
+              </Button>
+            </div>
+          ) : (
+            <>
+              {schedules.length > 0 && (
+                <div className="space-y-2 max-h-48 overflow-auto">
+                  {schedules.map((schedule) => (
+                    <div 
+                      key={schedule.id}
+                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      data-testid={`media-schedule-${schedule.id}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {schedule.daysOfWeek.map(day => (
+                            <Badge key={day} variant="secondary" className="text-xs">
+                              {shortDayNames[day]}
+                            </Badge>
+                          ))}
+                        </div>
+                        <p className="text-sm font-mono mt-1">
+                          {schedule.startTime} - {schedule.endTime}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={schedule.isEnabled}
+                          onCheckedChange={(checked) => 
+                            toggleMutation.mutate({ scheduleId: schedule.id, isEnabled: checked })
+                          }
+                          data-testid={`switch-schedule-${schedule.id}`}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => deleteMutation.mutate(schedule.id)}
+                          className="text-destructive"
+                          data-testid={`button-delete-media-schedule-${schedule.id}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showAddForm ? (
+                <Form {...form}>
+                  <form 
+                    onSubmit={form.handleSubmit((data) => createMutation.mutate(data))} 
+                    className="space-y-4 border rounded-lg p-4"
+                  >
+                    <FormField
+                      control={form.control}
+                      name="daysOfWeek"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Days</FormLabel>
+                          <div className="flex flex-wrap gap-2">
+                            {dayNames.map((day, index) => (
+                              <Button
+                                key={index}
+                                type="button"
+                                variant={field.value.includes(index) ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => field.onChange(toggleDay(index, field.value))}
+                                data-testid={`button-day-${index}`}
+                              >
+                                {shortDayNames[index]}
+                              </Button>
+                            ))}
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="startTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Start Time</FormLabel>
+                            <FormControl>
+                              <Input type="time" data-testid="input-media-start-time" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="endTime"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>End Time</FormLabel>
+                            <FormControl>
+                              <Input type="time" data-testid="input-media-end-time" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="isEnabled"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                          <div className="space-y-0.5">
+                            <FormLabel className="text-sm">Enabled</FormLabel>
+                          </div>
+                          <FormControl>
+                            <Switch
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                              data-testid="switch-new-schedule-enabled"
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          setShowAddForm(false);
+                          form.reset();
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        type="submit" 
+                        size="sm"
+                        disabled={createMutation.isPending}
+                        data-testid="button-save-media-schedule"
+                      >
+                        {createMutation.isPending ? "Adding..." : "Add Schedule"}
+                      </Button>
+                    </div>
+                  </form>
+                </Form>
+              ) : (
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setShowAddForm(true)}
+                  className="w-full"
+                  data-testid="button-add-media-schedule"
+                >
+                  <Plus className="w-4 h-4 mr-1" />
+                  Add Schedule
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} data-testid="button-close-media-schedule">
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -230,7 +581,7 @@ function AddMediaDialog({
               <ImageIcon className="w-12 h-12 mx-auto mb-4 opacity-50" />
               <p>No available media to add</p>
               <Link href="/media">
-                <Button variant="link" className="mt-2">
+                <Button variant="ghost" className="mt-2 text-primary">
                   Upload new media
                 </Button>
               </Link>
@@ -428,6 +779,7 @@ export default function ScreenDetailPage() {
   const [showAddMediaDialog, setShowAddMediaDialog] = useState(false);
   const [showAddScheduleDialog, setShowAddScheduleDialog] = useState(false);
   const [ruleToDelete, setRuleToDelete] = useState<number | null>(null);
+  const [mediaToSchedule, setMediaToSchedule] = useState<MediaWithSchedule | null>(null);
 
   const { data: screen, isLoading } = useQuery<ScreenWithMedia>({
     queryKey: ["/api/screens", screenId],
@@ -619,10 +971,10 @@ export default function ScreenDetailPage() {
                 <p className="text-sm">No media in playlist</p>
                 {canEdit && (
                   <Button 
-                    variant="link" 
+                    variant="ghost" 
                     size="sm" 
                     onClick={() => setShowAddMediaDialog(true)}
-                    className="mt-1"
+                    className="mt-1 text-primary"
                   >
                     Add media to get started
                   </Button>
@@ -636,11 +988,13 @@ export default function ScreenDetailPage() {
                     <PlaylistItem
                       key={item.id}
                       item={item}
+                      screenId={screenId}
                       index={index}
                       total={screen.playlist.length}
                       onMoveUp={() => reorderMutation.mutate({ mediaId: item.id, direction: "up" })}
                       onMoveDown={() => reorderMutation.mutate({ mediaId: item.id, direction: "down" })}
                       onRemove={() => removeMediaMutation.mutate(item.id)}
+                      onSchedule={() => setMediaToSchedule(item)}
                       isLoading={reorderMutation.isPending || removeMediaMutation.isPending}
                       canEdit={canEdit}
                     />
@@ -653,7 +1007,7 @@ export default function ScreenDetailPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-lg">Schedule</CardTitle>
+              <CardTitle className="text-lg">Screen Schedule</CardTitle>
               <CardDescription>
                 {screen.scheduleRules.length === 0 
                   ? "Content plays 24/7"
@@ -676,10 +1030,10 @@ export default function ScreenDetailPage() {
                 <p className="text-xs mt-1">Content will play 24/7</p>
                 {canEdit && (
                   <Button 
-                    variant="link" 
+                    variant="ghost" 
                     size="sm" 
                     onClick={() => setShowAddScheduleDialog(true)}
-                    className="mt-1"
+                    className="mt-1 text-primary"
                   >
                     Add a schedule rule
                   </Button>
@@ -712,6 +1066,13 @@ export default function ScreenDetailPage() {
         screenId={screenId}
         open={showAddScheduleDialog}
         onOpenChange={setShowAddScheduleDialog}
+      />
+
+      <MediaScheduleDialog
+        screenId={screenId}
+        media={mediaToSchedule}
+        open={mediaToSchedule !== null}
+        onOpenChange={(open) => !open && setMediaToSchedule(null)}
       />
 
       <AlertDialog open={ruleToDelete !== null} onOpenChange={() => setRuleToDelete(null)}>
