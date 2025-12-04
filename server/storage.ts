@@ -20,7 +20,7 @@ import bcrypt from "bcryptjs";
 const HEARTBEAT_TIMEOUT_MS = 2 * 60 * 1000;
 
 function generateScreenToken(): string {
-  return nanoid(6);
+  return nanoid(8);
 }
 
 export interface IStorage {
@@ -216,12 +216,24 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createScreen(insertScreen: InsertScreen): Promise<Screen> {
-    const token = generateScreenToken();
-    const [screen] = await db.insert(screens).values({
-      ...insertScreen,
-      token,
-    }).returning();
-    return screen;
+    const maxRetries = 5;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const token = generateScreenToken();
+        const [screen] = await db.insert(screens).values({
+          ...insertScreen,
+          token,
+        }).returning();
+        return screen;
+      } catch (error: any) {
+        if (error?.code === '23505' && attempt < maxRetries - 1) {
+          console.log(`Token collision, retrying (attempt ${attempt + 1})`);
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw new Error("Failed to generate unique screen token after multiple attempts");
   }
 
   async updateScreen(id: number, screenUpdate: Partial<InsertScreen>): Promise<Screen | undefined> {
