@@ -1,0 +1,227 @@
+Nice. Let’s level it up properly.
+Here’s a single, full Replit Agent command you can paste in to build the upgraded version:
+	•	WebView player
+	•	Cloud CMS
+	•	Scheduling (time/day)
+	•	Reputly-style branding
+	•	Google Cloud Storage for media
+
+⸻
+
+🔧 Replit Agent Command (copy–paste everything below)
+
+You are a senior full-stack engineer.
+
+Build a production-clean MVP digital signage cloud CMS with an Android/WebView player.
+
+GOAL  
+A simple, robust cloud CMS + WebView player to control digital signage screens (like Samsung OM46D-W) via an Android box.  
+The system must support: login, screens, media upload, scheduling and a branded player.
+
+STACK  
+- Backend: Node.js + Express
+- Frontend: Server-rendered views (EJS or similar)
+- DB: SQLite (via a small ORM or query builder, e.g. Knex, or raw SQL)
+- Storage: Google Cloud Storage (GCS) for media files
+- Auth: Session-based login with cookie sessions
+- CSS: Simple, clean layout with Tailwind or lightweight custom CSS
+
+FEATURES – CORE
+
+1. AUTHENTICATION
+- Manual admin login (email + password)
+- Only one admin user is required for now, stored in the database (seed a default user via script or documented instructions).
+- Session-based auth:
+  - Login page: /login
+  - Logout: /logout
+  - Protect all admin routes (dashboard, media, screens) behind auth middleware.
+
+2. SCREENS
+- CRUD screens.
+- Screens table fields:
+  - id (integer PK)
+  - name (string)
+  - description (optional)
+  - token (short unique string like "ab3KZ9")
+  - is_active (boolean)
+  - created_at, updated_at
+- Generate a short, unique alphanumeric token for each screen.
+- Each screen has a public player URL:
+  - /play/{screen_token}
+
+3. MEDIA MANAGEMENT
+- Media upload page in the admin dashboard.
+- Supported types:
+  - mp4
+  - png
+  - jpg / jpeg
+- Max file size: 100 MB (enforce both client-side hint and server-side limit).
+- Uploads go directly to a Google Cloud Storage bucket:
+  - Use environment variables:
+    - GCP_PROJECT_ID
+    - GCP_CLIENT_EMAIL
+    - GCP_PRIVATE_KEY
+    - GCS_BUCKET_NAME
+  - Store media as public or signed-URL accessible objects.
+- Media DB table:
+  - id
+  - filename_original
+  - gcs_key (path/object name)
+  - url (public URL or generated via helper)
+  - mime_type
+  - size_bytes
+  - created_at
+- DO NOT transcode, compress or modify the media. Store and serve as-is.
+
+4. ASSIGN MEDIA TO SCREENS (PLAYLIST)
+- Many-to-many relation between screens and media.
+- screen_media table:
+  - id
+  - screen_id
+  - media_id
+  - order_index (integer, for ordering)
+- In the admin UI for a screen:
+  - Show available media.
+  - Allow adding/removing media to that screen.
+  - Allow reordering (simple up/down buttons are enough for MVP).
+
+5. SCHEDULING (TIME/DAY RULES)
+- Each screen can have basic time/day scheduling for when its playlist is active.
+- schedule_rules table:
+  - id
+  - screen_id
+  - day_of_week (0–6 or "mon"–"sun")
+  - start_time (e.g. "09:00")
+  - end_time (e.g. "17:00")
+  - created_at, updated_at
+- Behaviour:
+  - If NO schedule rules exist for a screen:
+    - Play the playlist 24/7.
+  - If schedule rules DO exist:
+    - Only play content if the current time falls within any active rule for that day.
+    - Outside of schedule windows, show a simple “Screen is offline / No scheduled content” message.
+- Timezone:
+  - Assume Europe/London by default (configurable via ENV).
+
+6. PLAYER PAGE (WEBVIEW-FRIENDLY)
+- Public route: /play/{screen_token}
+- No login required.
+- Behaviour:
+  - Fetch the screen + its playlist + schedule configuration server-side.
+  - Render a fullscreen HTML page with minimal UI chrome.
+  - Playback logic (client-side JavaScript):
+    - If schedule active:
+      - Loop through assigned media in order.
+      - For video (mp4):
+        - Use <video> tag, autoplay, muted, loop for a single item, then advance.
+      - For images (png/jpg):
+        - Show each for a fixed duration (e.g. 8 seconds per image).
+    - If schedule not active:
+      - Show a centred message (e.g. “No scheduled content at the moment.”).
+  - The player should:
+    - Poll the backend every 60 seconds (e.g. via a JSON endpoint /api/player-config/{screen_token}) to fetch updated playlist/schedule.
+    - If config changes (e.g. playlist updated, media removed), adapt gracefully without reload if possible, or reload if simpler.
+
+7. ADMIN DASHBOARD (SIMPLE BUT CLEAN)
+- Protected behind login.
+- Routes:
+  - GET /login – login form
+  - POST /login
+  - GET /dashboard – main admin home with overview stats:
+    - total screens
+    - total media items
+  - /screens – list screens, create, edit, delete
+  - /screens/:id – basic screen detail page:
+    - show screen info
+    - list and manage assigned media
+    - show the public player URL
+    - manage schedule rules
+  - /media – list all media, with thumbnails/previews where possible
+  - /media/upload – upload new media
+- Scheduling UI:
+  - In each screen’s detail page, provide a simple interface to create rules:
+    - Select day of week (multi-select is fine).
+    - Start time and end time (HH:MM).
+    - List existing rules with ability to delete.
+
+8. BRANDING – “REPUTLY-STYLE”
+- Use a modern, SaaS-style UI with:
+  - White background
+  - Accent colours:
+    - Primary: #00C46B (Reputly-style green)
+    - Secondary: #2563EB (blue) or similar
+  - Rounded cards, subtle shadows, clean typography.
+- Include placeholders:
+  - Logo text: “Reputly Display”
+  - Top navbar with app name and “Logout” link.
+- The design doesn’t need to be pixel-perfect but should feel like a modern SaaS admin (Reputly-style branding, simple, clean).
+
+TECHNICAL REQUIREMENTS
+
+- Structure:
+  - /src or /app folder with routes, controllers, models, views.
+  - Separate concerns: routes, controllers, services, db.
+- Use a migration or initialisation script to create DB tables.
+- Protect all admin routes with an authentication middleware.
+- Use express-session with a secure secret (from ENV).
+- Use CSRF protection for forms if easy; otherwise note where it would be added.
+- Handle basic validation and error messages cleanly.
+- Implement a simple logging of errors to console with clear messages.
+
+ENVIRONMENT VARIABLES (document in README):
+- PORT
+- SESSION_SECRET
+- ADMIN_EMAIL
+- ADMIN_PASSWORD (for seeding or first-run creation)
+- GCP_PROJECT_ID
+- GCP_CLIENT_EMAIL
+- GCP_PRIVATE_KEY
+- GCS_BUCKET_NAME
+- APP_BASE_URL (e.g. https://myapp.repl.co)
+- APP_TIMEZONE (default Europe/London)
+
+DELIVERABLES
+
+1. Fully working app, runnable with:
+   - npm install
+   - npm run migrate (or similar) to create tables
+   - npm start
+
+2. README.md including:
+   - Overview and features
+   - Setup steps (including GCS service account JSON fields mapped to env vars)
+   - How to create the first admin user (or how the seeded values work)
+   - How to:
+     - Add a screen
+     - Upload media
+     - Assign media to a screen
+     - Create scheduling rules
+     - Get the /play/{screen_token} URL and use it on an Android box/WebView
+
+3. Code comments:
+   - Explain the player JS logic
+   - Explain the schedule evaluation logic
+   - Explain how GCS integration is wired
+
+IMPORTANT NOTES
+
+- Keep everything as simple and minimal as possible while still clean and maintainable.
+- Do NOT include unnecessary dependencies or complex build systems.
+- The focus is on:
+  - Reliable media upload to GCS
+  - Working /play/{screen_token} player
+  - Functional scheduling
+  - Clean, branded admin dashboard
+- No need for multi-tenant accounts or RBAC in this MVP.
+
+Build the full project now.
+
+
+⸻
+
+Once this is built and running, we can do a v2 command later for:
+	•	Offline caching on the player
+	•	Heartbeat (online/offline)
+	•	Multi-user / multi-tenant
+
+When you’ve run this and have the app URL, send it to me and I’ll help you tweak the UX and copy to feel even more “Reputly”.
