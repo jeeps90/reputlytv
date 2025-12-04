@@ -23,6 +23,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
+import { getPlayerUrl } from "@/lib/playerUrl";
 import type { ScreenWithMedia, Media, ScheduleRule, MediaSchedule, MediaWithSchedule } from "@shared/schema";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -785,7 +786,7 @@ export default function ScreenDetailPage() {
     queryKey: ["/api/screens", screenId],
   });
 
-  const playerUrl = screen ? `${window.location.origin}/play/${screen.token}` : "";
+  const playerUrl = screen ? getPlayerUrl(screen.token) : "";
 
   const copyPlayerUrl = () => {
     navigator.clipboard.writeText(playerUrl);

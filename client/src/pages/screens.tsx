@@ -19,6 +19,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
+import { getPlayerUrl } from "@/lib/playerUrl";
 import type { Screen } from "@shared/schema";
 
 const screenFormSchema = z.object({
@@ -34,7 +35,7 @@ function ScreenCard({ screen, canEdit }: { screen: Screen; canEdit: boolean }) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
 
-  const playerUrl = `${window.location.origin}/play/${screen.token}`;
+  const playerUrl = getPlayerUrl(screen.token);
 
   const copyPlayerUrl = () => {
     navigator.clipboard.writeText(playerUrl);

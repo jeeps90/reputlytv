@@ -54,14 +54,14 @@ function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
 function Router() {
   const [location] = useLocation();
 
-  if (location.startsWith("/play/")) {
+  if (location.startsWith("/p/")) {
     return <PlayerPage />;
   }
 
   return (
     <Switch>
       <Route path="/login" component={LoginPage} />
-      <Route path="/play/:token" component={PlayerPage} />
+      <Route path="/p/:token" component={PlayerPage} />
       <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />
