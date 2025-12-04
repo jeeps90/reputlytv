@@ -1,0 +1,165 @@
+Perfect — this is the right moment to do that before you build on top of the wrong assumptions ✅
+Below is a clean, explicit Replit Agent command to switch the existing codebase from Google Cloud Storage to Cloudflare R2, without breaking the rest of the app.
+
+You can paste this as-is into Replit Agent.
+
+⸻
+
+✅ REPLIT AGENT COMMAND — MIGRATE GCS → CLOUDFLARE R2
+
+You are a senior full-stack engineer.
+
+TASK:
+Update the existing digital signage CMS codebase to REMOVE Google Cloud Storage
+and REPLACE it fully with Cloudflare R2 (S3-compatible storage).
+
+CONTEXT:
+- The app was originally built assuming Google Cloud Storage.
+- We now use Cloudflare R2 for all media uploads and storage.
+- The app runs on Replit (NOT on Google Cloud).
+- Media must be streamed publicly via HTTPS for <video> and <img> tags.
+
+GOALS:
+- Eliminate ALL Google Cloud dependencies.
+- Use Cloudflare R2 with AWS S3-compatible SDK.
+- Keep existing CMS logic intact (screens, playlists, scheduling, player).
+
+---
+
+STORAGE REQUIREMENTS (FINAL):
+
+- Provider: Cloudflare R2
+- Bucket: reputlytv
+- S3-compatible endpoint:
+  https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+- Public media base URL:
+  https://pub-7a42b1bca0f34c63b381435460486452.r2.dev
+- Files are served publicly (no signed URLs for now).
+
+---
+
+ENV VARIABLES (USE THESE NAMES ONLY):
+
+R2_ACCOUNT_ID
+R2_ACCESS_KEY_ID
+R2_SECRET_ACCESS_KEY
+R2_BUCKET
+R2_PUBLIC_BASE_URL
+
+DO NOT reference or expect:
+- GCP_PROJECT_ID
+- GCP_CLIENT_EMAIL
+- GCP_PRIVATE_KEY
+- GCS_BUCKET
+- Any Google SDKs
+
+---
+
+STEP 1 — REMOVE GOOGLE CLOUD STORAGE
+- Remove all imports of:
+  @google-cloud/storage
+- Remove any Google credential logic.
+- Delete or refactor any helper files related to GCS uploads.
+
+---
+
+STEP 2 — INSTALL REQUIRED DEPENDENCY
+If not already installed:
+
+- Use @aws-sdk/client-s3
+
+---
+
+STEP 3 — CREATE R2 CLIENT (SINGLE SOURCE)
+Create a reusable storage client module:
+
+Example:
+- services/r2.js
+
+This module must:
+- Create an S3Client with:
+  - region: "auto"
+  - endpoint using R2_ACCOUNT_ID
+  - credentials using R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY
+
+---
+
+STEP 4 — R2 UPLOAD HELPER
+Implement a single helper function:
+
+uploadMediaToR2(file)
+
+Behaviour:
+- Accepts a Multer file object (memory storage).
+- Generates a unique key:
+  media/{timestamp}-{originalFilename}
+- Uploads file.buffer directly to R2.
+- Sets correct Content-Type.
+- Returns the public media URL:
+  R2_PUBLIC_BASE_URL + "/" + key
+
+DO NOT:
+- Transcode
+- Compress
+- Resize
+- Modify the file in any way
+
+---
+
+STEP 5 — UPDATE MEDIA UPLOAD ROUTES
+- Refactor existing upload routes to call uploadMediaToR2.
+- Store returned public URL in the database.
+- Ensure file upload limits remain at 100MB.
+
+---
+
+STEP 6 — UPDATE PLAYER LOGIC
+- Ensure the /play/{screen_token} route uses stored media URLs directly.
+- <video> and <img> elements must point directly to R2_PUBLIC_BASE_URL URLs.
+- No authentication or proxying through backend.
+
+---
+
+STEP 7 — CLEANUP
+- Remove unused env keys from documentation.
+- Update README to reflect Cloudflare R2 usage.
+- Add a short note that R2 Public Development URL must be enabled.
+
+---
+
+NON-GOALS (DO NOT IMPLEMENT):
+- Signed URLs
+- Encryption logic
+- Cloudflare Workers
+- Google Cloud fallback
+- Multiple storage providers
+
+---
+
+OUTPUT:
+- Updated, working codebase using Cloudflare R2 only.
+- All media uploads and playback must work end-to-end.
+- Clear comments where storage logic lives.
+
+Proceed carefully and update the project now.
+
+
+⸻
+
+✅ What this command will do (so you know)
+	•	✅ Strips Google Cloud completely
+	•	✅ Aligns the CMS with exactly how Cloudflare R2 works
+	•	✅ Fixes future bugs before they happen
+	•	✅ Keeps your Android WebView player simple and fast
+
+⸻
+
+✅ After the agent finishes
+
+Next best steps (in order):
+
+1️⃣ Test one upload end-to-end
+2️⃣ Finalise /play/{screen} loop + scheduling logic
+3️⃣ Lock Android box into kiosk / auto-start
+
+When the agent finishes, paste any errors or output here and I’ll help you correct it fast.

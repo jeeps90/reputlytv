@@ -1,0 +1,183 @@
+# Reputly Display - Digital Signage CMS
+
+## Overview
+
+Reputly Display is a cloud-based digital signage content management system (CMS) designed to manage screens, media files, and content scheduling for digital displays. The application enables administrators to upload media (images and videos), create and manage display screens, assign media to screens in custom playlists, and schedule content based on time and day of week. Each screen has a unique player URL that can be accessed via web browser or WebView on devices like Android boxes connected to digital displays.
+
+The system is built as a modern SaaS application with a React-based admin dashboard and a fullscreen player interface for content display.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+
+**Framework & Build System:**
+- React 18 with TypeScript for type safety
+- Vite as the build tool and development server
+- React Router (Wouter) for client-side routing
+- Single-page application (SPA) architecture with server-rendered initial HTML
+
+**UI Component System:**
+- Radix UI primitives for accessible, unstyled components
+- Tailwind CSS for utility-first styling with custom design tokens
+- Shadcn/ui component library following the "New York" style variant
+- Custom theming system supporting light/dark modes with CSS variables
+- Design follows Linear/Notion-inspired clean utility patterns per design_guidelines.md
+
+**State Management:**
+- TanStack Query (React Query) for server state management and caching
+- React Context API for authentication state and theme preferences
+- Session-based authentication with context provider wrapping the app
+- Form state managed via React Hook Form with Zod validation
+
+**Key Frontend Features:**
+- Protected routes requiring authentication
+- Real-time content polling for player screens (60-second intervals)
+- Custom file uploader component with progress tracking
+- Responsive layouts with mobile-first Tailwind breakpoints
+- Toast notifications for user feedback
+
+### Backend Architecture
+
+**Server Framework:**
+- Express.js HTTP server with TypeScript
+- Session-based authentication using express-session
+- RESTful API design with JSON request/response format
+- Request logging middleware for debugging and monitoring
+
+**Authentication & Security:**
+- bcrypt for password hashing
+- Session-based auth with cookies (no JWT)
+- Protected API endpoints via authentication middleware
+- Single admin user model (designed for simple deployment)
+
+**Database Layer:**
+- Drizzle ORM for type-safe database queries
+- PostgreSQL as the database (via Neon serverless driver)
+- Schema-first approach with migrations in `/migrations` directory
+- Database configuration in drizzle.config.ts
+
+**Data Models:**
+- **Users:** Admin accounts with email/password credentials
+- **Screens:** Display endpoints with unique tokens, active status, name/description
+- **Media:** Uploaded files with metadata (filename, URL, MIME type, size)
+- **ScreenMedia:** Junction table linking screens to media with ordering
+- **ScheduleRules:** Time-based scheduling (day of week, start/end times) for screens
+
+**API Design Patterns:**
+- Resource-based endpoints (e.g., `/api/screens`, `/api/media`)
+- Validation using Zod schemas shared between client and server
+- Error handling with consistent JSON error responses
+- HTTP status codes following REST conventions
+
+### Cloud Storage Architecture
+
+**Object Storage:**
+- Google Cloud Storage for media file persistence
+- Custom ObjectStorageService abstraction layer in server/objectStorage.ts
+- Integration via @google-cloud/storage SDK
+- Replit-specific authentication using sidecar endpoint for GCS credentials
+- ACL (Access Control List) support for file permissions via server/objectAcl.ts
+
+**Upload Flow:**
+- Client requests signed upload URL from backend
+- Direct client-to-GCS upload using presigned URLs
+- Backend stores metadata in database after successful upload
+- Public URLs generated for playback access
+
+### Content Scheduling System
+
+**Schedule Logic:**
+- Time-based rules using day of week (0-6) and HH:MM time ranges
+- Timezone-aware calculations (default: Europe/London)
+- If no schedule rules exist, content is always active
+- Player checks schedule before displaying content
+- Schedule evaluation happens server-side during player config fetch
+
+**Player Architecture:**
+- Dedicated fullscreen player route (`/play/:token`)
+- Polling-based configuration updates (60-second intervals)
+- Automatic image rotation with 8-second display duration
+- HTML5 video playback with auto-advance on completion
+- Offline/error states with user-friendly messaging
+- No authentication required for player endpoints (token-based access)
+
+### Development & Build Process
+
+**Development Mode:**
+- Vite dev server with HMR (Hot Module Replacement)
+- Express backend with tsx for TypeScript execution
+- Development overlay for runtime errors (Replit plugin)
+- Auto-reload on file changes
+
+**Production Build:**
+- Client built via Vite to `dist/public`
+- Server bundled via esbuild to `dist/index.cjs`
+- Static file serving from built client assets
+- Dependency bundling with selective externalization (allowlist approach)
+- Single production bundle for deployment efficiency
+
+### Styling & Design System
+
+**Design Tokens:**
+- CSS custom properties for theming (light/dark mode)
+- Primary brand color: Reputly green (#00C46B / hsl(158 83% 38%))
+- Neutral grays for backgrounds and text
+- Consistent spacing scale (2, 4, 6, 8, 12, 16, 24px)
+- Border radius tokens (sm: 3px, md: 6px, lg: 9px)
+
+**Typography:**
+- Inter/Manrope for headings (600-700 weight)
+- Inter/System UI for body text (400-500 weight)
+- Font scales defined in index.css with CSS variables
+
+**Component Patterns:**
+- Card-based layouts for content organization
+- Sidebar navigation with active state indicators
+- Dialog modals for forms and confirmations
+- Dropdown menus for contextual actions
+- Badge components for status indicators
+
+## External Dependencies
+
+**Cloud Services:**
+- **Google Cloud Storage:** Media file storage and delivery
+- **Neon Database:** Serverless PostgreSQL hosting
+- **Replit Infrastructure:** Development environment and deployment platform
+
+**Authentication:**
+- express-session for session management
+- bcryptjs for password hashing
+- No external OAuth providers (manual login only)
+
+**Frontend Libraries:**
+- @tanstack/react-query: Server state management
+- react-hook-form: Form handling and validation
+- zod: Schema validation (shared between client/server)
+- wouter: Lightweight routing
+- lucide-react: Icon library
+
+**UI Components:**
+- @radix-ui/*: Accessible component primitives (20+ packages)
+- class-variance-authority: Component variant management
+- tailwindcss: Utility-first CSS framework
+
+**Backend Libraries:**
+- drizzle-orm: Type-safe ORM
+- @neondatabase/serverless: PostgreSQL driver
+- express: HTTP server framework
+- nanoid: Unique ID generation for screen tokens
+
+**Build Tools:**
+- vite: Frontend build tool and dev server
+- esbuild: Server-side bundling
+- tsx: TypeScript execution for development
+- drizzle-kit: Database migrations
+
+**Development Tools:**
+- @replit/vite-plugin-runtime-error-modal: Error overlay
+- @replit/vite-plugin-cartographer: Code navigation
+- @replit/vite-plugin-dev-banner: Development banner
