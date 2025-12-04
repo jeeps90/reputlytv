@@ -32,7 +32,7 @@ function requireRole(...allowedRoles: UserRole[]) {
     if (!req.session.userId) {
       return res.status(401).json({ message: "Unauthorized" });
     }
-    if (!allowedRoles.includes(req.session.userRole)) {
+    if (!req.session.userRole || !allowedRoles.includes(req.session.userRole)) {
       return res.status(403).json({ message: "Forbidden: insufficient permissions" });
     }
     return next();
@@ -687,9 +687,10 @@ export async function registerRoutes(
       const organizationId = req.session.organizationId;
       const { uploadURL, objectPath } = await objectStorageService.getObjectEntityUploadURL(organizationId);
       return res.json({ uploadURL, objectPath });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Get upload URL error:", error);
-      return res.status(500).json({ message: "Failed to get upload URL" });
+      const message = error?.message || "Failed to get upload URL";
+      return res.status(500).json({ message });
     }
   });
 
