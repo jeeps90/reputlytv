@@ -42,14 +42,7 @@ function requireRole(...allowedRoles: UserRole[]) {
 const isAdmin = requireRole("admin");
 const isEditorOrAdmin = requireRole("admin", "editor");
 
-function isScheduleActive(
-  scheduleRules: { dayOfWeek: number; startTime: string; endTime: string }[],
-  timezone: string = "Europe/London"
-): boolean {
-  if (scheduleRules.length === 0) {
-    return true;
-  }
-
+function getCurrentDayAndTime(timezone: string = "Europe/London"): { currentDay: number; currentTime: string } {
   const now = new Date();
   const formatter = new Intl.DateTimeFormat("en-GB", {
     timeZone: timezone,
@@ -70,9 +63,48 @@ function isScheduleActive(
   const currentDay = dayMap[dayPart || "Mon"] ?? 1;
   const currentTime = `${hourPart}:${minutePart}`;
 
+  return { currentDay, currentTime };
+}
+
+function isScheduleActive(
+  scheduleRules: { dayOfWeek: number; startTime: string; endTime: string }[],
+  timezone: string = "Europe/London"
+): boolean {
+  if (scheduleRules.length === 0) {
+    return true;
+  }
+
+  const { currentDay, currentTime } = getCurrentDayAndTime(timezone);
+
   for (const rule of scheduleRules) {
     if (rule.dayOfWeek === currentDay) {
       if (currentTime >= rule.startTime && currentTime <= rule.endTime) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function isMediaScheduleActive(
+  schedules: { daysOfWeek: number[]; startTime: string; endTime: string; isEnabled: boolean }[],
+  timezone: string = "Europe/London"
+): boolean {
+  if (schedules.length === 0) {
+    return true;
+  }
+
+  const enabledSchedules = schedules.filter(s => s.isEnabled);
+  if (enabledSchedules.length === 0) {
+    return true;
+  }
+
+  const { currentDay, currentTime } = getCurrentDayAndTime(timezone);
+
+  for (const schedule of enabledSchedules) {
+    if (schedule.daysOfWeek.includes(currentDay)) {
+      if (currentTime >= schedule.startTime && currentTime <= schedule.endTime) {
         return true;
       }
     }
@@ -752,6 +784,10 @@ export async function registerRoutes(
       const timezone = process.env.APP_TIMEZONE || "Europe/London";
       const scheduleActive = isScheduleActive(screen.scheduleRules, timezone);
       
+      const activePlaylist = screen.playlist.filter(mediaItem => 
+        isMediaScheduleActive(mediaItem.schedules, timezone)
+      );
+      
       return res.json({
         screen: {
           id: screen.id,
@@ -759,7 +795,7 @@ export async function registerRoutes(
           token: screen.token,
           isActive: screen.isActive,
         },
-        playlist: screen.playlist,
+        playlist: activePlaylist,
         scheduleRules: screen.scheduleRules,
         isScheduleActive: scheduleActive,
         timezone,
