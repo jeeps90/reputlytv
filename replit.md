@@ -79,17 +79,25 @@ Preferred communication style: Simple, everyday language.
 ### Cloud Storage Architecture
 
 **Object Storage:**
-- Google Cloud Storage for media file persistence
-- Custom ObjectStorageService abstraction layer in server/objectStorage.ts
-- Integration via @google-cloud/storage SDK
-- Replit-specific authentication using sidecar endpoint for GCS credentials
-- ACL (Access Control List) support for file permissions via server/objectAcl.ts
+- Cloudflare R2 for media file persistence (S3-compatible)
+- R2 storage module in server/r2Storage.ts
+- Integration via @aws-sdk/client-s3 SDK
+- Public bucket with CDN for fast media delivery
+- Files served publicly via R2 public URL (no signed URLs needed)
+
+**Environment Variables Required:**
+- R2_ACCOUNT_ID: Cloudflare account ID
+- R2_ACCESS_KEY_ID: R2 API access key
+- R2_SECRET_ACCESS_KEY: R2 API secret key
+- R2_BUCKET: Bucket name (default: reputlytv)
+- R2_PUBLIC_BASE_URL: Public CDN URL for media access
 
 **Upload Flow:**
-- Client requests signed upload URL from backend
-- Direct client-to-GCS upload using presigned URLs
-- Backend stores metadata in database after successful upload
-- Public URLs generated for playback access
+- Client uploads file via multipart form POST to /api/media/upload
+- Backend uses Multer for file handling (memory storage, 100MB limit)
+- Backend uploads to Cloudflare R2 via S3-compatible API
+- Public URL stored in database for playback access
+- Supported formats: MP4, PNG, JPG, JPEG, GIF, WebP, WebM, MOV
 
 ### Content Scheduling System
 
