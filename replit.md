@@ -63,7 +63,7 @@ Preferred communication style: Simple, everyday language.
 **Data Models:**
 - **Organizations:** Multi-tenant workspaces (name, slug, timestamps)
 - **Users:** Admin accounts with email/password credentials, role, organization assignment
-- **Screens:** Display endpoints with unique tokens, active status, name/description, online status
+- **Screens:** Display endpoints with unique tokens, active status, name/description, online status, rotation (0/90/180/270 degrees for portrait/landscape orientation)
 - **Media:** Uploaded files with metadata (filename, URL, MIME type, size)
 - **ScreenMedia:** Junction table linking screens to media with ordering
 - **ScheduleRules:** Time-based scheduling (day of week, start/end times) for screens
@@ -123,6 +123,7 @@ Preferred communication style: Simple, everyday language.
 - Polling-based configuration updates (60-second intervals)
 - Automatic image rotation with 8-second display duration
 - HTML5 video playback with auto-advance on completion
+- Display rotation support: content is CSS-transformed based on screen rotation setting (0°/90°/180°/270°) for portrait or upside-down mounted displays
 - Offline/error states with user-friendly messaging
 - No authentication required for player endpoints (token-based access)
 - Heartbeat system for real-time screen online/offline monitoring
