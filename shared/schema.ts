@@ -25,12 +25,16 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const screenRotations = [0, 90, 180, 270] as const;
+export type ScreenRotation = typeof screenRotations[number];
+
 export const screens = pgTable("screens", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   description: text("description"),
   token: varchar("token", { length: 10 }).notNull().unique(),
   isActive: boolean("is_active").default(true).notNull(),
+  rotation: integer("rotation").default(0).notNull().$type<ScreenRotation>(),
   lastHeartbeat: timestamp("last_heartbeat"),
   isOnline: boolean("is_online").default(false).notNull(),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
