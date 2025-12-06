@@ -4,7 +4,7 @@ import { useParams, Link } from "wouter";
 import { 
   ArrowLeft, Monitor, Copy, ExternalLink, Plus, Trash2, 
   GripVertical, Clock, ChevronUp, ChevronDown, Play, Image as ImageIcon,
-  Calendar
+  Calendar, RotateCw, Settings
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -24,7 +24,8 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
 import { getPlayerUrl } from "@/lib/playerUrl";
-import type { ScreenWithMedia, Media, ScheduleRule, MediaSchedule, MediaWithSchedule } from "@shared/schema";
+import type { ScreenWithMedia, Media, ScheduleRule, MediaSchedule, MediaWithSchedule, ScreenRotation } from "@shared/schema";
+import { screenRotations } from "@shared/schema";
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const shortDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -850,6 +851,25 @@ export default function ScreenDetailPage() {
     },
   });
 
+  const updateRotationMutation = useMutation({
+    mutationFn: (rotation: ScreenRotation) =>
+      apiRequest("PATCH", `/api/screens/${screenId}`, { rotation }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+      toast({
+        title: "Settings updated",
+        description: "Display rotation has been updated.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update display settings.",
+        variant: "destructive",
+      });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-6 space-y-6">
@@ -1055,6 +1075,67 @@ export default function ScreenDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Settings className="w-5 h-5 text-muted-foreground" />
+            <CardTitle className="text-lg">Display Settings</CardTitle>
+          </div>
+          <CardDescription>
+            Configure how content appears on this screen
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <label className="text-sm font-medium">Screen Rotation</label>
+              <p className="text-xs text-muted-foreground">
+                Rotate content for vertically mounted screens
+              </p>
+            </div>
+            <Select
+              value={String(screen.rotation ?? 0)}
+              onValueChange={(value) => {
+                if (canEdit) {
+                  updateRotationMutation.mutate(parseInt(value) as ScreenRotation);
+                }
+              }}
+              disabled={!canEdit || updateRotationMutation.isPending}
+            >
+              <SelectTrigger className="w-40" data-testid="select-rotation">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">
+                  <div className="flex items-center gap-2">
+                    <RotateCw className="w-4 h-4" style={{ transform: 'rotate(0deg)' }} />
+                    <span>0° (Landscape)</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="90">
+                  <div className="flex items-center gap-2">
+                    <RotateCw className="w-4 h-4" style={{ transform: 'rotate(90deg)' }} />
+                    <span>90° (Portrait Right)</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="180">
+                  <div className="flex items-center gap-2">
+                    <RotateCw className="w-4 h-4" style={{ transform: 'rotate(180deg)' }} />
+                    <span>180° (Upside Down)</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="270">
+                  <div className="flex items-center gap-2">
+                    <RotateCw className="w-4 h-4" style={{ transform: 'rotate(270deg)' }} />
+                    <span>270° (Portrait Left)</span>
+                  </div>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
 
       <AddMediaDialog
         screenId={screenId}
