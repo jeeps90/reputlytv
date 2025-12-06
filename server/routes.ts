@@ -117,15 +117,23 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  const isProduction = process.env.NODE_ENV === "production";
+  
+  if (isProduction) {
+    app.set("trust proxy", 1);
+  }
+  
   app.use(
     session({
       secret: process.env.SESSION_SECRET || "reputly-display-secret-key-change-me",
       resave: false,
       saveUninitialized: false,
+      proxy: isProduction,
       cookie: {
-        secure: process.env.NODE_ENV === "production",
+        secure: isProduction,
         httpOnly: true,
         maxAge: 24 * 60 * 60 * 1000,
+        sameSite: isProduction ? "none" : "lax",
       },
     })
   );
