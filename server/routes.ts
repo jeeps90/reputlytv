@@ -803,6 +803,7 @@ export async function registerRoutes(
           name: screen.name,
           token: screen.token,
           isActive: screen.isActive,
+          rotation: screen.rotation,
         },
         playlist: activePlaylist,
         scheduleRules: screen.scheduleRules,

@@ -130,7 +130,7 @@ function VideoPlayer({
     <video
       ref={videoRef}
       src={url}
-      className="fixed inset-0 w-full h-full object-cover"
+      className="absolute inset-0 w-full h-full object-cover"
       autoPlay
       muted
       playsInline
@@ -165,7 +165,7 @@ function ImagePlayer({
   }, [url, onComplete, screenToken, media.id]);
 
   return (
-    <div className="fixed inset-0 bg-black">
+    <div className="absolute inset-0 bg-black">
       <img
         src={url}
         alt=""
@@ -324,25 +324,45 @@ export default function PlayerPage() {
 
   const isVideo = currentMedia.mimeType.startsWith("video/");
   const cachedUrl = cachedMediaUrls[currentMedia.url];
+  
+  const rotation = config.screen.rotation ?? 0;
+  const isPortrait = rotation === 90 || rotation === 270;
+  
+  const rotationStyles: React.CSSProperties = isPortrait ? {
+    position: 'absolute' as const,
+    width: '100vh',
+    height: '100vw',
+    top: '50%',
+    left: '50%',
+    transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+    transformOrigin: 'center center',
+  } : {
+    position: 'absolute' as const,
+    inset: 0,
+    transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
+    transformOrigin: 'center center',
+  };
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden">
       <OnlineIndicator online={online} />
-      {isVideo ? (
-        <VideoPlayer 
-          media={currentMedia} 
-          cachedUrl={cachedUrl}
-          onEnded={handleMediaComplete}
-          screenToken={token!}
-        />
-      ) : (
-        <ImagePlayer 
-          media={currentMedia} 
-          cachedUrl={cachedUrl}
-          onComplete={handleMediaComplete}
-          screenToken={token!}
-        />
-      )}
+      <div style={rotationStyles} className="relative">
+        {isVideo ? (
+          <VideoPlayer 
+            media={currentMedia} 
+            cachedUrl={cachedUrl}
+            onEnded={handleMediaComplete}
+            screenToken={token!}
+          />
+        ) : (
+          <ImagePlayer 
+            media={currentMedia} 
+            cachedUrl={cachedUrl}
+            onComplete={handleMediaComplete}
+            screenToken={token!}
+          />
+        )}
+      </div>
     </div>
   );
 }
