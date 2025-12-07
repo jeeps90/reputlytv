@@ -1,10 +1,14 @@
 import express, { type Request, Response, NextFunction } from "express";
+import path from "path";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 
 const app = express();
 const httpServer = createServer(app);
+
+// Serve static files from public directory (for APK downloads, upload page, etc.)
+app.use(express.static(path.join(process.cwd(), "public")));
 
 declare module "http" {
   interface IncomingMessage {
