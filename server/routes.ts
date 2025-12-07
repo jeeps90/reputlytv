@@ -2,12 +2,40 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import session from "express-session";
 import bcrypt from "bcryptjs";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, userRoles, type UserRole
 } from "@shared/schema";
 import { z } from "zod";
+
+const apkUploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    const downloadDir = path.join(process.cwd(), "public", "downloads");
+    if (!fs.existsSync(downloadDir)) {
+      fs.mkdirSync(downloadDir, { recursive: true });
+    }
+    cb(null, downloadDir);
+  },
+  filename: (_req, _file, cb) => {
+    cb(null, "reputly-tv.apk");
+  },
+});
+
+const apkUpload = multer({
+  storage: apkUploadStorage,
+  limits: { fileSize: 200 * 1024 * 1024 }, // 200MB max
+  fileFilter: (_req, file, cb) => {
+    if (file.originalname.endsWith(".apk")) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only .apk files are allowed"));
+    }
+  },
+});
 
 const objectStorageService = new ObjectStorageService();
 
@@ -1049,10 +1077,6 @@ export async function registerRoutes(
   // Reputly TV APK info endpoint
   app.get("/api/reputly-tv/info", isAuthenticated, async (req, res) => {
     try {
-      const fs = await import("fs");
-      const path = await import("path");
-      const crypto = await import("crypto");
-      
       const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
       
       if (!fs.existsSync(apkPath)) {
@@ -1069,6 +1093,7 @@ export async function registerRoutes(
       }
       
       const stats = fs.statSync(apkPath);
+      const crypto = await import("crypto");
       const fileBuffer = fs.readFileSync(apkPath);
       const sha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
       
@@ -1085,6 +1110,25 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Get APK info error:", error);
       return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // APK upload endpoint
+  app.post("/api/upload-apk", apkUpload.single("apk"), (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: "No APK file uploaded" });
+      }
+      
+      return res.json({
+        success: true,
+        url: "/downloads/reputly-tv.apk",
+        filename: req.file.originalname,
+        size: req.file.size,
+      });
+    } catch (error) {
+      console.error("APK upload error:", error);
+      return res.status(500).json({ success: false, error: "Upload failed" });
     }
   });
 

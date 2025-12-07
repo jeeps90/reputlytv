@@ -1,0 +1,101 @@
+Perfect — below is a single, copy-paste Replit Agent command that tells the agent exactly what to build, in the right order, with no ambiguity.
+
+You can paste this as-is into Replit Agent.
+
+⸻
+
+✅ REPLIT AGENT COMMAND (COPY–PASTE)
+
+TASK: Add a frontend-based APK upload system to the Reputly TV app so APKs can be uploaded via browser without using the Replit file sidebar.
+
+REQUIREMENTS:
+
+1. Backend (Node.js / Express):
+   - Create a POST endpoint at /api/upload-apk
+   - Use multer to accept a single file field named "apk"
+   - Max file size: 200MB
+   - Save the uploaded file to: public/downloads/reputly-tv.apk
+   - Always overwrite the existing APK if present
+   - Return JSON response:
+     {
+       success: true,
+       url: "/downloads/reputly-tv.apk"
+     }
+
+2. Static file serving:
+   - Ensure the server serves static files from /public
+   - Ensure /downloads/* paths are NOT intercepted by the frontend router
+
+3. Frontend:
+   - Create a simple upload page at /upload.html (served from public/)
+   - Page must:
+     - Allow selecting an .apk file
+     - Upload via fetch() to /api/upload-apk
+     - Show upload progress / status
+     - Show a download link after success
+
+4. Files & structure:
+   - Ensure public/downloads directory exists (create if missing)
+   - Do NOT remove or break existing routes or frontend logic
+
+5. Security (lightweight):
+   - Upload page should not be linked publicly in navigation
+   - No authentication required for MVP (we’ll add later)
+
+6. Verification:
+   - After implementation, this URL must work:
+     https://<app-domain>/downloads/reputly-tv.apk
+   - Upload page must be accessible at:
+     https://<app-domain>/upload.html
+
+7. Do NOT:
+   - Change existing deployment settings
+   - Add new frameworks
+   - Convert to serverless
+   - Break existing CMS routes
+
+DELIVERABLES:
+- New backend upload route registered
+- upload.html page created
+- Static serving fixed so APK downloads correctly
+- App remains publishable on Replit with no errors
+
+
+⸻
+
+✅ What this will give you immediately
+	•	✅ Browser-based APK uploader
+	•	✅ No Replit sidebar dependency
+	•	✅ One permanent download URL for Fire TV
+	•	✅ OTA-style updates (upload → reboot)
+	•	✅ Clean path to add auth later
+
+⸻
+
+✅ After Agent finishes
+
+Do this:
+	1.	Click Re-Publish in Replit
+	2.	Visit:
+
+https://tv.reputly.ai/upload.html
+
+
+	3.	Upload APK
+	4.	Test:
+
+https://tv.reputly.ai/downloads/reputly-tv.apk
+
+
+
+⸻
+
+✅ Tell me next
+
+Once the agent runs, reply with one of:
+	•	✅ “Agent finished, upload page works”
+	•	❌ “Agent needs clarification”
+	•	❓ “Add login / auth to uploader”
+	•	✅ “Ready to install on Fire Stick”
+
+This is the correct foundation for scaling Reputly TV.
