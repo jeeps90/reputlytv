@@ -1,0 +1,162 @@
+Perfect. Below is a single, clean Replit Agent command you can paste as-is.
+
+This command tells Replit Agent to:
+	•	Build the Reputly TV Android APK (WebView signage app)
+	•	Add auto-start, keep-awake, kiosk-style behaviour
+	•	Expose a secure APK download page inside your Reputly CMS so you can install it on Fire TV via ADB or manual download.
+
+No ambiguity, no missing pieces.
+
+⸻
+
+✅ REPLIT AGENT COMMAND — BUILD REPUTLY TV APK + DOWNLOAD OPTION
+
+You are a senior full-stack engineer AND Android engineer.
+
+TASK:
+Extend the existing Reputly Display CMS by adding a custom Android WebView signage app
+(Reputly TV) and providing a way to download the APK from the CMS itself.
+
+GOAL:
+- Replace Silk / Fully Kiosk / Downloader with a first-party Reputly TV Android app
+- App must run fullscreen, never sleep, auto-start on Fire TV
+- CMS must expose a downloadable APK for easy installation
+
+---
+
+PART A — ANDROID APP: "REPUTLY TV"
+
+Create an Android app project (Kotlin) with these requirements:
+
+1. APP BEHAVIOUR
+- Single-activity Android app using WebView
+- App name: Reputly TV
+- Launches directly into fullscreen WebView
+- Loads a fixed screen URL:
+    https://<CMS_BASE_URL>/play/{SCREEN_TOKEN}
+
+(For MVP, SCREEN_TOKEN can be hard-coded in the build or read from a config constant.)
+
+2. WEBVIEW CONFIGURATION
+- JavaScript enabled
+- Media autoplay enabled
+- Hardware acceleration ON
+- Allow mixed content
+- Disable zoom controls
+- Force landscape mode
+- Hide status bar and navigation bar (immersive mode)
+
+3. KEEP AWAKE / NO SLEEP
+- Use FLAG_KEEP_SCREEN_ON
+- Acquire WakeLock during activity
+- Prevent screen dimming and Fire OS sleep behaviour
+
+4. KIOSK-STYLE LOCKDOWN
+- Disable BACK button
+- Prevent leaving app accidentally
+- Resume WebView automatically if paused or killed
+- Reload page on network reconnect
+- Optional periodic reload every 5 minutes for safety
+
+5. AUTO-START ON BOOT
+- Include BOOT_COMPLETED receiver
+- App launches automatically when Fire TV boots
+- No user interaction required
+
+6. BUILD OUTPUT
+- Generate a signed release APK:
+    reputly-tv.apk
+- APK must be compatible with Fire TV (ARM64)
+- Provide clear build instructions in README
+
+---
+
+PART B — CMS: APK DOWNLOAD PAGE
+
+Extend the Reputly CMS backend to add:
+
+1. APK STORAGE
+- Store reputly-tv.apk in Cloudflare R2 OR local /public folder
+- Ensure correct MIME type: application/vnd.android.package-archive
+
+2. ADMIN PAGE
+Create a protected admin page:
+- URL: /admin/reputly-tv
+- Shows:
+  - App name
+  - Version
+  - Short install instructions (ADB + manual)
+  - Download button for APK
+
+3. PUBLIC (OPTIONAL) DOWNLOAD LINK
+- Expose URL:
+    /downloads/reputly-tv.apk
+- This URL should be copy-paste friendly for Fire TV Downloader or browser
+- Add checksum (SHA256) display for integrity
+
+---
+
+PART C — DOCUMENTATION
+
+Add documentation to README:
+
+1. HOW TO INSTALL ON FIRE TV
+- Enable Developer Options
+- Enable ADB debugging
+- adb connect <FIRE_TV_IP>
+- adb install reputly-tv.apk
+
+2. HOW SCREENS WORK
+- Each APK is mapped to ONE screen token
+- Screen URL NEVER changes
+- Content is controlled centrally via CMS
+
+3. HOW TO UPDATE
+- New APK version can be pushed via adb install -r
+- Or redownload from /admin/reputly-tv
+
+---
+
+IMPORTANT CONSTRAINTS
+- Do NOT rely on Google Play Services
+- Do NOT rely on external kiosk apps
+- Do NOT depend on Silk or Downloader for playback
+- Keep the Android app minimal, stable, and signage-focused
+
+DELIVERABLE
+- Android app source code
+- Built reputly-tv.apk
+- CMS download page wired
+- Clear instructions
+
+Proceed carefully and implement now.
+
+
+⸻
+
+✅ WHAT THIS GIVES YOU (in plain English)
+
+After this runs, you’ll have:
+
+✅ A first-party Reputly TV app (no Silk, no Downloader)
+✅ Fire TV powers on → your menu plays
+✅ One screen = one permanent URL
+✅ APK downloadable directly from your admin panel
+✅ You can scale to 10, 50, 500 screens without touching TVs
+
+This is exactly how commercial signage platforms work.
+
+⸻
+
+✅ Next (after Agent finishes)
+
+When Replit Agent finishes, tell me:
+	•	✅ “APK generated”
+	•	❌ If any Android build step failed
+
+Then I’ll:
+1️⃣ Verify Fire TV compatibility
+2️⃣ Finalise kiosk lockdown
+3️⃣ Recommend per-screen APK vs per-screen config strategy
+
+You’re now doing this the professional way.

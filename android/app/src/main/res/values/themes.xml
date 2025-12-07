@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base application theme -->
+    <style name="Theme.ReputlyTV" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/reputly_green</item>
+        <item name="colorPrimaryDark">@color/reputly_green_dark</item>
+        <item name="colorAccent">@color/reputly_green</item>
+        <item name="android:windowBackground">@color/black</item>
+    </style>
+
+    <!-- Fullscreen theme for signage -->
+    <style name="Theme.ReputlyTV.Fullscreen" parent="Theme.ReputlyTV">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/black</item>
+    </style>
+</resources>
