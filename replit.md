@@ -232,3 +232,28 @@ Preferred communication style: Simple, everyday language.
 - @replit/vite-plugin-runtime-error-modal: Error overlay
 - @replit/vite-plugin-cartographer: Code navigation
 - @replit/vite-plugin-dev-banner: Development banner
+
+## Android TV App
+
+**Reputly TV (android/):**
+- Kotlin-based WebView wrapper app for Fire TV, Android TV boxes, and tablets
+- Package name: `ai.reputly.tv`
+- Target URL: `https://tv.reputly.ai`
+
+**Features:**
+- Fullscreen WebView without browser chrome
+- Kiosk mode with immersive fullscreen
+- Auto-start on device boot via BootReceiver
+- Keep screen awake during playback
+- Fire TV and Android TV compatible
+
+**Building:**
+- Requires Android Studio or Gradle + Android SDK
+- Build command: `./gradlew assembleRelease`
+- Output: `app/build/outputs/apk/release/app-release.apk`
+- See `android/README.md` for detailed build instructions
+
+**CMS Integration:**
+- Admin page at `/admin/reputly-tv` for APK downloads
+- API endpoint `/api/reputly-tv/info` for APK metadata
+- Download path: `/downloads/reputly-tv.apk`
