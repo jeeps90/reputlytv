@@ -1046,5 +1046,47 @@ export async function registerRoutes(
     }
   });
 
+  // Reputly TV APK info endpoint
+  app.get("/api/reputly-tv/info", isAuthenticated, async (req, res) => {
+    try {
+      const fs = await import("fs");
+      const path = await import("path");
+      const crypto = await import("crypto");
+      
+      const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
+      
+      if (!fs.existsSync(apkPath)) {
+        return res.json({
+          name: "Reputly TV",
+          version: "1.0.0",
+          versionCode: 1,
+          filename: "reputly-tv.apk",
+          size: 0,
+          sha256: "",
+          downloadUrl: "/downloads/reputly-tv.apk",
+          available: false,
+        });
+      }
+      
+      const stats = fs.statSync(apkPath);
+      const fileBuffer = fs.readFileSync(apkPath);
+      const sha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
+      
+      return res.json({
+        name: "Reputly TV",
+        version: "1.0.0",
+        versionCode: 1,
+        filename: "reputly-tv.apk",
+        size: stats.size,
+        sha256,
+        downloadUrl: "/downloads/reputly-tv.apk",
+        available: true,
+      });
+    } catch (error) {
+      console.error("Get APK info error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   return httpServer;
 }

@@ -18,6 +18,7 @@ import PlayerPage from "@/pages/player";
 import UsersPage from "@/pages/users";
 import OrganizationsPage from "@/pages/organizations";
 import AnalyticsPage from "@/pages/analytics";
+import ReputlyTvPage from "@/pages/reputly-tv";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -98,6 +99,11 @@ function Router() {
       <Route path="/analytics">
         <ProtectedAdminRoute>
           <AnalyticsPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/admin/reputly-tv">
+        <ProtectedAdminRoute>
+          <ReputlyTvPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/">
