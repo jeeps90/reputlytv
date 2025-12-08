@@ -1,0 +1,118 @@
+Perfect. This is exactly the right approach now 👍
+Below is a clean, explicit command you can copy-paste to the Replit Agent so it fixes everything once and for all for Fire TV Stick compatibility.
+
+⸻
+
+✅ COMMAND FOR REPLIT AGENT (COPY & PASTE AS-IS)
+
+Goal: Make Reputly TV Android APK fully compatible with Fire TV Stick (4K 2nd Gen), eliminate silent crashes, and guarantee stable launch and playback.
+
+⸻
+
+📌 REPLIT AGENT COMMAND
+
+TASK: Harden the Reputly TV Android APK for Amazon Fire TV Stick compatibility and rebuild.
+
+Make the following REQUIRED fixes and verify they are all applied correctly:
+
+1. AndroidManifest.xml (CRITICAL)
+   - Ensure ONLY ONE launcher activity.
+   - PairingActivity must be the launcher.
+   - Add BOTH launcher categories:
+     - android.intent.category.LAUNCHER
+     - android.intent.category.LEANBACK_LAUNCHER
+   - Example intent-filter (must exist exactly):
+
+     <intent-filter>
+       <action android:name="android.intent.action.MAIN" />
+       <category android:name="android.intent.category.LAUNCHER" />
+       <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+     </intent-filter>
+
+   - Disable hardware acceleration for PlayerActivity:
+     android:hardwareAccelerated="false"
+
+2. PlayerActivity.kt — FIRE STICK CRASH FIXES (MANDATORY)
+   - DO NOT initialise or load WebView immediately in onCreate.
+   - Introduce a delayed WebView start using:
+     Handler(Looper.getMainLooper()).postDelayed { startWebView() } with 600–800ms delay.
+   - Force software rendering:
+     webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+   - Enable WebView settings safely:
+     - javaScriptEnabled = true
+     - domStorageEnabled = true
+     - mediaPlaybackRequiresUserGesture = false
+   - Add a defensive WebViewClient that overrides onReceivedError WITHOUT crashing.
+
+3. WebView Compatibility (Fire OS)
+   - Append a custom user agent token, e.g. "ReputlyTV/1.1".
+   - Do NOT hard-depend on Chrome WebView APIs.
+
+4. Launch Flow Safety
+   - PairingActivity must always launch first if no Screen ID is stored.
+   - PlayerActivity must ONLY launch after a valid Screen ID exists.
+   - Prevent direct PlayerActivity launch on cold start.
+
+5. Lifecycle Stability
+   - Add keep-screen-on flag.
+   - Ensure WebView is not destroyed/recreated unnecessarily on resume.
+   - Handle network retry gracefully without Activity restart.
+
+6. Build Output
+   - Ensure the APK built is UNIVERSAL (arm64-v8a compatible).
+   - Version bump app versionCode and versionName.
+   - Verify APK launches on:
+     ✅ Fire TV Stick 4K (2nd Gen)
+     ✅ Fire TV (TCL)
+
+7. Documentation
+   - Update android/README.md explaining Fire TV Stick considerations and why WebView delay + software rendering is required.
+
+After changes:
+- Project MUST compile without manual Studio intervention.
+- APK must not silently exit on Fire TV Stick.
+- App must reliably open Pairing screen when launched.
+
+DO NOT add new features.
+DO NOT change API contracts.
+FOCUS ONLY on Fire TV Stick stability and startup reliability.
+
+
+⸻
+
+✅ WHAT YOU DO AFTER AGENT FINISHES
+	1.	Pull latest code from GitHub (updated by Agent)
+	2.	Open in Android Studio
+	3.	Build:
+	•	Build → Build APK(s) (debug is fine for now)
+	4.	Upload APK to:
+	•	✅ https://tv.reputly.ai/upload.html
+	5.	On Fire TV Stick:
+	•	Uninstall old Reputly TV
+	•	Reboot Fire Stick
+	•	Install new APK from your URL
+	•	Launch app
+
+✅ Expected result
+	•	App opens immediately
+	•	Pairing screen visible
+	•	No silent crash
+	•	Works just like on TCL Fire TV
+
+⸻
+
+Final reassurance
+
+This command addresses every known Fire TV Stick failure mode:
+	•	WebView early crash ✅
+	•	GPU acceleration kill ✅
+	•	Launcher quirks ✅
+	•	Manifest strictness ✅
+
+Once this is done, you’ll have a production-grade Reputly TV player.
+
+When the Agent finishes and you rebuild, come back and tell me:
+
+“New APK installed — opening screen shows / doesn’t show”
+
+We’ll close this out properly.
