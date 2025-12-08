@@ -12,6 +12,22 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 
+const MIME_TYPE_MAP: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+
+function getCorrectMimeType(filename: string, providedMimeType: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  return MIME_TYPE_MAP[ext] || providedMimeType;
+}
+
 const apkUploadStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     const downloadDir = path.join(process.cwd(), "public", "downloads");
@@ -739,17 +755,35 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Missing required fields: objectPath, filename, mimeType" });
       }
 
+      // CRITICAL FIX: Verify the file actually exists before creating DB record
+      try {
+        const file = await objectStorageService.getObjectEntityFile(objectPath);
+        const [exists] = await file.exists();
+        if (!exists) {
+          console.error(`File not found in storage: ${objectPath}`);
+          return res.status(400).json({ message: "Upload failed - file not found in storage. Please try again." });
+        }
+      } catch (verifyError) {
+        console.error(`File verification failed: ${objectPath}`, verifyError);
+        return res.status(400).json({ message: "Upload verification failed. Please try again." });
+      }
+
+      // CRITICAL FIX: Use correct MIME type based on file extension, not browser-provided
+      const correctMimeType = getCorrectMimeType(filename, mimeType);
+      
+      // Generate a fresh signed URL for initial display (will be regenerated on player access)
       const signedUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
       
       const mediaItem = await storage.createMedia({
         filenameOriginal: filename,
         objectPath: objectPath,
         url: signedUrl,
-        mimeType: mimeType,
+        mimeType: correctMimeType,
         sizeBytes: size || 0,
         organizationId,
       });
       
+      console.log(`Media created: id=${mediaItem.id}, filename=${filename}, path=${objectPath}, mimeType=${correctMimeType}`);
       return res.status(201).json(mediaItem);
     } catch (error) {
       console.error("Confirm media error:", error);
@@ -825,6 +859,38 @@ export async function registerRoutes(
         isMediaScheduleActive(mediaItem.schedules, timezone)
       );
       
+      // CRITICAL FIX: Generate fresh signed URLs for each media item
+      // This ensures URLs never expire and files are verified to exist
+      const playlistWithFreshUrls = await Promise.all(
+        activePlaylist.map(async (mediaItem) => {
+          try {
+            // Verify file exists and get fresh signed URL
+            if (mediaItem.objectPath) {
+              const freshUrl = await objectStorageService.getSignedReadUrl(
+                mediaItem.objectPath, 
+                3600 // 1 hour TTL - player polls every 60 seconds so this is plenty
+              );
+              return {
+                ...mediaItem,
+                url: freshUrl,
+                isValid: true,
+              };
+            }
+            return { ...mediaItem, isValid: true };
+          } catch (error) {
+            // File doesn't exist in storage - mark as invalid
+            console.error(`Media file not found for id=${mediaItem.id}, path=${mediaItem.objectPath}`);
+            return {
+              ...mediaItem,
+              isValid: false,
+            };
+          }
+        })
+      );
+      
+      // Filter out invalid media items to prevent black screens
+      const validPlaylist = playlistWithFreshUrls.filter(item => item.isValid);
+      
       return res.json({
         screen: {
           id: screen.id,
@@ -833,7 +899,7 @@ export async function registerRoutes(
           isActive: screen.isActive,
           rotation: screen.rotation,
         },
-        playlist: activePlaylist,
+        playlist: validPlaylist,
         scheduleRules: screen.scheduleRules,
         isScheduleActive: scheduleActive,
         timezone,

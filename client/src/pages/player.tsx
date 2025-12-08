@@ -101,30 +101,50 @@ function VideoPlayer({
   cachedUrl,
   onEnded,
   screenToken,
+  onError,
 }: { 
   media: Media & { orderIndex: number }; 
   cachedUrl?: string | null;
   onEnded: () => void;
   screenToken: string;
+  onError: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const startTimeRef = useRef<number>(0);
   const url = cachedUrl || media.url;
+  const hasErrored = useRef(false);
 
   useEffect(() => {
+    hasErrored.current = false;
     const video = videoRef.current;
     if (video) {
       startTimeRef.current = Date.now();
       sendPlaybackEvent(screenToken, media.id, "start");
-      video.play().catch(console.error);
+      video.play().catch((err) => {
+        console.error("Video play error:", err);
+        if (!hasErrored.current) {
+          hasErrored.current = true;
+          sendPlaybackEvent(screenToken, media.id, "skip");
+          onError();
+        }
+      });
     }
-  }, [url, screenToken, media.id]);
+  }, [url, screenToken, media.id, onError]);
 
   const handleEnded = useCallback(() => {
     const durationSeconds = Math.round((Date.now() - startTimeRef.current) / 1000);
     sendPlaybackEvent(screenToken, media.id, "complete", durationSeconds);
     onEnded();
   }, [screenToken, media.id, onEnded]);
+
+  const handleError = useCallback(() => {
+    console.error("Video error for media:", media.id, media.filenameOriginal);
+    if (!hasErrored.current) {
+      hasErrored.current = true;
+      sendPlaybackEvent(screenToken, media.id, "skip");
+      onError();
+    }
+  }, [screenToken, media.id, media.filenameOriginal, onError]);
 
   return (
     <video
@@ -135,6 +155,7 @@ function VideoPlayer({
       muted
       playsInline
       onEnded={handleEnded}
+      onError={handleError}
       data-testid="player-video"
     />
   );
@@ -145,24 +166,47 @@ function ImagePlayer({
   cachedUrl,
   onComplete,
   screenToken,
+  onError,
 }: { 
   media: Media & { orderIndex: number }; 
   cachedUrl?: string | null;
   onComplete: () => void;
   screenToken: string;
+  onError: () => void;
 }) {
   const [loaded, setLoaded] = useState(false);
   const url = cachedUrl || media.url;
+  const hasErrored = useRef(false);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     setLoaded(false);
+    hasErrored.current = false;
     sendPlaybackEvent(screenToken, media.id, "start");
-    const timer = setTimeout(() => {
-      sendPlaybackEvent(screenToken, media.id, "complete", Math.round(IMAGE_DURATION / 1000));
-      onComplete();
+    timerRef.current = setTimeout(() => {
+      if (!hasErrored.current) {
+        sendPlaybackEvent(screenToken, media.id, "complete", Math.round(IMAGE_DURATION / 1000));
+        onComplete();
+      }
     }, IMAGE_DURATION);
-    return () => clearTimeout(timer);
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
   }, [url, onComplete, screenToken, media.id]);
+
+  const handleError = useCallback(() => {
+    console.error("Image error for media:", media.id, media.filenameOriginal);
+    if (!hasErrored.current) {
+      hasErrored.current = true;
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      sendPlaybackEvent(screenToken, media.id, "skip");
+      onError();
+    }
+  }, [screenToken, media.id, media.filenameOriginal, onError]);
 
   return (
     <div className="absolute inset-0 bg-black">
@@ -173,6 +217,7 @@ function ImagePlayer({
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
         onLoad={() => setLoaded(true)}
+        onError={handleError}
         data-testid="player-image"
       />
     </div>
@@ -291,6 +336,14 @@ export default function PlayerPage() {
     }
   }, [config]);
 
+  // Error handler - skip to next media item when current one fails to load
+  const handleMediaError = useCallback(() => {
+    console.warn("Media failed to load, skipping to next item");
+    if (config && config.playlist.length > 0) {
+      setCurrentIndex((prev) => (prev + 1) % config.playlist.length);
+    }
+  }, [config]);
+
   if (isLoading) {
     return <LoadingDisplay />;
   }
@@ -353,6 +406,7 @@ export default function PlayerPage() {
             cachedUrl={cachedUrl}
             onEnded={handleMediaComplete}
             screenToken={token!}
+            onError={handleMediaError}
           />
         ) : (
           <ImagePlayer 
@@ -360,6 +414,7 @@ export default function PlayerPage() {
             cachedUrl={cachedUrl}
             onComplete={handleMediaComplete}
             screenToken={token!}
+            onError={handleMediaError}
           />
         )}
       </div>
