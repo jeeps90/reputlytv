@@ -23,9 +23,9 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
-        <!-- Main signage activity -->
+        <!-- Pairing activity - shown on first launch -->
         <activity
-            android:name=".MainActivity"
+            android:name=".PairingActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:launchMode="singleTask"
@@ -44,6 +44,15 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Player activity - signage content display -->
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.ReputlyTV.Fullscreen" />
 
         <!-- Boot receiver for auto-start -->
         <receiver

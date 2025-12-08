@@ -11,11 +11,18 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == "android.intent.action.QUICKBOOT_POWERON" ||
             intent.action == "android.intent.action.REBOOT") {
             
-            // Start the main activity on boot
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            // Check if we have a stored Screen ID
+            val hasScreenId = ScreenPreferences.hasScreenId(context)
+            
+            // Launch appropriate activity based on pairing status
+            val launchIntent = if (hasScreenId) {
+                Intent(context, PlayerActivity::class.java)
+            } else {
+                Intent(context, PairingActivity::class.java)
             }
+            
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             context.startActivity(launchIntent)
         }
     }
