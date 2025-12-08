@@ -11,6 +11,11 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- 
+        FIRE TV STICK SAFE BUILD
+        Hardware acceleration DISABLED at application level to prevent GPU crashes
+        on Fire TV Stick devices with weak GPUs
+    -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -18,7 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ReputlyTV"
-        android:hardwareAccelerated="true"
+        android:hardwareAccelerated="false"
         android:usesCleartextTraffic="true"
         android:banner="@mipmap/ic_launcher">
 
@@ -31,7 +36,7 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.ReputlyTV.Fullscreen">
             
-            <!-- Single intent-filter with BOTH launcher categories -->
+            <!-- Single intent-filter with BOTH launcher categories for Fire TV compatibility -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -39,7 +44,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Player activity - NO launcher, disabled hardware acceleration for Fire TV WebView stability -->
+        <!-- Player activity - NEVER launches directly on cold start -->
         <activity
             android:name=".PlayerActivity"
             android:exported="false"

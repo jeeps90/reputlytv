@@ -1,0 +1,177 @@
+Good — this narrows it down a lot.
+The key fact is this 👇
+
+✅ Works perfectly on TCL Fire TV (built-in Fire OS)
+❌ Instantly closes on Fire TV Stick (2nd gen 4K)
+
+That tells us the APK is basically correct, but Fire TV Stick has stricter GPU / WebView / launch rules and is silently killing the app on start.
+
+This is a very common Fire Stick issue, not something you’ve “done wrong”.
+
+Below is a clear diagnosis → fix → rebuild plan, step by step.
+
+⸻
+
+✅ Why this is happening (root cause)
+
+Fire TV Sticks differ from Fire TVs in 4 important ways:
+	1.	Much weaker GPU
+	2.	Different WebView implementation
+	3.	More aggressive crash killer on launch
+	4.	LEANBACK / LAUNCHER mismatch can silently fail
+
+When a Fire Stick crashes before first UI frame, Fire OS:
+	•	does not show an error
+	•	does not show logs
+	•	simply returns to the home screen
+
+That’s exactly what you’re seeing.
+
+⸻
+
+✅ The REAL issue (most likely combo)
+
+From everything you’ve shown, this combination is triggering the crash:
+	•	WebView created too early
+	•	Hardware acceleration kicks in before Surface is ready
+	•	Fire Stick GPU driver crashes → Fire OS kills app
+
+Your TCL TV handles this.
+Your Fire Stick does not.
+
+⸻
+
+✅ What we must do (non-negotiable Fire Stick fixes)
+
+We need to make the app ultra-defensive on launch.
+
+✅ Fixes that MUST be applied together:
+	1.	Delay activity UI
+	2.	Disable hardware acceleration globally
+	3.	Create WebView ONLY after view is attached
+	4.	Force LEANBACK entry point
+	5.	Set software rendering
+	6.	Show pairing screen first (no WebView on cold start)
+
+⸻
+
+✅ EXACT changes required (for Replit Agent command)
+
+You asked for a single command to give the Replit agent.
+Here it is — copy/paste as one instruction.
+
+⸻
+
+🔧 REPLIT AGENT COMMAND (FINAL)
+
+Make the Reputly TV Android app 100% Fire TV Stick compatible and prevent silent launch crashes.
+
+Apply ALL of the following changes:
+
+1. AndroidManifest.xml
+- Set android:hardwareAccelerated="false" at the <application> level
+- Ensure ONLY ONE launcher entry using BOTH:
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+    <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+- Add android:banner="@mipmap/ic_launcher"
+- Ensure PairingActivity is the MAIN launch activity
+- PlayerActivity must NOT be launched directly on cold start
+
+2. App launch flow
+- Always launch PairingActivity first
+- PlayerActivity is launched ONLY after Screen ID is saved
+
+3. PlayerActivity.kt
+- Wrap entire onCreate() in try-catch
+- Delay ALL WebView initialization by at least 1500ms using Handler.postDelayed
+- Force software rendering:
+    webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+- Disable hardware acceleration explicitly on WebView
+- Guard against null context, null window, null decorView
+- Show loading overlay until WebView is fully ready
+
+4. WebView configuration
+- Disable media autoplay until page fully loaded
+- Disable hardware video decoding
+- Catch ALL WebViewClient and WebChromeClient callbacks
+
+5. Fire TV Stick stability rules
+- Never create WebView in onCreate before layout inflation
+- Never assume surface is available
+- No GPU rendering usage at launch
+
+6. Version bump
+- Increment versionCode
+- Set versionName = "1.3.0-firestick-safe"
+
+7. Build must succeed WITHOUT requiring manual Android Studio config
+- Java 17 compatible
+- Gradle 8.5 / AGP 8.2.0 compatible
+
+After applying changes:
+- Update README with "Fire TV Stick Safe Build" note
+- Output APK must launch reliably on Fire TV Stick 2nd Gen 4K
+
+
+⸻
+
+✅ What YOU do after agent finishes
+
+1️⃣ Pull updated code
+
+git pull origin main
+
+
+⸻
+
+2️⃣ Build APK (release or debug)
+
+cd android
+./gradlew clean assembleRelease
+
+
+⸻
+
+3️⃣ Install on Fire Stick (IMPORTANT ORDER)
+
+On Fire Stick:
+	1.	Settings → Applications → Reputly TV
+	2.	Force Stop
+	3.	Clear Cache
+	4.	Uninstall
+	5.	REBOOT Fire Stick
+	6.	Install new APK
+	7.	Open app
+
+⸻
+
+✅ What SHOULD happen now
+
+On Fire TV Stick:
+
+✅ App opens
+✅ Pairing screen appears
+✅ No crash
+✅ After entering Screen ID → player loads
+✅ No silent exits
+
+⸻
+
+✅ Final reassurance (important)
+
+You are very close.
+This is a known Fire Stick quirk, not a flaw in your product.
+
+Many commercial signage apps do exactly these same workarounds.
+
+Once this build passes ✔️
+Your app will run across Fire TVs, Fire Sticks, Android TVs, boxes.
+
+⸻
+
+If you want, next we can:
+	•	Add ADB logging (logcat) capture
+	•	Or create a “Fire Stick safe / low power mode” toggle
+
+Just say the word.
