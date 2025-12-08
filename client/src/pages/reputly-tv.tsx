@@ -1,15 +1,27 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { 
   ArrowLeft, Download, Smartphone, Terminal, Copy, Check,
-  Tv, Shield, Zap, RefreshCw
+  Tv, Shield, Zap, RefreshCw, Upload, Loader2, Trash2
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface ApkInfo {
   name: string;
@@ -59,9 +71,104 @@ function CommandBlock({ command, label }: { command: string; label: string }) {
 
 export default function ReputlyTvPage() {
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const { data: apkInfo, isLoading } = useQuery<ApkInfo>({
     queryKey: ["/api/reputly-tv/info"],
+  });
+
+  const uploadApk = async (file: File) => {
+    setIsUploading(true);
+    setUploadProgress(0);
+    
+    const formData = new FormData();
+    formData.append("apk", file);
+    
+    try {
+      const xhr = new XMLHttpRequest();
+      
+      await new Promise<void>((resolve, reject) => {
+        xhr.upload.addEventListener("progress", (e) => {
+          if (e.lengthComputable) {
+            const progress = Math.round((e.loaded / e.total) * 100);
+            setUploadProgress(progress);
+          }
+        });
+        
+        xhr.addEventListener("load", () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error("Upload failed"));
+          }
+        });
+        
+        xhr.addEventListener("error", () => reject(new Error("Upload failed")));
+        
+        xhr.open("POST", "/api/upload-apk");
+        xhr.send(formData);
+      });
+      
+      toast({
+        title: "APK Uploaded",
+        description: "The APK file has been uploaded successfully.",
+      });
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/reputly-tv/info"] });
+    } catch (error) {
+      toast({
+        title: "Upload Failed",
+        description: "Failed to upload APK file. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.name.endsWith(".apk")) {
+        toast({
+          title: "Invalid File",
+          description: "Please select an APK file.",
+          variant: "destructive",
+        });
+        return;
+      }
+      uploadApk(file);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const deleteApk = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/reputly-tv/delete", {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("Delete failed");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "APK Deleted",
+        description: "The APK file has been removed.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/reputly-tv/info"] });
+    },
+    onError: () => {
+      toast({
+        title: "Delete Failed",
+        description: "Failed to delete APK file.",
+        variant: "destructive",
+      });
+    },
   });
 
   const formatBytes = (bytes: number) => {
@@ -151,13 +258,61 @@ export default function ReputlyTvPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2 pt-2">
+                <div className="flex gap-2 pt-2 flex-wrap">
                   <Button asChild className="flex-1" data-testid="button-download-apk">
                     <a href={apkInfo.downloadUrl} download>
                       <Download className="w-4 h-4 mr-2" />
                       Download APK
                     </a>
                   </Button>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    data-testid="button-replace-apk"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        {uploadProgress}%
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 mr-2" />
+                        Replace
+                      </>
+                    )}
+                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button 
+                        variant="outline" 
+                        size="icon"
+                        disabled={deleteApk.isPending}
+                        data-testid="button-delete-apk"
+                      >
+                        {deleteApk.isPending ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Delete APK?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This will remove the APK file from the server. Users will no longer be able to download it until you upload a new version.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => deleteApk.mutate()}>
+                          Delete
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
 
                 <div className="pt-2">
@@ -169,17 +324,40 @@ export default function ReputlyTvPage() {
                 </div>
               </>
             ) : (
-              <div className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg">
-                <Smartphone className="w-10 h-10 mx-auto mb-3 opacity-50" />
-                <p className="text-sm font-medium">APK Not Available</p>
-                <p className="text-xs mt-1">
-                  The APK file has not been uploaded yet.
-                </p>
-                <p className="text-xs mt-2">
-                  Build the app locally and upload to /public/downloads/
-                </p>
+              <div 
+                className="text-center py-8 text-muted-foreground border-2 border-dashed rounded-lg cursor-pointer hover-elevate transition-colors"
+                onClick={() => !isUploading && fileInputRef.current?.click()}
+                data-testid="upload-apk-dropzone"
+              >
+                {isUploading ? (
+                  <>
+                    <Loader2 className="w-10 h-10 mx-auto mb-3 animate-spin text-primary" />
+                    <p className="text-sm font-medium">Uploading APK...</p>
+                    <p className="text-xs mt-1">{uploadProgress}% complete</p>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                    <p className="text-sm font-medium">Upload APK</p>
+                    <p className="text-xs mt-1">
+                      Click to select your APK file
+                    </p>
+                    <p className="text-xs mt-2 text-muted-foreground/70">
+                      Build the app locally, then upload the APK here
+                    </p>
+                  </>
+                )}
               </div>
             )}
+            
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".apk"
+              onChange={handleFileSelect}
+              className="hidden"
+              data-testid="input-apk-file"
+            />
           </CardContent>
         </Card>
 

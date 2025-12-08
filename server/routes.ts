@@ -1114,7 +1114,7 @@ export async function registerRoutes(
   });
 
   // APK upload endpoint
-  app.post("/api/upload-apk", apkUpload.single("apk"), (req, res) => {
+  app.post("/api/upload-apk", isAuthenticated, apkUpload.single("apk"), (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ success: false, error: "No APK file uploaded" });
@@ -1129,6 +1129,27 @@ export async function registerRoutes(
     } catch (error) {
       console.error("APK upload error:", error);
       return res.status(500).json({ success: false, error: "Upload failed" });
+    }
+  });
+
+  // APK delete endpoint
+  app.delete("/api/reputly-tv/delete", isAuthenticated, (req, res) => {
+    try {
+      const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
+      
+      if (!fs.existsSync(apkPath)) {
+        return res.status(404).json({ success: false, error: "APK file not found" });
+      }
+      
+      fs.unlinkSync(apkPath);
+      
+      return res.json({
+        success: true,
+        message: "APK deleted successfully",
+      });
+    } catch (error) {
+      console.error("APK delete error:", error);
+      return res.status(500).json({ success: false, error: "Delete failed" });
     }
   });
 
