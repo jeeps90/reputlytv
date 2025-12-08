@@ -11,8 +11,8 @@ android {
         applicationId = "ai.reputly.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3.0-firestick-safe"
+        versionCode = 5
+        versionName = "1.4.0-firestick-safe"
 
         // CMS base URL for player content
         buildConfigField("String", "CMS_BASE_URL", "\"https://tv.reputly.ai\"")

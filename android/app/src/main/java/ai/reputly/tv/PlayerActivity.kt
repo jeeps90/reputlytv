@@ -1,9 +1,10 @@
 package ai.reputly.tv
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -14,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -30,51 +30,49 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * PlayerActivity - WebView-based signage player for Fire TV Stick compatibility
+ * PlayerActivity - WebView-based signage player for Fire TV Stick
  * 
- * FIRE TV STICK SAFE BUILD (v1.3.0)
+ * FIRE TV STICK SAFE BUILD (v1.3.0):
  * 
- * This activity implements aggressive defensive measures for Fire TV Stick stability:
+ * This activity uses a hybrid approach for Fire TV stability:
  * 
- * 1. DELAYED WEBVIEW INITIALIZATION (1500ms)
- *    - Fire Stick's GPU/Surface may not be ready immediately after onCreate
- *    - Delay allows Activity to fully settle before WebView GPU initialization
+ * 1. INSTANT XML LAYOUT INFLATION
+ *    - setContentView called IMMEDIATELY in onCreate
+ *    - Shows loading screen instantly to prevent Fire OS policy kill
+ *    - No heavy initialization before UI is visible
  * 
- * 2. HARDWARE ACCELERATION DISABLED (Application + Activity level)
- *    - Fire Stick's weak GPU crashes with hardware-accelerated WebView
- *    - Software rendering is slower but 100% stable
+ * 2. DELAYED WEBVIEW INITIALIZATION (1000-1500ms)
+ *    - WebView created AFTER layout is visible
+ *    - Prevents GPU crashes on Fire Stick's weak hardware
  * 
- * 3. SOFTWARE LAYER RENDERING
- *    - LAYER_TYPE_SOFTWARE forces CPU rendering for WebView
- *    - Prevents GPU driver crashes on Fire Stick
+ * 3. SOFTWARE RENDERING
+ *    - LAYER_TYPE_SOFTWARE for stable rendering
+ *    - Hardware acceleration disabled at manifest level
  * 
- * 4. DEFENSIVE ERROR HANDLING
- *    - All WebView callbacks wrapped in try-catch
- *    - Prevents silent crashes from bubbling up
- * 
- * 5. NULL GUARDS
- *    - Guards against null context/window/decorView
- *    - Fire Stick can have timing issues with window attachment
+ * 4. LIGHTWEIGHT ACTIVITY
+ *    - Extends Activity (not AppCompatActivity)
+ *    - Avoids heavy AppCompat initialization
  */
-class PlayerActivity : AppCompatActivity() {
+class PlayerActivity : Activity() {
 
     companion object {
         private const val TAG = "ReputlyTV"
     }
 
     private var mainLayout: FrameLayout? = null
-    private var webView: WebView? = null
-    private var reconnectOverlay: LinearLayout? = null
+    private var webViewContainer: FrameLayout? = null
     private var loadingOverlay: LinearLayout? = null
+    private var reconnectOverlay: LinearLayout? = null
+    private var loadingScreenIdText: TextView? = null
+    private var reconnectScreenIdText: TextView? = null
+    
+    private var webView: WebView? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
     private var isNetworkAvailable = true
@@ -91,27 +89,32 @@ class PlayerActivity : AppCompatActivity() {
     // Retry interval
     private val retryInterval = 5000L // 5 seconds
     
-    // FIRE TV STICK FIX: Increased delay to 1500ms for maximum stability
-    // This ensures the Surface is fully ready before WebView initialization
-    private val webViewInitDelay = 1500L
+    // WebView initialization delay - 1000ms for Fire TV Stick stability
+    private val webViewInitDelay = 1000L
 
     // Player URL
     private val playerUrl: String
         get() = "${BuildConfig.CMS_BASE_URL}/p/$screenId"
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // FIRE TV STICK FIX: Wrap entire onCreate in try-catch
-        // This prevents any unexpected exception from crashing the app silently
         try {
             super.onCreate(savedInstanceState)
             
             Log.d(TAG, "PlayerActivity onCreate started")
             
+            // FIRE TV CRITICAL: Set content view IMMEDIATELY - first thing after super.onCreate
+            // This prevents Fire OS from killing the app for not showing UI fast enough
+            setContentView(R.layout.activity_player)
+            
+            Log.d(TAG, "Layout inflated successfully")
+            
+            // Bind views immediately after setContentView
+            bindViews()
+            
             // Get screen ID from preferences
             val storedScreenId = ScreenPreferences.getScreenId(this)
             
             if (storedScreenId.isNullOrEmpty()) {
-                // No screen ID, go to pairing - NEVER allow PlayerActivity without valid screen ID
                 Log.d(TAG, "No screen ID found, launching PairingActivity")
                 launchPairingActivity()
                 return
@@ -120,40 +123,31 @@ class PlayerActivity : AppCompatActivity() {
             // Store non-null screen ID
             screenId = storedScreenId
             Log.d(TAG, "Screen ID: $screenId")
+            
+            // Update screen ID displays
+            updateScreenIdDisplays()
 
-            // FIRE TV STICK FIX: Null guard for window
-            window?.let { win ->
-                // Keep screen on - critical for signage
-                win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                win.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-                win.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
-                win.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            // Keep screen on
+            try {
+                window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                window?.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+                window?.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+                window?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error setting window flags: ${e.message}")
             }
 
-            // Acquire wake lock (safe to call even if power service unavailable)
+            // Acquire wake lock
             acquireWakeLock()
 
-            // Setup fullscreen immersive mode (with null guards)
+            // Setup fullscreen (after UI is visible)
             setupFullscreen()
 
-            // Create main layout
-            mainLayout = FrameLayout(this).apply {
-                setBackgroundColor(Color.BLACK)
-            }
-            
-            // Create loading overlay (shown during WebView init delay)
-            createLoadingOverlay()
-            
-            // Create reconnect overlay
-            createReconnectOverlay()
-            
-            setContentView(mainLayout)
-
-            // Register network callback (with error handling)
+            // Register network callback
             registerNetworkCallback()
 
-            // FIRE TV STICK FIX: Delay WebView initialization by 1500ms
-            // This is critical for Fire Stick stability - DO NOT reduce this delay
+            // FIRE TV FIX: Delay WebView initialization
+            // This allows the Activity and layout to fully settle before WebView GPU init
             Log.d(TAG, "Scheduling WebView initialization in ${webViewInitDelay}ms")
             handler.postDelayed({
                 if (!isActivityDestroyed && screenId.isNotEmpty()) {
@@ -162,8 +156,6 @@ class PlayerActivity : AppCompatActivity() {
             }, webViewInitDelay)
             
         } catch (e: Exception) {
-            // FIRE TV STICK FIX: Catch any exception during onCreate
-            // Log it and try to recover by launching pairing
             Log.e(TAG, "Exception in onCreate: ${e.message}", e)
             try {
                 launchPairingActivity()
@@ -171,6 +163,28 @@ class PlayerActivity : AppCompatActivity() {
                 Log.e(TAG, "Failed to launch PairingActivity: ${e2.message}")
                 finish()
             }
+        }
+    }
+    
+    private fun bindViews() {
+        try {
+            mainLayout = findViewById(R.id.mainLayout)
+            webViewContainer = findViewById(R.id.webViewContainer)
+            loadingOverlay = findViewById(R.id.loadingOverlay)
+            reconnectOverlay = findViewById(R.id.reconnectOverlay)
+            loadingScreenIdText = findViewById(R.id.loadingScreenId)
+            reconnectScreenIdText = findViewById(R.id.reconnectScreenId)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error binding views: ${e.message}")
+        }
+    }
+    
+    private fun updateScreenIdDisplays() {
+        try {
+            loadingScreenIdText?.text = "Screen: $screenId"
+            reconnectScreenIdText?.text = "Screen: $screenId"
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating screen ID displays: ${e.message}")
         }
     }
     
@@ -184,14 +198,11 @@ class PlayerActivity : AppCompatActivity() {
         Log.d(TAG, "Initializing WebView")
         
         try {
-            // FIRE TV STICK FIX: Null guard for context
-            val context = this as? Context ?: return
-            
-            webView = WebView(context).apply {
+            webView = WebView(this).apply {
                 configureWebView()
             }
             
-            mainLayout?.addView(webView, 0, FrameLayout.LayoutParams(
+            webViewContainer?.addView(webView, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             ))
@@ -203,7 +214,6 @@ class PlayerActivity : AppCompatActivity() {
             loadPlayer()
             
         } catch (e: Exception) {
-            // WebView initialization failed - show error and retry
             Log.e(TAG, "WebView initialization failed: ${e.message}", e)
             showReconnectOverlay()
             handler.postDelayed({
@@ -214,60 +224,6 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
     
-    private fun createLoadingOverlay() {
-        try {
-            loadingOverlay = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#0a0a0a"))
-                visibility = View.VISIBLE
-            }
-            
-            val titleText = TextView(this).apply {
-                text = "Reputly TV"
-                textSize = 36f
-                setTextColor(Color.parseColor("#00C46B"))
-                gravity = Gravity.CENTER
-            }
-            loadingOverlay?.addView(titleText, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 40 })
-            
-            val progressBar = ProgressBar(this)
-            loadingOverlay?.addView(progressBar, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 20 })
-            
-            val loadingText = TextView(this).apply {
-                text = "Loading player..."
-                textSize = 18f
-                setTextColor(Color.parseColor("#888888"))
-                gravity = Gravity.CENTER
-            }
-            loadingOverlay?.addView(loadingText)
-            
-            val screenIdText = TextView(this).apply {
-                text = "Screen: $screenId"
-                textSize = 14f
-                setTextColor(Color.parseColor("#666666"))
-                gravity = Gravity.CENTER
-            }
-            loadingOverlay?.addView(screenIdText, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 20 })
-            
-            mainLayout?.addView(loadingOverlay, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        } catch (e: Exception) {
-            Log.e(TAG, "Error creating loading overlay: ${e.message}")
-        }
-    }
-    
     private fun hideLoadingOverlay() {
         handler.post {
             try {
@@ -275,51 +231,8 @@ class PlayerActivity : AppCompatActivity() {
                     loadingOverlay?.visibility = View.GONE
                 }
             } catch (e: Exception) {
-                // Swallow exception
+                Log.e(TAG, "Error hiding loading overlay: ${e.message}")
             }
-        }
-    }
-    
-    private fun createReconnectOverlay() {
-        try {
-            reconnectOverlay = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#CC000000"))
-                visibility = View.GONE
-            }
-            
-            val progressBar = ProgressBar(this)
-            reconnectOverlay?.addView(progressBar, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 40 })
-            
-            val reconnectText = TextView(this).apply {
-                text = "Reconnecting..."
-                textSize = 24f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-            }
-            reconnectOverlay?.addView(reconnectText)
-            
-            val screenIdText = TextView(this).apply {
-                text = "Screen: $screenId"
-                textSize = 14f
-                setTextColor(Color.parseColor("#888888"))
-                gravity = Gravity.CENTER
-            }
-            reconnectOverlay?.addView(screenIdText, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 20 })
-            
-            mainLayout?.addView(reconnectOverlay, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        } catch (e: Exception) {
-            Log.e(TAG, "Error creating reconnect overlay: ${e.message}")
         }
     }
     
@@ -330,7 +243,7 @@ class PlayerActivity : AppCompatActivity() {
                     reconnectOverlay?.visibility = View.VISIBLE
                 }
             } catch (e: Exception) {
-                // Swallow exception
+                Log.e(TAG, "Error showing reconnect overlay: ${e.message}")
             }
         }
     }
@@ -342,7 +255,7 @@ class PlayerActivity : AppCompatActivity() {
                     reconnectOverlay?.visibility = View.GONE
                 }
             } catch (e: Exception) {
-                // Swallow exception
+                Log.e(TAG, "Error hiding reconnect overlay: ${e.message}")
             }
         }
     }
@@ -385,11 +298,9 @@ class PlayerActivity : AppCompatActivity() {
                             loadPlayer()
                         }
                         404 -> {
-                            // Screen not found, clear and return to pairing
                             clearAndLaunchPairing()
                         }
                         else -> {
-                            // Retry after delay
                             showReconnectOverlay()
                             if (!isActivityDestroyed) {
                                 handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
@@ -411,46 +322,32 @@ class PlayerActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun WebView.configureWebView() {
-        // FIRE TV STICK FIX: Force software rendering to prevent GPU crashes
-        // This is critical for Fire Stick stability
+        // FIRE TV FIX: Force software rendering
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         Log.d(TAG, "WebView layer type set to SOFTWARE")
         
         settings.apply {
-            // Enable JavaScript
             javaScriptEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
-
-            // FIRE TV STICK FIX: Disable media autoplay until page fully loaded
             mediaPlaybackRequiresUserGesture = false
-            
-            // Cache settings
             cacheMode = WebSettings.LOAD_DEFAULT
             domStorageEnabled = true
             databaseEnabled = true
-
-            // Display settings
             loadWithOverviewMode = true
             useWideViewPort = true
             builtInZoomControls = false
             displayZoomControls = false
             setSupportZoom(false)
-
-            // Allow mixed content (http/https)
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-
-            // FIRE TV STICK FIX: Custom user agent for identification
             userAgentString = "$userAgentString ReputlyTV/${BuildConfig.VERSION_NAME}"
         }
 
-        // WebView client with FULL DEFENSIVE error handling
         webViewClient = object : WebViewClient() {
             override fun onReceivedError(
                 view: WebView?,
                 request: WebResourceRequest?,
                 error: WebResourceError?
             ) {
-                // FIRE TV STICK FIX: Do NOT call super to prevent potential crashes
                 try {
                     if (request?.isForMainFrame == true && !isActivityDestroyed && screenId.isNotEmpty()) {
                         Log.e(TAG, "WebView error: ${error?.description}")
@@ -469,7 +366,6 @@ class PlayerActivity : AppCompatActivity() {
                 description: String?,
                 failingUrl: String?
             ) {
-                // FIRE TV STICK FIX: Handle legacy error callback
                 try {
                     if (!isActivityDestroyed && screenId.isNotEmpty()) {
                         Log.e(TAG, "WebView legacy error: $description")
@@ -505,7 +401,6 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        // Chrome client with FULL DEFENSIVE error handling
         webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 try {
@@ -543,7 +438,6 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setupFullscreen() {
-        // FIRE TV STICK FIX: Null guards for window and decorView
         try {
             val win = window ?: return
             
@@ -649,7 +543,7 @@ class PlayerActivity : AppCompatActivity() {
                 Log.d(TAG, "Network callback unregistered")
             }
         } catch (e: Exception) {
-            // Ignore - callback may already be unregistered
+            // Ignore
         }
         networkCallback = null
     }

@@ -1,19 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Base application theme -->
-    <style name="Theme.ReputlyTV" parent="Theme.AppCompat.NoActionBar">
-        <item name="colorPrimary">@color/reputly_green</item>
-        <item name="colorPrimaryDark">@color/reputly_green_dark</item>
-        <item name="colorAccent">@color/reputly_green</item>
+    <!-- 
+        FIRE TV STICK SAFE THEMES
+        
+        Using android:Theme.NoTitleBar.Fullscreen as base for maximum compatibility
+        This avoids heavy AppCompat initialization that can trigger Fire OS policy kill
+        
+        Key requirements for Fire TV:
+        - No animations on window
+        - No translucent backgrounds
+        - Immediate visible UI
+        - Solid black background
+    -->
+
+    <!-- Base application theme - lightweight, no AppCompat overhead -->
+    <style name="Theme.ReputlyTV" parent="android:Theme.NoTitleBar">
         <item name="android:windowBackground">@color/black</item>
+        <item name="android:colorBackground">@color/black</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">false</item>
+        <item name="android:windowIsTranslucent">false</item>
     </style>
 
-    <!-- Fullscreen theme for signage -->
+    <!-- Fullscreen theme for signage - instant load, no animations -->
     <style name="Theme.ReputlyTV.Fullscreen" parent="Theme.ReputlyTV">
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowActionBar">false</item>
         <item name="android:windowBackground">@color/black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowDisablePreview">false</item>
     </style>
+
 </resources>
