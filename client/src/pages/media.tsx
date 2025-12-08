@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload } from "lucide-react";
+import { ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,10 +33,11 @@ function formatDate(dateString: string): string {
 function MediaCard({ item, onDelete, canEdit }: { item: Media; onDelete: () => void; canEdit: boolean }) {
   const isVideo = item.mimeType.startsWith("video/");
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   return (
     <>
-      <Card className="overflow-hidden group" data-testid={`card-media-${item.id}`}>
+      <Card className={`overflow-hidden group ${imageError ? 'border-destructive/50' : ''}`} data-testid={`card-media-${item.id}`}>
         <div className="aspect-video relative bg-muted overflow-hidden">
           {isVideo ? (
             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-muted to-muted-foreground/10">
@@ -50,12 +51,24 @@ function MediaCard({ item, onDelete, canEdit }: { item: Media; onDelete: () => v
                 </Badge>
               </div>
             </div>
+          ) : imageError ? (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-destructive/10 to-muted">
+              <AlertTriangle className="w-10 h-10 text-destructive mb-2" />
+              <span className="text-xs text-destructive font-medium">File Missing</span>
+              <div className="absolute bottom-2 left-2">
+                <Badge variant="destructive" className="gap-1">
+                  <AlertTriangle className="w-3 h-3" />
+                  Error
+                </Badge>
+              </div>
+            </div>
           ) : (
             <>
               <img
                 src={item.url}
                 alt={item.filenameOriginal}
                 className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                onError={() => setImageError(true)}
               />
               <div className="absolute bottom-2 left-2">
                 <Badge variant="secondary" className="gap-1">
