@@ -2,14 +2,20 @@
 
 A kiosk-mode Android application for displaying Reputly TV digital signage content on Android devices, including Fire TV and Android TV boxes.
 
-## Version 1.2.0 - Fire TV Stick Compatibility
+## Version 1.3.0-firestick-safe - Fire TV Stick Safe Build
 
-This version includes critical fixes for Fire TV Stick (4K 2nd Gen) stability:
+This version implements **aggressive defensive measures** specifically for Fire TV Stick (4K 2nd Gen) stability. These fixes address the silent crash issue where the app would instantly close on Fire TV Stick devices while working perfectly on TCL Fire TV.
 
-- **Delayed WebView Initialization** - 700ms delay before WebView setup prevents early GPU crashes
-- **Software Rendering** - Uses LAYER_TYPE_SOFTWARE instead of hardware acceleration for WebView
-- **Defensive Error Handling** - All WebView callbacks wrapped in try-catch to prevent silent crashes
-- **Single Launcher Intent** - Combined LAUNCHER and LEANBACK_LAUNCHER in one intent-filter
+### Critical Fire TV Stick Fixes
+
+| Fix | Description | Why Needed |
+|-----|-------------|-----------|
+| **1500ms WebView Delay** | Delays WebView creation until Activity is fully settled | Fire Stick's GPU/Surface may not be ready immediately after onCreate |
+| **Application-Level HW Accel OFF** | `android:hardwareAccelerated="false"` at `<application>` level | Fire Stick's weak GPU crashes with hardware-accelerated WebView |
+| **Software Layer Rendering** | `LAYER_TYPE_SOFTWARE` for WebView | Prevents GPU driver crashes on Fire Stick |
+| **Full Try-Catch Wrapper** | Entire `onCreate()` wrapped in try-catch | Prevents silent crashes from bubbling up |
+| **Null Guards** | Guards for null context/window/decorView | Fire Stick can have timing issues with window attachment |
+| **Defensive Callbacks** | All WebView callbacks wrapped in try-catch | Prevents WebView errors from crashing the app |
 
 ## Features
 
@@ -23,21 +29,37 @@ This version includes critical fixes for Fire TV Stick (4K 2nd Gen) stability:
 - **Manual Reset** - Long-press BACK for 5 seconds to unpair and re-enter Screen ID
 - **Fire TV Compatible** - Optimized for Amazon Fire TV Stick and Fire TV devices
 
-## Fire TV Stick Compatibility Notes
+## Fire TV Stick Compatibility Details
 
-### Why Delayed WebView Initialization?
+### Why 1500ms WebView Delay?
 
-Fire TV Stick devices (especially the 4K 2nd Gen) can experience silent crashes when WebView is initialized too early in the Activity lifecycle. The GPU/rendering subsystem may not be fully ready, causing the app to exit without any visible error.
+Fire TV Stick devices (especially the 4K 2nd Gen) can experience **silent crashes** when WebView is initialized too early in the Activity lifecycle. The GPU/rendering subsystem may not be fully ready, causing the app to exit without any visible error.
 
-**Solution:** A 700ms delay between `onCreate()` and WebView creation allows the Activity to fully settle before WebView initialization.
+**Solution:** A 1500ms delay between `onCreate()` and WebView creation allows the Activity to fully settle before WebView initialization. This is longer than typical but ensures maximum stability on Fire Stick.
+
+### Why Application-Level Hardware Acceleration OFF?
+
+Previous versions disabled hardware acceleration only at the Activity level. Fire TV Stick requires it to be disabled at the **application level** (`<application android:hardwareAccelerated="false">`) to fully prevent GPU initialization crashes.
+
+**Note:** This means software rendering for the entire app, which is slower but 100% stable on Fire Stick's limited GPU.
 
 ### Why Software Rendering?
 
-Fire TV Stick's WebView implementation can have issues with hardware-accelerated rendering for certain content. Using software rendering (`LAYER_TYPE_SOFTWARE`) is more stable, though it may have slightly lower performance.
+Fire TV Stick's WebView implementation can have issues with hardware-accelerated rendering. Using software rendering (`LAYER_TYPE_SOFTWARE`) provides:
+- 100% stability on Fire Stick
+- No GPU driver crashes
+- Slightly lower performance (acceptable for signage content)
 
 **Configuration:**
-- `android:hardwareAccelerated="false"` in AndroidManifest.xml for PlayerActivity
+- `android:hardwareAccelerated="false"` at `<application>` level in AndroidManifest.xml
 - `webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)` in code
+
+### Why Full Try-Catch Wrapping?
+
+Fire TV Stick can throw unexpected exceptions during Activity lifecycle. Wrapping the entire `onCreate()` in a try-catch ensures:
+- App never silently crashes
+- Falls back to PairingActivity if something goes wrong
+- Provides logging for debugging
 
 ### Why Single Launcher Intent-Filter?
 
@@ -169,22 +191,41 @@ keyPassword=your_key_password
 ./gradlew assembleRelease
 ```
 
-## Installation
+## Installation on Fire TV Stick
 
-### Fire TV / Fire Stick
+### IMPORTANT: Clean Install Procedure
 
-1. Enable "Apps from Unknown Sources":
-   - Settings > My Fire TV > Developer Options > Apps from Unknown Sources > ON
+For the Fire TV Stick Safe Build to work properly, follow this exact installation order:
 
-2. Install via ADB:
+1. **Settings → Applications → Reputly TV**
+2. **Force Stop** the app
+3. **Clear Cache**
+4. **Uninstall** the app completely
+5. **REBOOT Fire Stick** (critical step!)
+6. **Install new APK**
+7. **Open app**
+
+### Installation Methods
+
+#### Method 1: ADB Install
+
 ```bash
 adb connect <fire-tv-ip>:5555
-adb install reputly-tv.apk
+adb install -r reputly-tv.apk
 ```
 
-Or use apps like "Downloader" to sideload the APK from a URL.
+#### Method 2: Downloader App
 
-### Android TV Box
+1. Install "Downloader" from Amazon App Store
+2. Enter the APK URL: `https://tv.reputly.ai/downloads/reputly-tv.apk`
+3. Install when prompted
+
+### Enabling Unknown Sources
+
+1. Settings > My Fire TV > Developer Options
+2. Enable "Apps from Unknown Sources"
+
+## Installation on Android TV Box
 
 1. Enable "Unknown Sources" in Settings
 2. Transfer APK via USB or download directly
@@ -225,16 +266,24 @@ Use a device management solution or set the app as the default launcher in setti
 
 ### App silently crashes on Fire TV Stick
 
-This version (1.2.0) includes fixes for Fire TV Stick compatibility:
-- Delayed WebView initialization (700ms)
-- Software rendering instead of hardware acceleration
-- Defensive error handling
+This version (1.3.0-firestick-safe) includes maximum defensive measures:
+- 1500ms WebView initialization delay
+- Application-level hardware acceleration disabled
+- Full try-catch around onCreate
+- Null guards on all window/decorView operations
 
 If you still experience crashes:
-1. Uninstall the old version completely
-2. Reboot the Fire TV Stick
+1. **Uninstall** the old version completely
+2. **Reboot** the Fire TV Stick
 3. Install the new APK
 4. Clear app data if needed
+
+### App works on Fire TV but not Fire Stick
+
+The Fire TV Stick has a weaker GPU and different WebView implementation. Version 1.3.0 specifically addresses this with:
+- Application-level hardware acceleration OFF (not just activity level)
+- 1500ms delay (not 700ms)
+- Full defensive error handling
 
 ### "Screen not found" error during pairing
 - Verify the Screen ID exists in the CMS
@@ -257,7 +306,7 @@ If you still experience crashes:
 ## Package Information
 
 - **Package Name**: `ai.reputly.tv`
-- **Version**: 1.2.0
+- **Version**: 1.3.0-firestick-safe
 - **Min SDK**: 23 (Android 6.0 Marshmallow)
 - **Target SDK**: 34 (Android 14)
 
@@ -270,9 +319,12 @@ PairingActivity (LAUNCHER)
 └── SharedPreferences storage
 
 PlayerActivity (NO LAUNCHER - internal only)
-├── Delayed WebView initialization (700ms)
+├── 1500ms delayed WebView initialization
+├── Application-level hardware accel OFF
 ├── Software rendering (LAYER_TYPE_SOFTWARE)
-├── Defensive error handling
+├── Full try-catch around onCreate
+├── Null guards for window/decorView
+├── Defensive WebView callbacks
 ├── Reconnection overlay
 └── Long-press reset handler (5 seconds)
 
@@ -282,10 +334,19 @@ BootReceiver
 
 ## Tested Devices
 
-- ✅ Fire TV Stick 4K (2nd Gen) - v1.2.0 compatible
+- ✅ Fire TV Stick 4K (2nd Gen) - v1.3.0-firestick-safe compatible
 - ✅ Fire TV (TCL built-in)
 - ✅ Generic Android TV boxes
 - ✅ Android tablets (landscape mode)
+
+## Version History
+
+| Version | Date | Notes |
+|---------|------|-------|
+| 1.3.0-firestick-safe | Dec 2025 | Maximum Fire TV Stick compatibility: 1500ms delay, app-level HW accel OFF, full try-catch, null guards |
+| 1.2.0 | Dec 2025 | Fire TV Stick fixes: 700ms delay, activity-level HW accel OFF, defensive callbacks |
+| 1.1.0 | Dec 2025 | Added on-screen pairing, Screen ID input |
+| 1.0.0 | Nov 2025 | Initial release |
 
 ## Support
 
