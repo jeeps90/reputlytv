@@ -1,0 +1,188 @@
+Perfect call. This is exactly the right architecture decision, and doing it now will save you pain forever.
+
+Below is a clean, complete, production-grade Replit Agent command to rebuild the APK properly with:
+	•	✅ On-screen Screen ID entry
+	•	✅ Persistent pairing
+	•	✅ Retry + reconnect logic
+	•	✅ No sleep / keep awake
+	•	✅ Dynamic CMS updates
+	•	✅ One-time setup per TV
+	•	✅ No hardcoding
+	•	✅ Works on Fire TV, Android TV, TCL Fire TV
+
+You can copy-paste this as-is into Replit Agent.
+
+⸻
+
+✅ REPLIT AGENT COMMAND — REBUILD REPUTLY TV APK (FINAL)
+
+TASK: Rebuild the Reputly TV Android app so that when installed on a TV and opened for the first time, it prompts the user to enter a Screen ID on-screen using the remote. This Screen ID will permanently link the TV to a screen record in the CMS.
+
+GOALS:
+- One APK works for all TVs
+- One-time screen pairing via Screen ID
+- Persistent storage of Screen ID
+- Fullscreen, always-on signage app
+- No sleep, no UI chrome
+- Automatically fetch updates from CMS
+
+ANDROID APP REQUIREMENTS:
+
+1. FIRST-LAUNCH PAIRING FLOW
+   - On first launch (or if Screen ID not found):
+     - Show a fullscreen pairing screen:
+       - Title: "Link this screen"
+       - Instruction text: "Enter your Screen ID"
+       - Text input field (remote-friendly)
+       - OK / Submit button
+       - Error message if invalid
+   - Screen ID entered via TV remote (DPAD compatible)
+   - On submit:
+     - Call backend API:
+       GET https://tv.reputly.ai/api/screens/{SCREEN_ID}
+     - If valid:
+       - Persist Screen ID locally
+       - Transition to player mode
+     - If invalid:
+       - Show "Screen not found" message
+       - Allow retry
+
+2. SCREEN ID STORAGE
+   - Persist Screen ID using SharedPreferences
+   - Key name: reputly_screen_id
+   - On subsequent app launches:
+     - Automatically load stored Screen ID
+     - Do NOT show pairing screen again unless manually reset
+
+3. PLAYER MODE (NORMAL OPERATION)
+   - Load signage URL:
+     https://tv.reputly.ai/player?screen={SCREEN_ID}
+   - Use Android WebView:
+     - JavaScript enabled
+     - Caching enabled
+     - Media autoplay enabled
+     - No zoom, no scrollbars
+   - Fullscreen immersive mode
+   - Hide system UI and navigation
+   - Hardware acceleration ON
+
+4. RELIABILITY / NETWORK HANDLING
+   - If backend unreachable:
+     - Show "Reconnecting..." overlay
+     - Retry every 5 seconds
+   - If API returns "screen not found":
+     - Clear stored Screen ID
+     - Return to pairing screen
+   - Handle orientation changes gracefully
+
+5. KEEP SCREEN AWAKE (VERY IMPORTANT)
+   - Prevent sleep using:
+     FLAG_KEEP_SCREEN_ON
+   - Disable deep sleep effects as much as Android allows
+   - App must not pause or suspend during playback
+
+6. AUTO-START BEHAVIOUR
+   - Register BOOT_COMPLETED receiver
+   - On boot:
+     - Launch app automatically
+     - Resume player mode using stored Screen ID
+
+7. MANUAL RESET (OPTIONAL BUT STRONGLY RECOMMENDED)
+   - Long-press OK (or BACK 5 seconds) opens a hidden dialog:
+     - "Reset Screen Pairing"
+     - Clears stored Screen ID
+     - Returns to pairing screen
+   - This avoids needing ADB for re-pairing
+
+8. FIRE TV / ANDROID TV COMPATIBILITY
+   - Leanback support
+   - DPAD-only navigation
+   - No touch dependency
+   - Compatible with Fire TV, Fire OS (TCL), Android TV
+
+PROJECT DELIVERABLES:
+
+- Update Android source code accordingly
+- Kotlin-based implementation
+- Clean architecture:
+  - PairingActivity
+  - PlayerActivity
+- README update explaining:
+  - How TVs are paired
+  - How Screen IDs are created
+  - How to reset a TV
+- Version bump in app (e.g. v1.1.0)
+
+BUILD OUTPUT:
+
+- Build debug APK
+- APK name: reputly-tv.apk
+- Confirm it installs and runs without crash
+- App must show pairing UI on first launch
+- App must load CMS content after pairing
+
+DO NOT:
+- Hardcode Screen IDs
+- Require ADB for normal operation
+- Add unnecessary libraries
+- Break existing CMS APIs
+
+
+⸻
+
+✅ WHAT THIS GETS YOU (IMPORTANT)
+
+After this rebuild:
+
+✅ On any TV:
+	1.	Install APK
+	2.	Open app
+	3.	Enter Screen ID
+	4.	Done — TV is permanently linked
+
+✅ On CMS:
+	•	You control content remotely
+	•	Changes appear automatically
+	•	Screens reconnect after network drops
+	•	Reboots survive power cuts
+
+✅ Operationally:
+	•	No Fire Stick hacks
+	•	No ADB needed for installs
+	•	Identical flow across all TVs
+	•	Scales cleanly to 1 or 1,000 screens
+
+⸻
+
+✅ AFTER AGENT FINISHES
+
+You will:
+	1.	Build APK in Android Studio
+	2.	Upload via:
+
+https://tv.reputly.ai/upload.html
+
+
+	3.	Install on TCL Fire TV
+	4.	Enter Screen ID on TV
+	5.	Screen goes live ✅
+
+⸻
+
+✅ NEXT (OPTIONAL BUT POWERFUL)
+
+Once this works, next upgrades I recommend:
+	•	🔐 Screen ID QR code pairing
+	•	⏱ Heartbeat / online status
+	•	📊 Playback confirmation
+	•	🧠 CMS-side validation
+	•	🔄 Remote “force refresh”
+
+⸻
+
+When the agent finishes, reply with:
+	•	✅ “Agent finished, ready to build APK”
+or
+	•	❌ “Agent has questions / errors”
+
+You’re making the right move. This is now a real signage platform, not a workaround.
