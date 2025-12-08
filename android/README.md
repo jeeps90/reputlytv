@@ -59,15 +59,27 @@ https://tv.reputly.ai/p/{SCREEN_ID}
 
 ## Building the APK
 
+### Build Requirements (IMPORTANT)
+
+This project is configured to build cleanly with:
+
+- **Android Gradle Plugin**: 8.2.0
+- **Gradle Wrapper**: 8.5
+- **JDK**: 17 (NOT JDK 21 - use JDK 17 only)
+- **compileSdk / targetSdk**: 34
+- **minSdk**: 23
+
+**Do NOT use JDK 21** - the project is specifically configured for JDK 17 compatibility.
+
 ### Prerequisites
 
-1. **Android Studio** (Arctic Fox 2020.3.1 or newer recommended)
+1. **Android Studio** (Hedgehog 2023.1.1 or newer recommended)
    - Download from: https://developer.android.com/studio
 
-2. **JDK 17+** (bundled with Android Studio)
+2. **JDK 17** (bundled with Android Studio, verify in Settings > Build > Gradle)
 
 3. **Android SDK** with:
-   - Android SDK Platform 34 (or higher)
+   - Android SDK Platform 34
    - Android SDK Build-Tools 34.0.0
 
 ### Build Steps
