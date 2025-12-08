@@ -2,7 +2,7 @@
 
 A kiosk-mode Android application for displaying Reputly TV digital signage content on Android devices, including Fire TV and Android TV boxes.
 
-## Version 1.3.0-firestick-safe - Fire TV Stick Safe Build
+## Version 1.4.0-firestick-safe - Fire TV Stick Safe Build
 
 This version implements **aggressive defensive measures** specifically for Fire TV Stick (4K 2nd Gen) stability. These fixes address the silent crash issue where the app would instantly close on Fire TV Stick devices while working perfectly on TCL Fire TV.
 
@@ -10,11 +10,13 @@ This version implements **aggressive defensive measures** specifically for Fire 
 
 | Fix | Description | Why Needed |
 |-----|-------------|-----------|
-| **1500ms WebView Delay** | Delays WebView creation until Activity is fully settled | Fire Stick's GPU/Surface may not be ready immediately after onCreate |
+| **Native XML Layouts** | Both activities use XML layouts that inflate INSTANTLY | Fire OS kills apps that don't show visible UI within ~2 seconds |
+| **Immediate setContentView** | `setContentView()` called FIRST in `onCreate()` | Prevents Fire OS policy kill for slow UI |
+| **Lightweight Activity** | Uses `Activity` instead of `AppCompatActivity` | Avoids heavy AppCompat initialization overhead |
+| **Leanback-Safe Themes** | Uses `android:Theme.NoTitleBar` base, no animations | AppCompat themes can trigger Fire OS policy kill |
+| **1000ms WebView Delay** | WebView created AFTER layout is visible | Fire Stick's GPU may not be ready immediately |
 | **Application-Level HW Accel OFF** | `android:hardwareAccelerated="false"` at `<application>` level | Fire Stick's weak GPU crashes with hardware-accelerated WebView |
 | **Software Layer Rendering** | `LAYER_TYPE_SOFTWARE` for WebView | Prevents GPU driver crashes on Fire Stick |
-| **Full Try-Catch Wrapper** | Entire `onCreate()` wrapped in try-catch | Prevents silent crashes from bubbling up |
-| **Null Guards** | Guards for null context/window/decorView | Fire Stick can have timing issues with window attachment |
 | **Defensive Callbacks** | All WebView callbacks wrapped in try-catch | Prevents WebView errors from crashing the app |
 
 ## Features
@@ -306,7 +308,7 @@ The Fire TV Stick has a weaker GPU and different WebView implementation. Version
 ## Package Information
 
 - **Package Name**: `ai.reputly.tv`
-- **Version**: 1.3.0-firestick-safe
+- **Version**: 1.4.0-firestick-safe
 - **Min SDK**: 23 (Android 6.0 Marshmallow)
 - **Target SDK**: 34 (Android 14)
 
@@ -314,19 +316,29 @@ The Fire TV Stick has a weaker GPU and different WebView implementation. Version
 
 ```
 PairingActivity (LAUNCHER)
+├── Native XML layout (activity_pairing.xml) - INSTANT inflation
+├── Extends Activity (not AppCompatActivity) - lightweight
+├── setContentView FIRST in onCreate
 ├── Screen ID input (DPAD-friendly)
 ├── API validation (GET /api/player-config/{id})
 └── SharedPreferences storage
 
 PlayerActivity (NO LAUNCHER - internal only)
-├── 1500ms delayed WebView initialization
+├── Native XML layout (activity_player.xml) - INSTANT inflation
+├── Extends Activity (not AppCompatActivity) - lightweight
+├── setContentView FIRST in onCreate
+├── 1000ms delayed WebView initialization
 ├── Application-level hardware accel OFF
 ├── Software rendering (LAYER_TYPE_SOFTWARE)
-├── Full try-catch around onCreate
-├── Null guards for window/decorView
 ├── Defensive WebView callbacks
 ├── Reconnection overlay
 └── Long-press reset handler (5 seconds)
+
+Themes (res/values/themes.xml)
+├── Base: android:Theme.NoTitleBar (not AppCompat)
+├── No window animations
+├── Not translucent
+└── Solid black background
 
 BootReceiver
 └── Launches appropriate activity based on pairing state
@@ -334,7 +346,7 @@ BootReceiver
 
 ## Tested Devices
 
-- ✅ Fire TV Stick 4K (2nd Gen) - v1.3.0-firestick-safe compatible
+- ✅ Fire TV Stick 4K (2nd Gen) - v1.4.0-firestick-safe compatible
 - ✅ Fire TV (TCL built-in)
 - ✅ Generic Android TV boxes
 - ✅ Android tablets (landscape mode)
@@ -343,6 +355,7 @@ BootReceiver
 
 | Version | Date | Notes |
 |---------|------|-------|
+| 1.4.0-firestick-safe | Dec 2025 | Native XML layouts, immediate setContentView, lightweight Activity (not AppCompat), Leanback-safe themes |
 | 1.3.0-firestick-safe | Dec 2025 | Maximum Fire TV Stick compatibility: 1500ms delay, app-level HW accel OFF, full try-catch, null guards |
 | 1.2.0 | Dec 2025 | Fire TV Stick fixes: 700ms delay, activity-level HW accel OFF, defensive callbacks |
 | 1.1.0 | Dec 2025 | Added on-screen pairing, Screen ID input |
