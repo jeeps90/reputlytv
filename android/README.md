@@ -2,9 +2,14 @@
 
 A kiosk-mode Android application for displaying Reputly TV digital signage content on Android devices, including Fire TV and Android TV boxes.
 
-## Version 1.1.0 - Screen ID Pairing
+## Version 1.2.0 - Fire TV Stick Compatibility
 
-This version introduces on-screen Screen ID pairing, eliminating the need for hardcoded tokens. One APK works for all TVs.
+This version includes critical fixes for Fire TV Stick (4K 2nd Gen) stability:
+
+- **Delayed WebView Initialization** - 700ms delay before WebView setup prevents early GPU crashes
+- **Software Rendering** - Uses LAYER_TYPE_SOFTWARE instead of hardware acceleration for WebView
+- **Defensive Error Handling** - All WebView callbacks wrapped in try-catch to prevent silent crashes
+- **Single Launcher Intent** - Combined LAUNCHER and LEANBACK_LAUNCHER in one intent-filter
 
 ## Features
 
@@ -17,6 +22,34 @@ This version introduces on-screen Screen ID pairing, eliminating the need for ha
 - **Network Reconnection** - Auto-retries when network is lost
 - **Manual Reset** - Long-press BACK for 5 seconds to unpair and re-enter Screen ID
 - **Fire TV Compatible** - Optimized for Amazon Fire TV Stick and Fire TV devices
+
+## Fire TV Stick Compatibility Notes
+
+### Why Delayed WebView Initialization?
+
+Fire TV Stick devices (especially the 4K 2nd Gen) can experience silent crashes when WebView is initialized too early in the Activity lifecycle. The GPU/rendering subsystem may not be fully ready, causing the app to exit without any visible error.
+
+**Solution:** A 700ms delay between `onCreate()` and WebView creation allows the Activity to fully settle before WebView initialization.
+
+### Why Software Rendering?
+
+Fire TV Stick's WebView implementation can have issues with hardware-accelerated rendering for certain content. Using software rendering (`LAYER_TYPE_SOFTWARE`) is more stable, though it may have slightly lower performance.
+
+**Configuration:**
+- `android:hardwareAccelerated="false"` in AndroidManifest.xml for PlayerActivity
+- `webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)` in code
+
+### Why Single Launcher Intent-Filter?
+
+Fire TV's launcher can behave unexpectedly when multiple intent-filters are present. Combining both `LAUNCHER` and `LEANBACK_LAUNCHER` categories in a single intent-filter ensures reliable app discovery and launch.
+
+```xml
+<intent-filter>
+    <action android:name="android.intent.action.MAIN" />
+    <category android:name="android.intent.category.LAUNCHER" />
+    <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+</intent-filter>
+```
 
 ## How Screen Pairing Works
 
@@ -63,7 +96,7 @@ https://tv.reputly.ai/p/{SCREEN_ID}
 
 This project is configured to build cleanly with:
 
-- **Android Gradle Plugin**: 8.2.0
+- **Android Gradle Plugin**: 8.2.2
 - **Gradle Wrapper**: 8.5
 - **JDK**: 17 (NOT JDK 21 - use JDK 17 only)
 - **compileSdk / targetSdk**: 34
@@ -112,6 +145,7 @@ chmod +x gradlew
 APK locations:
 - Debug: `app/build/outputs/apk/debug/app-debug.apk`
 - Release: `app/build/outputs/apk/release/app-release-unsigned.apk`
+- Universal (ARM64 + ARM): `app/build/outputs/apk/release/app-universal-release.apk`
 
 ### Signing for Release
 
@@ -160,9 +194,10 @@ Or use apps like "Downloader" to sideload the APK from a URL.
 
 After building, upload the APK to the CMS:
 
-1. Go to https://tv.reputly.ai/upload.html
-2. Drag and drop the APK file (max 200MB)
-3. The APK becomes available for download at:
+1. Log in to the CMS at https://tv.reputly.ai
+2. Go to **Administration > Reputly TV**
+3. Upload the APK using the drag-and-drop interface
+4. The APK becomes available for download at:
    ```
    https://tv.reputly.ai/downloads/reputly-tv.apk
    ```
@@ -188,6 +223,19 @@ Use a device management solution or set the app as the default launcher in setti
 
 ## Troubleshooting
 
+### App silently crashes on Fire TV Stick
+
+This version (1.2.0) includes fixes for Fire TV Stick compatibility:
+- Delayed WebView initialization (700ms)
+- Software rendering instead of hardware acceleration
+- Defensive error handling
+
+If you still experience crashes:
+1. Uninstall the old version completely
+2. Reboot the Fire TV Stick
+3. Install the new APK
+4. Clear app data if needed
+
 ### "Screen not found" error during pairing
 - Verify the Screen ID exists in the CMS
 - Check that the screen hasn't been deleted
@@ -209,26 +257,35 @@ Use a device management solution or set the app as the default launcher in setti
 ## Package Information
 
 - **Package Name**: `ai.reputly.tv`
-- **Version**: 1.1.0
-- **Min SDK**: 21 (Android 5.0 Lollipop)
+- **Version**: 1.2.0
+- **Min SDK**: 23 (Android 6.0 Marshmallow)
 - **Target SDK**: 34 (Android 14)
 
 ## Architecture
 
 ```
-PairingActivity
+PairingActivity (LAUNCHER)
 ├── Screen ID input (DPAD-friendly)
 ├── API validation (GET /api/player-config/{id})
 └── SharedPreferences storage
 
-PlayerActivity
-├── WebView player
+PlayerActivity (NO LAUNCHER - internal only)
+├── Delayed WebView initialization (700ms)
+├── Software rendering (LAYER_TYPE_SOFTWARE)
+├── Defensive error handling
 ├── Reconnection overlay
-└── Long-press reset handler
+└── Long-press reset handler (5 seconds)
 
 BootReceiver
 └── Launches appropriate activity based on pairing state
 ```
+
+## Tested Devices
+
+- ✅ Fire TV Stick 4K (2nd Gen) - v1.2.0 compatible
+- ✅ Fire TV (TCL built-in)
+- ✅ Generic Android TV boxes
+- ✅ Android tablets (landscape mode)
 
 ## Support
 
