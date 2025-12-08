@@ -44,7 +44,10 @@ class PlayerActivity : AppCompatActivity() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
     private var isNetworkAvailable = true
-    private var screenId: String? = null
+    private var screenId: String = ""
+    private var isActivityDestroyed = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var connectivityManager: ConnectivityManager? = null
     
     // Long press tracking for reset
     private var backPressStartTime: Long = 0
@@ -61,13 +64,16 @@ class PlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         
         // Get screen ID from preferences
-        screenId = ScreenPreferences.getScreenId(this)
+        val storedScreenId = ScreenPreferences.getScreenId(this)
         
-        if (screenId.isNullOrEmpty()) {
+        if (storedScreenId.isNullOrEmpty()) {
             // No screen ID, go to pairing
             launchPairingActivity()
             return
         }
+        
+        // Store non-null screen ID
+        screenId = storedScreenId
 
         // Keep screen on
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -157,11 +163,14 @@ class PlayerActivity : AppCompatActivity() {
     }
     
     private fun loadPlayer() {
+        if (isActivityDestroyed || screenId.isEmpty()) return
         hideReconnectOverlay()
         webView.loadUrl(playerUrl)
     }
     
     private fun validateScreenAndLoad() {
+        if (isActivityDestroyed || screenId.isEmpty()) return
+        
         thread {
             try {
                 val url = URL("${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId")
@@ -174,6 +183,8 @@ class PlayerActivity : AppCompatActivity() {
                 connection.disconnect()
                 
                 handler.post {
+                    if (isActivityDestroyed || screenId.isEmpty()) return@post
+                    
                     when (responseCode) {
                         200 -> {
                             hideReconnectOverlay()
@@ -181,20 +192,24 @@ class PlayerActivity : AppCompatActivity() {
                         }
                         404 -> {
                             // Screen not found, clear and return to pairing
-                            ScreenPreferences.clearScreenId(this@PlayerActivity)
-                            launchPairingActivity()
+                            clearAndLaunchPairing()
                         }
                         else -> {
                             // Retry after delay
                             showReconnectOverlay()
-                            handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
+                            if (!isActivityDestroyed) {
+                                handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
+                            }
                         }
                     }
                 }
             } catch (e: Exception) {
                 handler.post {
+                    if (isActivityDestroyed) return@post
                     showReconnectOverlay()
-                    handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
+                    if (!isActivityDestroyed) {
+                        handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
+                    }
                 }
             }
         }
@@ -241,7 +256,7 @@ class PlayerActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 // Retry on error after delay
-                if (request?.isForMainFrame == true) {
+                if (request?.isForMainFrame == true && !isActivityDestroyed && screenId.isNotEmpty()) {
                     showReconnectOverlay()
                     handler.postDelayed({ validateScreenAndLoad() }, retryInterval)
                 }
@@ -249,9 +264,11 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                hideReconnectOverlay()
-                // Ensure fullscreen after page load
-                setupFullscreen()
+                if (!isActivityDestroyed && screenId.isNotEmpty()) {
+                    hideReconnectOverlay()
+                    // Ensure fullscreen after page load
+                    setupFullscreen()
+                }
             }
         }
 
@@ -309,24 +326,43 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun registerNetworkCallback() {
-        val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val networkRequest = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
 
-        connectivityManager.registerNetworkCallback(networkRequest, object : ConnectivityManager.NetworkCallback() {
+        networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (!isNetworkAvailable) {
+                if (!isNetworkAvailable && !isActivityDestroyed && screenId.isNotEmpty()) {
                     isNetworkAvailable = true
-                    handler.post { validateScreenAndLoad() }
+                    handler.post { 
+                        if (!isActivityDestroyed && screenId.isNotEmpty()) {
+                            validateScreenAndLoad() 
+                        }
+                    }
                 }
             }
 
             override fun onLost(network: Network) {
                 isNetworkAvailable = false
-                showReconnectOverlay()
+                if (!isActivityDestroyed && screenId.isNotEmpty()) {
+                    showReconnectOverlay()
+                }
             }
-        })
+        }
+        
+        connectivityManager?.registerNetworkCallback(networkRequest, networkCallback!!)
+    }
+    
+    private fun unregisterNetworkCallback() {
+        try {
+            networkCallback?.let { callback ->
+                connectivityManager?.unregisterNetworkCallback(callback)
+            }
+        } catch (e: Exception) {
+            // Ignore - callback may already be unregistered
+        }
+        networkCallback = null
     }
     
     private fun launchPairingActivity() {
@@ -337,15 +373,22 @@ class PlayerActivity : AppCompatActivity() {
     }
     
     private fun showResetDialog() {
+        val currentScreenId = screenId // Capture for dialog message
         AlertDialog.Builder(this)
             .setTitle("Reset Screen Pairing")
-            .setMessage("This will unpair this TV from Screen ID: $screenId\n\nYou will need to enter a new Screen ID to continue.")
+            .setMessage("This will unpair this TV from Screen ID: $currentScreenId\n\nYou will need to enter a new Screen ID to continue.")
             .setPositiveButton("Reset") { _, _ ->
-                ScreenPreferences.clearScreenId(this)
-                launchPairingActivity()
+                clearAndLaunchPairing()
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+    
+    private fun clearAndLaunchPairing() {
+        // Clear screenId immediately to prevent any pending callbacks from using it
+        screenId = ""
+        ScreenPreferences.clearScreenId(this)
+        launchPairingActivity()
     }
 
     // Handle long press on BACK for reset
@@ -374,19 +417,29 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (screenId.isEmpty()) return
         setupFullscreen()
-        webView.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        webView.onPause()
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
     }
 
     override fun onDestroy() {
+        isActivityDestroyed = true
+        screenId = "" // Clear immediately to prevent stale usage
         handler.removeCallbacksAndMessages(null)
+        unregisterNetworkCallback()
         releaseWakeLock()
-        webView.destroy()
+        if (::webView.isInitialized) {
+            webView.destroy()
+        }
         super.onDestroy()
     }
 

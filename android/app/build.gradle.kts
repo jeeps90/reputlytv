@@ -11,11 +11,10 @@ android {
         applicationId = "ai.reputly.tv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
-        // Screen token - change this per device or use remote config
-        buildConfigField("String", "SCREEN_TOKEN", "\"YOUR_SCREEN_TOKEN\"")
+        // CMS base URL for player content
         buildConfigField("String", "CMS_BASE_URL", "\"https://tv.reputly.ai\"")
     }
 
