@@ -1,0 +1,264 @@
+Perfect timing to do this properly. You’re thinking in exactly the right direction for a commercial, Amazon-ready product, not a hobby tool.
+
+Below is a single, comprehensive command you can paste directly to Replit Agent.
+This tells it what to build, how to structure it, what to hide, and how to prepare the system for real customers.
+
+After the command, I’ll also give you extra improvement ideas (non-code) for launch readiness.
+
+⸻
+
+✅ MASTER COMMAND FOR REPLIT AGENT
+
+(Copy–paste everything below as ONE command)
+
+⸻
+
+🎯 GOAL
+
+Convert Reputly TV into a commercial digital signage product suitable for Amazon & online sales, with:
+
+• Plug-and-play Android TV stick experience
+• Beginner-friendly onboarding
+• Paid subscription gating (Stripe)
+• Clean separation between Admin and Customer
+• Scalable foundation for future plans
+
+⸻
+
+🔹 PART 1: ANDROID TV APP – UX & ONBOARDING UPGRADE
+
+Update Reputly TV Android App with the following:
+
+1. First-Launch Welcome Screen (before pairing)
+Replace the current “enter screen ID immediately” flow with a guided onboarding screen:
+
+UI content (TV-friendly):
+	•	Reputly TV logo
+	•	Title: “Welcome to Reputly TV”
+	•	Short subtitle: “Get your digital screen live in under 2 minutes”
+
+Show 3 clear steps on screen:
+1️⃣ Scan the QR code or visit tv.reputly.ai/setup
+2️⃣ Create an account & create a screen
+3️⃣ Enter the Screen Code shown on your dashboard
+
+2. QR Code on TV
+	•	Generate a static QR code inside the app that points to:
+
+https://tv.reputly.ai/setup
+
+
+	•	QR code must be large, centred, and easily scannable from distance.
+
+3. Buttons (TV Remote Friendly)
+	•	“Enter Screen Code” → opens existing pairing input
+	•	“Help / Instructions” → shows same steps again
+	•	Optional: “Test Connection” (pings API)
+
+4. Pairing Flow (After Screen Code Entry)
+	•	Validate screen code via API
+	•	On success:
+	•	Save screen ID locally
+	•	Transition to PlayerActivity
+	•	On failure:
+	•	Human-readable error:
+“Screen not found. Please create a screen in your dashboard.”
+
+5. Reset Mechanism (IMPORTANT)
+	•	Holding BACK button for 5 seconds:
+	•	Clears saved screen ID
+	•	Returns to Welcome screen
+
+✅ Keep all Fire TV Stick safety fixes:
+	•	XML layouts inflate instantly
+	•	No AppCompatActivity
+	•	No hardware acceleration
+	•	Delayed WebView
+	•	Screen stays awake
+	•	Auto-launch on boot
+
+⸻
+
+🔹 PART 2: CMS – USER AUTHENTICATION & ONBOARDING
+
+Replace “internal tool” behaviour with real user system
+
+1. Public Pages (Unauthenticated)
+Create these public routes:
+	•	/register
+	•	/login
+	•	/forgot-password
+	•	/reset-password
+	•	/setup (used by QR code)
+
+✅ Manual email/password auth (no Google login for now)
+
+2. Registration Flow
+On successful registration:
+	•	Auto-create user account
+	•	Redirect to Dashboard
+	•	Show onboarding checklist:
+	•	✅ Create subscription
+	•	✅ Create first screen
+	•	✅ Pair screen
+
+⸻
+
+🔹 PART 3: SUBSCRIPTION (STRIPE REQUIRED)
+
+Implement Stripe subscription gating
+
+Plan (initial MVP):
+	•	Name: Reputly TV Basic
+	•	Price: $5 / screen / month
+	•	Billing: Monthly recurring
+
+Rules:
+	•	User cannot create screens unless subscription is active
+	•	Each screen created increments Stripe quantity
+	•	Subscription must be active to:
+	•	Add media
+	•	Update playlists
+	•	Sync player
+
+✅ Use Stripe Checkout (Hosted)
+✅ Webhooks to validate subscription status
+
+⸻
+
+🔹 PART 4: DASHBOARD – USER FRIENDLY REDESIGN
+
+After Login, users should see:
+
+1. Simple Dashboard
+Cards showing:
+	•	Number of active screens
+	•	Playlist status
+	•	Subscription status
+	•	Account email
+
+2. “Create Screen” Flow
+	•	Button: Create New Screen
+	•	Generates:
+	•	Screen Name
+	•	Screen Code
+	•	Shows simple instructions:
+“Enter this code on your TV”
+
+3. Media Manager (Improve UX)
+	•	Drag & drop
+	•	Clear upload progress
+	•	File integrity checks
+	•	Explicit error if upload fails
+	•	Never silently drop media
+
+✅ Fix current bug where media randomly disappears
+
+⸻
+
+🔹 PART 5: ADMIN VS CUSTOMER SEPARATION
+
+Introduce User Roles
+
+Role: admin
+	•	Can:
+	•	Upload APK
+	•	View all users
+	•	Manage screens globally
+	•	OTA logic later
+
+Role: customer
+	•	CANNOT see:
+❌ APK upload
+❌ Admin routes
+❌ Internal tools
+
+✅ Hide admin routes completely unless role = admin
+
+⸻
+
+🔹 PART 6: SECURITY & PRODUCTION READINESS
+
+✅ Implement:
+	•	Auth middleware for all protected routes
+	•	Rate-limit uploads
+	•	File size limits client + server side
+	•	Token-based API auth for Android app
+	•	Expired subscription → player shows:
+“Subscription inactive — please renew”
+
+⸻
+
+🔹 PART 7: POLISH FOR COMMERCIAL LAUNCH
+
+Add:
+	•	Friendly empty states
+	•	Clear error messages (no dev language)
+	•	Loading indicators everywhere
+	•	Versioning banner in admin
+	•	“Contact support” link (email form)
+
+⸻
+
+✅ DELIVERABLES EXPECTED FROM AGENT
+	1.	Updated Android app UX with QR onboarding
+	2.	Full user auth (register / login / reset)
+	3.	Stripe subscription enforcement
+	4.	Clean customer dashboard
+	5.	Admin-only APK handling
+	6.	Bug-fix for disappearing media
+	7.	Production-ready architecture
+
+⸻
+
+🧠 EXTRA SUGGESTIONS (NON-CODE, IMPORTANT)
+
+You don’t need to do these now, but plan them:
+
+1️⃣ Printed Insert (Amazon box)
+
+Include a small card:
+
+“Scan the QR code on your TV to get started”
+
+2️⃣ One-minute setup video
+
+Hosted on /setup
+
+3️⃣ Auto-assigned trial
+
+Optionally:
+	•	7-day free trial
+	•	No card required initially
+
+4️⃣ OTA Version Lock
+
+Later:
+	•	Prevent users from updating firmware mistakenly
+
+⸻
+
+🚀 FINAL THOUGHT (Important)
+
+You’ve now crossed from:
+
+“Cool internal tool”
+
+Into:
+
+“Commercial digital signage platform”
+
+This architecture is legitimate, scalable, and sellable.
+
+When the agent finishes this step, your system will be:
+✅ Amazon-ready
+✅ Retail-friendly
+✅ Non-technical-user safe
+
+When you’re ready next, I can:
+	•	Help design the Amazon product listing
+	•	Create setup screenshots
+	•	Define pricing tiers
+	•	Draft T&Cs + privacy text
+
+Just say the word.
