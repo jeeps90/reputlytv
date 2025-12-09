@@ -269,6 +269,7 @@ sendWelcomeEmail(email, name).catch(err => console.error('Email error:', err));
 - Kotlin-based WebView wrapper app for Fire TV, Android TV boxes, and tablets
 - Package name: `ai.reputly.tv`
 - Target URL: `https://tv.reputly.ai`
+- Current version: 1.5.0 (versionCode 6)
 
 **Features:**
 - Fullscreen WebView without browser chrome
@@ -276,6 +277,35 @@ sendWelcomeEmail(email, name).catch(err => console.error('Email error:', err));
 - Auto-start on device boot via BootReceiver
 - Keep screen awake during playback
 - Fire TV and Android TV compatible
+- OTA update system with optional/forced update dialogs
+- QR code pairing for easy screen linking
+
+**OTA Update System:**
+- `UpdateChecker` class checks `/api/app-version` on startup
+- Optional updates show dismissable dialog with "Update Now" / "Later" options
+- Force updates block app usage until update is installed
+- FileProvider used for APK installation on Android 7+
+- Admin page at `/admin/app-updates` for publishing new versions
+
+**Custom Branding:**
+- Launcher icons generated from `attached_assets/reputlyTV.png`
+- Brand purple (#5B4CDB) used for adaptive icon background
+- TV banner (320x180) for Fire TV launcher at `res/drawable/banner.png`
+- All densities generated: mdpi, hdpi, xhdpi, xxhdpi, xxxhdpi
+
+**Asset Generation Workflow:**
+```bash
+# Source: attached_assets/reputlyTV.png
+# Generate launcher icons (all densities)
+convert SOURCE -resize 48x48 android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+convert SOURCE -resize 72x72 android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+convert SOURCE -resize 96x96 android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+convert SOURCE -resize 144x144 android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+convert SOURCE -resize 192x192 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+
+# Create TV banner (320x180)
+convert -size 320x180 xc:'#5B4CDB' \( SOURCE -resize 140x140 \) -gravity center -composite banner.png
+```
 
 **Building:**
 - Requires Android Studio or Gradle + Android SDK
@@ -285,5 +315,7 @@ sendWelcomeEmail(email, name).catch(err => console.error('Email error:', err));
 
 **CMS Integration:**
 - Admin page at `/admin/reputly-tv` for APK downloads
+- Admin page at `/admin/app-updates` for version management
 - API endpoint `/api/reputly-tv/info` for APK metadata
+- API endpoint `/api/app-version` for OTA update checks
 - Download path: `/downloads/reputly-tv.apk`
