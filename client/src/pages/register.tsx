@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Monitor, UserPlus } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -27,7 +28,13 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 export default function RegisterPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { checkAuth, isAuthenticated } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
+
+  if (isAuthenticated) {
+    window.location.href = "/dashboard";
+    return null;
+  }
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -49,6 +56,8 @@ export default function RegisterPage() {
         password: data.password,
         organizationName: data.organizationName,
       });
+      
+      await checkAuth();
       
       toast({
         title: "Account created!",

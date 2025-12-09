@@ -519,6 +519,15 @@ export async function registerRoutes(
       const allScreens = await storage.getAllScreens(organizationId);
       const allMedia = await storage.getAllMedia(organizationId);
       
+      let hasScreenWithMedia = false;
+      for (const screen of allScreens) {
+        const screenMedia = await storage.getScreenMedia(screen.id);
+        if (screenMedia.length > 0) {
+          hasScreenWithMedia = true;
+          break;
+        }
+      }
+      
       return res.json({
         totalScreens: allScreens.length,
         activeScreens: allScreens.filter(s => s.isActive).length,
@@ -526,6 +535,7 @@ export async function registerRoutes(
         totalMedia: allMedia.length,
         screens: allScreens,
         media: allMedia,
+        hasScreenWithMedia,
       });
     } catch (error) {
       console.error("Dashboard error:", error);

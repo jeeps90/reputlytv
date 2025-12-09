@@ -5,7 +5,7 @@ interface User {
   id: number;
   email: string;
   name: string | null;
-  role: "admin" | "editor" | "viewer";
+  role: "admin" | "editor" | "viewer" | "customer";
   organizationId: number | null;
 }
 
@@ -28,7 +28,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      const response = await fetch("/api/auth/me");
+      const response = await fetch("/api/auth/me", {
+        credentials: "include",
+      });
       if (response.ok) {
         const data = await response.json();
         setIsAuthenticated(true);
@@ -55,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
+        credentials: "include",
       });
 
       if (response.ok) {
@@ -71,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     } finally {
       setIsAuthenticated(false);
       setUser(null);

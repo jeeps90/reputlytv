@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, ImageIcon, Clock, Activity, Wifi } from "lucide-react";
+import { Monitor, ImageIcon, Clock, Activity, Wifi, CheckCircle2, Circle, ArrowRight, Upload, Tv, List } from "lucide-react";
 import { Link } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
 import type { Screen, Media } from "@shared/schema";
 
 interface DashboardStats {
@@ -13,6 +14,123 @@ interface DashboardStats {
   totalMedia: number;
   screens: Screen[];
   media: Media[];
+  hasScreenWithMedia: boolean;
+}
+
+interface OnboardingStep {
+  id: string;
+  title: string;
+  description: string;
+  isComplete: boolean;
+  link: string;
+  icon: typeof Monitor;
+}
+
+function OnboardingChecklist({ 
+  hasScreens, 
+  hasMedia, 
+  hasActiveScreen,
+  isLoading 
+}: { 
+  hasScreens: boolean; 
+  hasMedia: boolean; 
+  hasActiveScreen: boolean;
+  isLoading: boolean;
+}) {
+  const steps: OnboardingStep[] = [
+    {
+      id: "screen",
+      title: "Create your first screen",
+      description: "Set up a display to show your content",
+      isComplete: hasScreens,
+      link: "/screens",
+      icon: Tv,
+    },
+    {
+      id: "media",
+      title: "Upload your content",
+      description: "Add images or videos to your library",
+      isComplete: hasMedia,
+      link: "/media",
+      icon: Upload,
+    },
+    {
+      id: "playlist",
+      title: "Add content to a screen",
+      description: "Build your first playlist",
+      isComplete: hasActiveScreen,
+      link: "/screens",
+      icon: List,
+    },
+  ];
+
+  const completedCount = steps.filter(s => s.isComplete).length;
+  const progressPercent = (completedCount / steps.length) * 100;
+  const isComplete = completedCount === steps.length;
+
+  if (isComplete) return null;
+
+  return (
+    <Card className="border-primary/20 bg-primary/5">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-lg font-semibold">Getting Started</CardTitle>
+            <CardDescription className="mt-1">
+              Complete these steps to start displaying content
+            </CardDescription>
+          </div>
+          <div className="text-sm font-medium text-muted-foreground">
+            {completedCount}/{steps.length}
+          </div>
+        </div>
+        <Progress value={progressPercent} className="h-2 mt-3" />
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-16 w-full rounded-lg" />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {steps.map((step) => (
+              <Link key={step.id} href={step.link}>
+                <div
+                  className={`flex items-center gap-4 p-3 rounded-lg hover-elevate cursor-pointer ${
+                    step.isComplete ? 'opacity-60' : ''
+                  }`}
+                  data-testid={`onboarding-step-${step.id}`}
+                >
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                    step.isComplete ? 'bg-primary/10' : 'bg-muted'
+                  }`}>
+                    {step.isComplete ? (
+                      <CheckCircle2 className="w-5 h-5 text-primary" />
+                    ) : (
+                      <step.icon className="w-5 h-5 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className={`font-medium ${step.isComplete ? 'line-through' : ''}`}>
+                      {step.title}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {step.description}
+                    </p>
+                  </div>
+                  {!step.isComplete && (
+                    <ArrowRight className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function StatCard({
@@ -81,7 +199,7 @@ function RecentScreens({ screens, isLoading }: { screens: Screen[]; isLoading: b
             <Monitor className="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p>No screens yet</p>
             <Link href="/screens">
-              <Button variant="link" className="mt-2" data-testid="link-add-first-screen">
+              <Button variant="ghost" className="mt-2 text-primary" data-testid="link-add-first-screen">
                 Add your first screen
               </Button>
             </Link>
@@ -149,7 +267,7 @@ function RecentMedia({ media, isLoading }: { media: Media[]; isLoading: boolean 
             <ImageIcon className="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p>No media yet</p>
             <Link href="/media">
-              <Button variant="link" className="mt-2" data-testid="link-upload-first-media">
+              <Button variant="ghost" className="mt-2 text-primary" data-testid="link-upload-first-media">
                 Upload your first media
               </Button>
             </Link>
@@ -192,6 +310,11 @@ export default function DashboardPage() {
     queryKey: ["/api/dashboard"],
   });
 
+  const hasScreens = (data?.totalScreens ?? 0) > 0;
+  const hasMedia = (data?.totalMedia ?? 0) > 0;
+  const hasScreenWithMedia = data?.hasScreenWithMedia ?? false;
+  const showOnboarding = !hasScreens || !hasMedia || !hasScreenWithMedia;
+
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -200,6 +323,15 @@ export default function DashboardPage() {
           Overview of your digital signage system
         </p>
       </div>
+
+      {showOnboarding && (
+        <OnboardingChecklist
+          hasScreens={hasScreens}
+          hasMedia={hasMedia}
+          hasActiveScreen={hasScreenWithMedia}
+          isLoading={isLoading}
+        />
+      )}
 
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
