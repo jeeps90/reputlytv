@@ -82,6 +82,9 @@ class PlayerActivity : Activity() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var connectivityManager: ConnectivityManager? = null
     
+    // Update checker for OTA updates
+    private var updateChecker: UpdateChecker? = null
+    
     // Long press tracking for reset
     private var backPressStartTime: Long = 0
     private val longPressThreshold = 5000L // 5 seconds
@@ -145,6 +148,12 @@ class PlayerActivity : Activity() {
 
             // Register network callback
             registerNetworkCallback()
+
+            // Initialize update checker and check for updates
+            updateChecker = UpdateChecker(this)
+            updateChecker?.checkForUpdates {
+                // After update check completes, proceed with WebView initialization
+            }
 
             // FIRE TV FIX: Delay WebView initialization
             // This allows the Activity and layout to fully settle before WebView GPU init
@@ -637,6 +646,14 @@ class PlayerActivity : Activity() {
         Log.d(TAG, "PlayerActivity onDestroy")
         isActivityDestroyed = true
         screenId = ""
+        
+        // Cleanup update checker
+        try {
+            updateChecker?.cleanup()
+            updateChecker = null
+        } catch (e: Exception) {
+            // Ignore
+        }
         
         try {
             handler.removeCallbacksAndMessages(null)

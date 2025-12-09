@@ -319,3 +319,31 @@ export type PlayerConfig = {
   timezone: string;
   subscriptionExpired?: boolean;
 };
+
+// App version management for OTA updates
+export const appVersions = pgTable("app_versions", {
+  id: serial("id").primaryKey(),
+  versionCode: integer("version_code").notNull(),
+  versionName: text("version_name").notNull(),
+  apkUrl: text("apk_url").notNull(),
+  forceUpdate: boolean("force_update").default(false).notNull(),
+  releaseNotes: text("release_notes"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAppVersionSchema = createInsertSchema(appVersions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAppVersion = z.infer<typeof insertAppVersionSchema>;
+export type AppVersion = typeof appVersions.$inferSelect;
+
+export type AppVersionResponse = {
+  latestVersionCode: number;
+  latestVersionName: string;
+  apkUrl: string;
+  forceUpdate: boolean;
+  releaseNotes: string | null;
+};

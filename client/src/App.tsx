@@ -22,6 +22,7 @@ import UsersPage from "@/pages/users";
 import OrganizationsPage from "@/pages/organizations";
 import AnalyticsPage from "@/pages/analytics";
 import ReputlyTvPage from "@/pages/reputly-tv";
+import AppUpdatesPage from "@/pages/app-updates";
 import SubscriptionPage from "@/pages/subscription";
 import SetupPage from "@/pages/setup";
 
@@ -118,6 +119,11 @@ function Router() {
       <Route path="/admin/reputly-tv">
         <ProtectedAdminRoute>
           <ReputlyTvPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/admin/app-updates">
+        <ProtectedAdminRoute>
+          <AppUpdatesPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/">

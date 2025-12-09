@@ -47,6 +47,9 @@ class PairingActivity : Activity() {
     private lateinit var statusText: TextView
     
     private val handler = Handler(Looper.getMainLooper())
+    
+    // Update checker for OTA updates
+    private var updateChecker: UpdateChecker? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         try {
@@ -82,6 +85,10 @@ class PairingActivity : Activity() {
             
             // Setup listeners
             setupListeners()
+            
+            // Initialize update checker and check for updates
+            updateChecker = UpdateChecker(this)
+            updateChecker?.checkForUpdates()
             
             // Focus on input after a short delay
             handler.postDelayed({
@@ -305,5 +312,15 @@ class PairingActivity : Activity() {
             Log.e(TAG, "Error in onKeyDown: ${e.message}")
         }
         return super.onKeyDown(keyCode, event)
+    }
+    
+    override fun onDestroy() {
+        try {
+            updateChecker?.cleanup()
+            updateChecker = null
+        } catch (e: Exception) {
+            Log.e(TAG, "Error cleaning up update checker: ${e.message}")
+        }
+        super.onDestroy()
     }
 }

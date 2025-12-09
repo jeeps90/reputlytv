@@ -1463,6 +1463,98 @@ export async function registerRoutes(
     }
   });
 
+  // Public endpoint for Android app to check for updates (no auth required)
+  app.get("/api/app-version", async (_req, res) => {
+    try {
+      const latest = await storage.getLatestAppVersion();
+      
+      if (!latest) {
+        // Return default version if none configured
+        return res.json({
+          latestVersionCode: 1,
+          latestVersionName: "1.0.0",
+          apkUrl: "https://tv.reputly.ai/downloads/reputly-tv.apk",
+          forceUpdate: false,
+          releaseNotes: null,
+        });
+      }
+      
+      return res.json({
+        latestVersionCode: latest.versionCode,
+        latestVersionName: latest.versionName,
+        apkUrl: latest.apkUrl,
+        forceUpdate: latest.forceUpdate,
+        releaseNotes: latest.releaseNotes,
+      });
+    } catch (error) {
+      console.error("Get app version error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin endpoints for managing app versions
+  app.get("/api/admin/app-versions", isAdmin, async (_req, res) => {
+    try {
+      const versions = await storage.getAllAppVersions();
+      return res.json(versions);
+    } catch (error) {
+      console.error("Get app versions error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/app-versions", isAdmin, async (req, res) => {
+    try {
+      const { versionCode, versionName, apkUrl, forceUpdate, releaseNotes, isActive } = req.body;
+      
+      if (!versionCode || !versionName || !apkUrl) {
+        return res.status(400).json({ message: "Version code, version name, and APK URL are required" });
+      }
+      
+      const version = await storage.createAppVersion({
+        versionCode,
+        versionName,
+        apkUrl,
+        forceUpdate: forceUpdate || false,
+        releaseNotes: releaseNotes || null,
+        isActive: isActive !== false,
+      });
+      
+      return res.status(201).json(version);
+    } catch (error) {
+      console.error("Create app version error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/admin/app-versions/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = req.body;
+      
+      const version = await storage.updateAppVersion(id, updates);
+      if (!version) {
+        return res.status(404).json({ message: "Version not found" });
+      }
+      
+      return res.json(version);
+    } catch (error) {
+      console.error("Update app version error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/app-versions/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteAppVersion(id);
+      return res.status(204).send();
+    } catch (error) {
+      console.error("Delete app version error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/stripe/publishable-key", async (_req, res) => {
     try {
       const key = await stripeService.getPublishableKey();

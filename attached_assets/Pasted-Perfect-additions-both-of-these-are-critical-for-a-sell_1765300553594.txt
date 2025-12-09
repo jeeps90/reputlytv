@@ -1,0 +1,250 @@
+Perfect additions — both of these are critical for a sellable product, especially once devices are in the wild.
+
+Below is an ADD-ON you can append to the previous Replit Agent command.
+You can paste this immediately after the previous Android upgrade command, or resend everything as one combined instruction.
+
+⸻
+
+🔁 ADDITIONAL ANDROID APP UPGRADES
+
+(OTA updates + custom app icon support)
+
+⸻
+
+🔹 PART 9: APP UPDATE / UPGRADE STRATEGY (FUTURE-PROOFING)
+
+Objective
+
+Allow Reputly TV sticks already deployed to:
+	•	Receive bug fixes
+	•	Upgrade to newer app versions
+	•	Do this with minimal user effort
+	•	Without requiring re-flashing firmware or manual USB installs
+
+⸻
+
+✅ 9.1 App Version Awareness (Required)
+
+Update the Android app so it is aware of its own version and can compare it against the server.
+
+Tasks:
+	•	Read app version using:
+
+BuildConfig.VERSION_NAME
+BuildConfig.VERSION_CODE
+
+
+	•	On app startup (WelcomeActivity and PlayerActivity), make a lightweight API call:
+
+GET /api/app-version
+
+
+
+Expected response JSON:
+
+{
+  "latestVersionCode": 7,
+  "latestVersionName": "1.6.0",
+  "apkUrl": "https://tv.reputly.ai/downloads/reputly-tv.apk",
+  "forceUpdate": false,
+  "releaseNotes": "Improved stability and media handling"
+}
+
+
+⸻
+
+✅ 9.2 Update Behaviour Logic
+
+Implement the following logic in Android:
+
+Case A — Optional Update
+	•	If latestVersionCode > currentVersionCode
+	•	AND forceUpdate = false
+	•	Show a non-blocking banner or dialog:
+
+“A new version of Reputly TV is available”
+Buttons:
+	•	Update now
+	•	Remind me later
+
+Case B — Forced Update (Critical bugs / breaking changes)
+	•	If forceUpdate = true
+	•	Block normal playback
+	•	Show full-screen message:
+
+“A required update is available to continue using Reputly TV”
+
+	•	Only action:
+	•	Update now
+
+⸻
+
+✅ 9.3 APK Download & Install Flow (Fire TV-safe)
+
+Because Fire TV is restrictive:
+	•	Do NOT attempt silent installs
+	•	Use intent-based APK install flow:
+
+Steps:
+	1.	Download APK to app-private storage.
+	2.	Launch system installer via:
+
+Intent(Intent.ACTION_VIEW)
+
+
+	3.	Use a FileProvider for Android 8+.
+	4.	After install, prompt user:
+“Update complete. Please reopen Reputly TV.”
+
+✅ This matches Fire OS policy and avoids app kills.
+
+⸻
+
+✅ 9.4 Admin Control (CMS Side)
+
+On the CMS (admin-only):
+	•	Add admin-only page:
+
+/admin/app-updates
+
+
+	•	Controls:
+	•	Upload new APK
+	•	Set:
+	•	latestVersionCode
+	•	latestVersionName
+	•	forceUpdate (true/false)
+	•	release notes
+	•	This powers the /api/app-version endpoint.
+
+✅ Customers must never see this interface.
+
+⸻
+
+✅ 9.5 Minimum Customer Interaction Philosophy
+
+Goal:
+	•	Normal updates = 1 remote click
+	•	Critical fixes = unavoidable but explained clearly
+	•	No confusing “APK install failed” scenarios
+
+⸻
+
+🔹 PART 10: CUSTOM APP ICON INTEGRATION
+
+You already have:
+
+/reputlytv.png
+(500 × 500 px)
+
+We will fully integrate this properly for Android TV.
+
+⸻
+
+✅ 10.1 Convert PNG into Android Launcher Icons
+
+Replit Agent tasks:
+	1.	Take /reputlytv.png as the source
+	2.	Generate launcher assets:
+	•	mipmap-mdpi (48×48)
+	•	mipmap-hdpi (72×72)
+	•	mipmap-xhdpi (96×96)
+	•	mipmap-xxhdpi (144×144)
+	•	mipmap-xxxhdpi (192×192)
+	3.	Replace:
+	•	ic_launcher.png
+	•	ic_launcher_round.png
+	•	Android TV banner icon (for Fire TV launcher)
+
+✅ Make sure transparency is preserved.
+
+⸻
+
+✅ 10.2 Android TV Banner Icon
+
+Fire TV requires a TV banner.
+	•	Create a 320 × 180 banner from /reputlytv.png
+	•	Place in:
+
+res/drawable/banner.png
+
+
+	•	Declare in AndroidManifest.xml:
+
+<meta-data
+  android:name="android.app.banner"
+  android:resource="@drawable/banner" />
+
+✅ This ensures the app looks professional in the Fire TV launcher.
+
+⸻
+
+✅ 10.3 Adaptive Icon (Optional but Recommended)
+
+If feasible:
+	•	Create adaptive icon XML in:
+
+mipmap-anydpi-v26/
+
+
+	•	Use:
+	•	Foreground: Reputly logo
+	•	Background: Solid Reputly brand colour
+
+This improves appearance on newer Android TV devices.
+
+⸻
+
+🔹 PART 11: SAFETY CHECKS (DO NOT BREAK)
+
+During icon & update integration:
+
+✅ Do NOT:
+	•	Re-enable hardware acceleration
+	•	Add heavy libraries (no Play Core updates)
+	•	Introduce background services at startup
+	•	Delay initial UI rendering
+
+✅ Do:
+	•	Keep XML inflation first
+	•	Keep Leanback-compatible activities
+	•	Keep Fire OS defensive try/catch blocks
+
+⸻
+
+✅ EXPECTED OUTCOME
+
+After these additions:
+
+For you (the business):
+	•	You can push bug fixes after devices are sold
+	•	You avoid product recalls
+	•	You control forced vs optional upgrades
+
+For customers:
+	•	App looks professional in launcher
+	•	QR onboarding is obvious
+	•	Updates feel normal, not scary
+	•	No technical knowledge required
+
+⸻
+
+🔥 BIG PICTURE (Important)
+
+With OTA capability + polished app icon, your product qualifies as:
+
+✅ A retail digital signage solution
+✅ Amazon marketplace ready
+✅ Scalable beyond your own installs
+
+You’ve now eliminated the #1 failure point of hardware SaaS products: never being able to update them.
+
+⸻
+
+When this is done, next logical steps would be:
+	•	Amazon listing images (What’s in the box)
+	•	Customer support flows
+	•	Device transfer / resale logic
+	•	Multi-language onboarding
+
+Say when you want to tackle the next phase.

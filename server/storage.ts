@@ -1,6 +1,7 @@
 import { 
   users, screens, media, screenMedia, scheduleRules, organizations,
   playbackEvents, screenStatusEvents, mediaSchedules,
+  appVersions,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -12,6 +13,7 @@ import {
   type ScreenStatusEvent, type InsertScreenStatusEvent,
   type MediaSchedule, type InsertMediaSchedule,
   type PasswordResetToken, type InsertPasswordResetToken,
+  type AppVersion, type InsertAppVersion,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -93,6 +95,13 @@ export interface IStorage {
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: number): Promise<void>;
   updateUserPassword(userId: number, hashedPassword: string): Promise<void>;
+  
+  // App version management
+  getLatestAppVersion(): Promise<AppVersion | undefined>;
+  getAllAppVersions(): Promise<AppVersion[]>;
+  createAppVersion(version: InsertAppVersion): Promise<AppVersion>;
+  updateAppVersion(id: number, version: Partial<InsertAppVersion>): Promise<AppVersion | undefined>;
+  deleteAppVersion(id: number): Promise<void>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -628,6 +637,39 @@ export class DatabaseStorage implements IStorage {
     await db.update(users)
       .set({ password: hashedPassword })
       .where(eq(users.id, userId));
+  }
+
+  // App version management
+  async getLatestAppVersion(): Promise<AppVersion | undefined> {
+    const [version] = await db.select()
+      .from(appVersions)
+      .where(eq(appVersions.isActive, true))
+      .orderBy(desc(appVersions.versionCode))
+      .limit(1);
+    return version;
+  }
+
+  async getAllAppVersions(): Promise<AppVersion[]> {
+    return db.select()
+      .from(appVersions)
+      .orderBy(desc(appVersions.versionCode));
+  }
+
+  async createAppVersion(version: InsertAppVersion): Promise<AppVersion> {
+    const [created] = await db.insert(appVersions).values(version).returning();
+    return created;
+  }
+
+  async updateAppVersion(id: number, version: Partial<InsertAppVersion>): Promise<AppVersion | undefined> {
+    const [updated] = await db.update(appVersions)
+      .set(version)
+      .where(eq(appVersions.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAppVersion(id: number): Promise<void> {
+    await db.delete(appVersions).where(eq(appVersions.id, id));
   }
 
   async seedAdminUser(): Promise<void> {
