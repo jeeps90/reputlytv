@@ -23,6 +23,7 @@ import OrganizationsPage from "@/pages/organizations";
 import AnalyticsPage from "@/pages/analytics";
 import ReputlyTvPage from "@/pages/reputly-tv";
 import SubscriptionPage from "@/pages/subscription";
+import SetupPage from "@/pages/setup";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -73,6 +74,7 @@ function Router() {
       <Route path="/register" component={RegisterPage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/reset-password/:token" component={ResetPasswordPage} />
+      <Route path="/setup" component={SetupPage} />
       <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, ImageIcon, Clock, Activity, Wifi, CheckCircle2, Circle, ArrowRight, Upload, Tv, List } from "lucide-react";
+import { Monitor, ImageIcon, Clock, Activity, Wifi, CheckCircle2, Circle, ArrowRight, Upload, Tv, List, CreditCard, AlertTriangle } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import type { Screen, Media } from "@shared/schema";
 
 interface DashboardStats {
@@ -15,6 +16,121 @@ interface DashboardStats {
   screens: Screen[];
   media: Media[];
   hasScreenWithMedia: boolean;
+}
+
+interface SubscriptionStatus {
+  status: string;
+  screenLimit: number;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  usedScreens: number;
+}
+
+function SubscriptionCard({ 
+  subscription, 
+  usedScreens,
+  isLoading 
+}: { 
+  subscription: SubscriptionStatus | undefined;
+  usedScreens: number;
+  isLoading: boolean;
+}) {
+  const isActive = subscription?.status === "active" || subscription?.status === "trialing";
+  const screenLimit = subscription?.screenLimit ?? 0;
+  const screenUsage = screenLimit > 0 ? (usedScreens / screenLimit) * 100 : 0;
+  const isNearLimit = screenUsage >= 80;
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader className="pb-2">
+          <Skeleton className="h-5 w-32" />
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-2 w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!isActive || screenLimit === 0) {
+    return (
+      <Card className="border-amber-500/30 bg-amber-500/5">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              No Active Subscription
+            </CardTitle>
+            <Badge variant="outline" className="text-amber-600 border-amber-500/30">
+              {subscription?.status === "inactive" ? "Inactive" : "Free"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground mb-3">
+            Subscribe to add screens and start displaying content.
+          </p>
+          <Link href="/subscription">
+            <Button size="sm" data-testid="button-subscribe-now">
+              <CreditCard className="h-4 w-4 mr-2" />
+              Subscribe Now
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <CreditCard className="h-4 w-4 text-muted-foreground" />
+            Subscription
+          </CardTitle>
+          <Badge variant={isActive ? "default" : "secondary"}>
+            {subscription.status === "active" ? "Active" : 
+             subscription.status === "trialing" ? "Trial" : 
+             subscription.status}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <span className="text-2xl font-bold" data-testid="text-screen-usage">
+              {usedScreens}
+            </span>
+            <span className="text-muted-foreground text-sm"> / {screenLimit} screens</span>
+          </div>
+          {isNearLimit && (
+            <Link href="/subscription">
+              <Button variant="ghost" size="sm" className="text-amber-600" data-testid="button-upgrade">
+                Upgrade
+              </Button>
+            </Link>
+          )}
+        </div>
+        <Progress 
+          value={screenUsage} 
+          className={`h-2 ${isNearLimit ? '[&>div]:bg-amber-500' : ''}`}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">
+            {screenLimit - usedScreens} screens remaining
+          </span>
+          <Link href="/subscription">
+            <Button variant="ghost" size="sm" className="h-auto p-0 text-xs text-muted-foreground hover:text-primary" data-testid="link-manage-billing">
+              Manage Billing
+            </Button>
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 interface OnboardingStep {
@@ -310,6 +426,10 @@ export default function DashboardPage() {
     queryKey: ["/api/dashboard"],
   });
 
+  const { data: subscriptionData, isLoading: subscriptionLoading } = useQuery<SubscriptionStatus>({
+    queryKey: ["/api/subscription/status"],
+  });
+
   const hasScreens = (data?.totalScreens ?? 0) > 0;
   const hasMedia = (data?.totalMedia ?? 0) > 0;
   const hasScreenWithMedia = data?.hasScreenWithMedia ?? false;
@@ -317,11 +437,20 @@ export default function DashboardPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold" data-testid="heading-dashboard">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">
-          Overview of your digital signage system
-        </p>
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="heading-dashboard">Dashboard</h1>
+          <p className="text-muted-foreground mt-1">
+            Overview of your digital signage system
+          </p>
+        </div>
+        <div className="w-full md:w-80">
+          <SubscriptionCard 
+            subscription={subscriptionData}
+            usedScreens={data?.totalScreens ?? 0}
+            isLoading={subscriptionLoading}
+          />
+        </div>
       </div>
 
       {showOnboarding && (
