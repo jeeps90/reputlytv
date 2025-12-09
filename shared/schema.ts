@@ -4,13 +4,20 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 
-export const userRoles = ["admin", "editor", "viewer"] as const;
+export const userRoles = ["admin", "editor", "viewer", "customer"] as const;
 export type UserRole = typeof userRoles[number];
+
+export const subscriptionStatuses = ["active", "canceled", "past_due", "trialing", "inactive"] as const;
+export type SubscriptionStatus = typeof subscriptionStatuses[number];
 
 export const organizations = pgTable("organizations", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   slug: varchar("slug", { length: 50 }).notNull().unique(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  subscriptionStatus: text("subscription_status").default("inactive").$type<SubscriptionStatus>(),
+  screenLimit: integer("screen_limit").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -95,6 +102,15 @@ export const screenStatusEvents = pgTable("screen_status_events", {
   screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
   status: text("status").notNull().$type<"online" | "offline">(),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -228,9 +244,30 @@ export const insertScreenStatusEventSchema = createInsertSchema(screenStatusEven
   createdAt: true,
 });
 
+export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTokens).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
+});
+
+export const registerSchema = z.object({
+  email: z.string().email("Invalid email address"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  name: z.string().min(1, "Name is required"),
+  organizationName: z.string().min(1, "Organization name is required"),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email("Invalid email address"),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1, "Token is required"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
@@ -259,6 +296,9 @@ export type PlaybackEvent = typeof playbackEvents.$inferSelect;
 
 export type InsertScreenStatusEvent = z.infer<typeof insertScreenStatusEventSchema>;
 export type ScreenStatusEvent = typeof screenStatusEvents.$inferSelect;
+
+export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 
 export type MediaWithSchedule = Media & { 
   orderIndex: number;

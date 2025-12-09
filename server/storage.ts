@@ -10,7 +10,9 @@ import {
   type Organization, type InsertOrganization,
   type PlaybackEvent, type InsertPlaybackEvent,
   type ScreenStatusEvent, type InsertScreenStatusEvent,
-  type MediaSchedule, type InsertMediaSchedule
+  type MediaSchedule, type InsertMediaSchedule,
+  type PasswordResetToken, type InsertPasswordResetToken,
+  passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, lt, isNull, gte, count, sql } from "drizzle-orm";
@@ -85,6 +87,11 @@ export interface IStorage {
     screenUptimePercent: number;
     topMedia: { mediaId: number; filenameOriginal: string; playCount: number }[];
   }>;
+  
+  createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  markPasswordResetTokenUsed(id: number): Promise<void>;
+  updateUserPassword(userId: number, hashedPassword: string): Promise<void>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -538,6 +545,30 @@ export class DatabaseStorage implements IStorage {
       screenUptimePercent,
       topMedia,
     };
+  }
+
+  async createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [created] = await db.insert(passwordResetTokens).values(token).returning();
+    return created;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [resetToken] = await db.select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token, token));
+    return resetToken;
+  }
+
+  async markPasswordResetTokenUsed(id: number): Promise<void> {
+    await db.update(passwordResetTokens)
+      .set({ usedAt: new Date() })
+      .where(eq(passwordResetTokens.id, id));
+  }
+
+  async updateUserPassword(userId: number, hashedPassword: string): Promise<void> {
+    await db.update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, userId));
   }
 
   async seedAdminUser(): Promise<void> {

@@ -1,0 +1,38 @@
+import { getStripeSync } from './stripeClient';
+import { db } from './db';
+import { organizations } from '@shared/schema';
+import { eq } from 'drizzle-orm';
+
+export class WebhookHandlers {
+  static async processWebhook(payload: Buffer, signature: string, uuid: string): Promise<void> {
+    if (!Buffer.isBuffer(payload)) {
+      throw new Error(
+        'STRIPE WEBHOOK ERROR: Payload must be a Buffer. ' +
+        'Received type: ' + typeof payload + '. ' +
+        'This usually means express.json() parsed the body before reaching this handler. ' +
+        'FIX: Ensure webhook route is registered BEFORE app.use(express.json()).'
+      );
+    }
+
+    const sync = await getStripeSync();
+    await sync.processWebhook(payload, signature, uuid);
+  }
+
+  static async handleSubscriptionChange(stripeCustomerId: string, subscriptionId: string, status: string) {
+    const subscriptionStatus = status === 'active' || status === 'trialing' 
+      ? 'active' 
+      : status === 'past_due' 
+        ? 'past_due' 
+        : status === 'canceled' 
+          ? 'canceled' 
+          : 'inactive';
+
+    await db.update(organizations)
+      .set({ 
+        stripeSubscriptionId: subscriptionId,
+        subscriptionStatus: subscriptionStatus as any,
+        updatedAt: new Date(),
+      })
+      .where(eq(organizations.stripeCustomerId, stripeCustomerId));
+  }
+}

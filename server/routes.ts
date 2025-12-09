@@ -8,8 +8,11 @@ import fs from "fs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { 
-  insertScreenSchema, insertScheduleRuleSchema, loginSchema, userRoles, type UserRole
+  insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
+  forgotPasswordSchema, resetPasswordSchema, userRoles, type UserRole,
+  organizations, users, passwordResetTokens
 } from "@shared/schema";
+import { nanoid } from "nanoid";
 import { z } from "zod";
 
 const MIME_TYPE_MAP: Record<string, string> = {
@@ -218,6 +221,122 @@ export async function registerRoutes(
       }
       console.error("Login error:", error);
       return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const data = registerSchema.parse(req.body);
+      
+      const existingUser = await storage.getUserByEmail(data.email);
+      if (existingUser) {
+        return res.status(400).json({ message: "An account with this email already exists" });
+      }
+
+      const slug = data.organizationName.toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .substring(0, 40) + '-' + nanoid(6);
+
+      const organization = await storage.createOrganization({
+        name: data.organizationName,
+        slug,
+      });
+
+      const hashedPassword = await bcrypt.hash(data.password, 10);
+      const user = await storage.createUser({
+        email: data.email,
+        password: hashedPassword,
+        name: data.name,
+        role: "customer",
+        organizationId: organization.id,
+      });
+
+      req.session.userId = user.id;
+      req.session.userEmail = user.email;
+      req.session.userRole = user.role as UserRole;
+      req.session.organizationId = user.organizationId;
+
+      return res.status(201).json({
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          organizationId: user.organizationId,
+        },
+        organization: {
+          id: organization.id,
+          name: organization.name,
+        },
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || "Invalid request data" });
+      }
+      console.error("Registration error:", error);
+      return res.status(500).json({ message: "Failed to create account. Please try again." });
+    }
+  });
+
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const data = forgotPasswordSchema.parse(req.body);
+      const user = await storage.getUserByEmail(data.email);
+      
+      if (user) {
+        const token = nanoid(32);
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        
+        await storage.createPasswordResetToken({
+          userId: user.id,
+          token,
+          expiresAt,
+        });
+
+        console.log(`Password reset token for ${data.email}: ${token}`);
+      }
+
+      return res.json({ 
+        message: "If an account exists with this email, you will receive password reset instructions." 
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid email address" });
+      }
+      console.error("Forgot password error:", error);
+      return res.status(500).json({ message: "Failed to process request" });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const data = resetPasswordSchema.parse(req.body);
+      
+      const resetToken = await storage.getPasswordResetToken(data.token);
+      if (!resetToken) {
+        return res.status(400).json({ message: "Invalid or expired reset link" });
+      }
+
+      if (resetToken.expiresAt < new Date()) {
+        return res.status(400).json({ message: "This reset link has expired" });
+      }
+
+      if (resetToken.usedAt) {
+        return res.status(400).json({ message: "This reset link has already been used" });
+      }
+
+      const hashedPassword = await bcrypt.hash(data.password, 10);
+      await storage.updateUserPassword(resetToken.userId, hashedPassword);
+      await storage.markPasswordResetTokenUsed(resetToken.id);
+
+      return res.json({ message: "Password has been reset successfully" });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || "Invalid request data" });
+      }
+      console.error("Reset password error:", error);
+      return res.status(500).json({ message: "Failed to reset password" });
     }
   });
 
