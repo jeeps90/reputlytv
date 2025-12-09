@@ -48,6 +48,9 @@ class UpdateChecker(private val activity: Activity) {
     fun checkForUpdates(onComplete: (() -> Unit)? = null) {
         thread {
             try {
+                // First, fetch admin PIN from player config if we have a screen ID
+                fetchAdminPinFromConfig()
+                
                 val url = URL("${BuildConfig.CMS_BASE_URL}/api/app-version")
                 val connection = url.openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
@@ -89,6 +92,43 @@ class UpdateChecker(private val activity: Activity) {
                 Log.e(TAG, "Version check error: ${e.message}")
                 handler.post { onComplete?.invoke() }
             }
+        }
+    }
+    
+    /**
+     * Fetch admin PIN from player config API for remote PIN provisioning
+     * This allows admins to set tenant-specific PINs from the CMS
+     */
+    private fun fetchAdminPinFromConfig() {
+        try {
+            val screenId = ScreenPreferences.getScreenId(activity)
+            if (screenId.isNullOrEmpty()) {
+                Log.d(TAG, "No screen ID, skipping admin PIN fetch")
+                return
+            }
+            
+            val url = URL("${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+            
+            val responseCode = connection.responseCode
+            if (responseCode == 200) {
+                val response = connection.inputStream.bufferedReader().readText()
+                val json = JSONObject(response)
+                
+                // Check if adminPin is provided in config
+                val adminPin = json.optString("adminPin", null)
+                if (!adminPin.isNullOrEmpty() && adminPin.length >= 4) {
+                    KioskManager.setAdminPin(activity, adminPin)
+                    Log.d(TAG, "Admin PIN updated from server config")
+                }
+            }
+            connection.disconnect()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to fetch admin PIN: ${e.message}")
+            // Non-fatal, continue with existing PIN
         }
     }
     

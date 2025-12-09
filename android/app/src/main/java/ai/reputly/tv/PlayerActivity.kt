@@ -85,7 +85,13 @@ class PlayerActivity : Activity() {
     // Update checker for OTA updates
     private var updateChecker: UpdateChecker? = null
     
-    // Long press tracking for reset
+    // Kiosk manager for admin access
+    private var kioskManager: KioskManager? = null
+    
+    // Version tracker for OTA rollback safety
+    private var versionTracker: VersionTracker? = null
+    
+    // Long press tracking for reset (legacy, now using KioskManager)
     private var backPressStartTime: Long = 0
     private val longPressThreshold = 5000L // 5 seconds
     
@@ -149,6 +155,14 @@ class PlayerActivity : Activity() {
             // Register network callback
             registerNetworkCallback()
 
+            // Initialize version tracker and track launch
+            versionTracker = VersionTracker(this)
+            versionTracker?.trackLaunch()
+            
+            // Initialize kiosk manager and start kiosk mode
+            kioskManager = KioskManager(this)
+            kioskManager?.startKioskMode()
+            
             // Initialize update checker and check for updates
             updateChecker = UpdateChecker(this)
             updateChecker?.checkForUpdates {
@@ -593,11 +607,15 @@ class PlayerActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         try {
+            // Let KioskManager track key presses for admin unlock
+            kioskManager?.onKeyDown(keyCode, event)
+            
+            // Block back button in kiosk mode
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (backPressStartTime == 0L) {
                     backPressStartTime = System.currentTimeMillis()
                 }
-                return true
+                return true // Consume the event, preventing exit
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onKeyDown: ${e.message}")
@@ -607,19 +625,35 @@ class PlayerActivity : Activity() {
     
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         try {
+            // Let KioskManager check for admin unlock sequences
+            if (kioskManager?.onKeyUp(keyCode, event) == true) {
+                return true // KioskManager handled the event
+            }
+            
+            // Handle long press on back button for reset
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 val pressDuration = System.currentTimeMillis() - backPressStartTime
                 backPressStartTime = 0L
                 
                 if (pressDuration >= longPressThreshold) {
-                    showResetDialog()
+                    // Show admin PIN dialog instead of direct reset
+                    kioskManager?.showAdminPinDialog()
                 }
-                return true
+                return true // Always consume back button
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onKeyUp: ${e.message}")
         }
         return super.onKeyUp(keyCode, event)
+    }
+    
+    /**
+     * Override onBackPressed to block accidental exits in kiosk mode
+     */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Block back button completely - admin must use PIN to exit
+        Log.d(TAG, "Back pressed - blocked in kiosk mode")
     }
 
     override fun onResume() {

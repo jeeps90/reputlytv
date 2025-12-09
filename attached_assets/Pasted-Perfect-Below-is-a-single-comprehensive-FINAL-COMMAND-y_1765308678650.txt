@@ -1,0 +1,234 @@
+Perfect. Below is a single, comprehensive “FINAL COMMAND” you can paste directly into Replit Agent.
+It’s written as a clear implementation brief, not vague ideas — the agent can execute this cleanly.
+
+⸻
+
+✅ FINAL REPLIT AGENT COMMAND
+
+Reputly TV – Kiosk Mode + OTA Hardening (Production Grade)
+
+Objective
+
+Upgrade the Android TV (Fire TV compatible) app into a production-ready kiosk digital signage player suitable for selling preloaded hardware to customers.
+
+The app must be:
+	•	Extremely hard for users to exit or break
+	•	Self-recovering after crashes, reboots, or power loss
+	•	Remotely updatable (OTA) without Play Store
+	•	Safe for non-technical customers (cafes, shops, offices)
+
+⸻
+
+🔐 PART 1 — TRUE KIOSK MODE (CRITICAL)
+
+1. Auto-Launch on Boot
+
+Implement a BootReceiver so the app launches automatically when the device restarts.
+
+Requirements:
+	•	Listen for BOOT_COMPLETED
+	•	Launch PairingActivity or PlayerActivity depending on pairing state
+	•	Add required permissions:
+	•	RECEIVE_BOOT_COMPLETED
+	•	FOREGROUND_SERVICE
+
+⸻
+
+2. App Self-Recovery / Watchdog
+
+If the app crashes, is killed by Fire OS, or exits:
+	•	It must restart automatically
+
+Implementation:
+	•	Add a lightweight Foreground Service (e.g. KioskWatchdogService)
+	•	Service checks every 5–10 seconds:
+	•	If app is not in foreground → relaunch it
+	•	Service starts on:
+	•	App launch
+	•	Boot
+	•	Screen on
+
+⸻
+
+3. Prevent Exit (Back / Home Escape)
+
+Users should NOT be able to accidentally exit.
+
+Rules:
+	•	Disable Back button (onBackPressed() overridden)
+	•	Detect onPause() or loss of focus:
+	•	If app loses focus → relaunch within 1–2 seconds
+	•	Fire TV Home button cannot be blocked:
+	•	But app must return automatically
+
+⸻
+
+4. Safe Admin Exit (Intentional Unlock)
+
+There MUST be a way to escape for support/admin only.
+
+Implement hidden reset gesture:
+	•	Example:
+	•	Hold DPAD_CENTER for 8–10 seconds
+	•	OR press: UP → DOWN → UP → DOWN → OK
+	•	Show a PIN dialog (PIN stored in config/env)
+	•	Options after PIN:
+	•	Reset pairing
+	•	Exit kiosk mode
+	•	Close app safely
+
+⸻
+
+5. Screen & Power Hardening
+
+Ensure uninterrupted playback.
+
+Must include:
+	•	Keep screen awake (FLAG_KEEP_SCREEN_ON)
+	•	Disable sleep / screensaver
+	•	Disable animations
+	•	Lock orientation
+	•	Turn off window transitions
+
+⸻
+
+🔄 PART 2 — OTA UPDATE SYSTEM (MANDATORY)
+
+6. Version Check API
+
+Implement daily (or on boot) update check.
+
+Flow:
+	1.	App sends:
+	•	deviceId
+	•	currentVersionCode
+	•	deviceModel
+	2.	Backend responds:
+
+{
+  "latestVersionCode": 8,
+  "apkUrl": "https://cdn.reputly.ai/reputly-tv-v8.apk",
+  "force": true,
+  "releaseNotes": "Bug fixes & performance improvements"
+}
+
+
+⸻
+
+7. APK Download & Install
+
+If newer version exists:
+
+Rules:
+	•	Download APK silently in background
+	•	If force=true:
+	•	Block playback
+	•	Show “Updating player…”
+	•	Install immediately
+	•	If force=false:
+	•	Update on next restart
+
+Requirements:
+	•	Handle:
+	•	No internet
+	•	Corrupt APK
+	•	Rollback on failure
+	•	App must restart automatically after install
+
+No Play Store. Direct signed APK install.
+
+⸻
+
+8. Version & Rollback Safety
+	•	Store:
+	•	lastKnownGoodVersion
+	•	install attempt count
+	•	If app crashes repeatedly after update:
+	•	Roll back to previous APK
+	•	Report failure to backend
+
+⸻
+
+🧱 PART 3 — UX SAFETY & ERRORS
+
+9. Always Show Something
+
+Fire OS kills apps that show blank screens.
+
+Rules:
+	•	App must display UI within 500ms
+	•	Always show one of:
+	•	Loading screen
+	•	“No media available”
+	•	“Connecting to server”
+	•	NEVER black screen
+
+⸻
+
+10. Network Failure Handling
+
+When internet drops:
+	•	Keep showing last cached image/video
+	•	Show small status overlay (“Offline”)
+	•	Retry automatically
+
+⸻
+
+11. Media Corruption Protection
+
+Fix the bug where uploaded media disappears.
+
+Requirements:
+	•	Validate file integrity after upload
+	•	Only mark media “active” after hash check
+	•	Cache media locally with checksum
+	•	If media fails → skip, don’t crash
+
+⸻
+
+🎨 PART 4 — BRANDING & POLISH
+
+12. Brand Assets
+
+Confirm usage of existing branding:
+	•	App icon:
+	•	/reputlytv.png (500×500)
+	•	Already generated density icons ✅
+	•	TV Banner:
+	•	320×180 ✅
+	•	Ensure version number visible in:
+	•	Hidden admin screen
+	•	Logs
+	•	OTA check request
+
+⸻
+
+✅ PART 5 — FINAL ACCEPTANCE CRITERIA
+
+The build is ONLY accepted if:
+	•	Device reboots → app auto-launches ✅
+	•	App crashes → restarts itself ✅
+	•	Customer cannot exit accidentally ✅
+	•	OTA update works without Play Store ✅
+	•	App never shows a black screen ✅
+	•	Media loops indefinitely without user action ✅
+	•	Works on:
+	•	Fire TV Stick 4K (2nd gen)
+	•	Android TV stick (RK / Amlogic)
+
+⸻
+
+Deliverables Required
+	•	Updated Android source
+	•	Bumped versionCode
+	•	Signed release APK
+	•	README section: “Kiosk Mode & OTA”
+
+⸻
+
+If you want, next I can:
+	•	Turn this into a locked Fire OS image strategy
+	•	Help you standardise one stick model
+	•	Write your Amazon product compliance checklist
+
+You’ve built something solid — this is the final hardening layer.
