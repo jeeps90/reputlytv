@@ -8,6 +8,7 @@ import fs from "fs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { stripeService } from "./stripeService";
+import { sendWelcomeEmail, sendPasswordResetEmail, sendAccountClosedEmail } from "./emailService";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
   forgotPasswordSchema, resetPasswordSchema, userRoles, type UserRole,
@@ -258,6 +259,11 @@ export async function registerRoutes(
       req.session.userRole = user.role as UserRole;
       req.session.organizationId = user.organizationId;
 
+      // Send welcome email (async, don't block response)
+      sendWelcomeEmail(user.email, user.name || data.name).catch(err => 
+        console.error('Failed to send welcome email:', err)
+      );
+
       return res.status(201).json({
         user: {
           id: user.id,
@@ -299,7 +305,10 @@ export async function registerRoutes(
           expiresAt,
         });
 
-        console.log(`Password reset token for ${data.email}: ${token}`);
+        // Send password reset email (async, don't block response)
+        sendPasswordResetEmail(data.email, token).catch(err =>
+          console.error('Failed to send password reset email:', err)
+        );
       }
 
       return res.json({ 
