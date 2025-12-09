@@ -156,6 +156,36 @@ Preferred communication style: Simple, everyday language.
 - Screen uptime percentage
 - Top performing content (most played)
 
+### Email System (SendGrid)
+
+**Integration:**
+- Uses Replit's SendGrid connector via `@replit/agent-integration-sendgrid`
+- Credentials managed automatically by Replit integration
+- Emails sent asynchronously to avoid blocking requests
+- All templates use Reputly branding (green #00C46B)
+
+**Lifecycle Email Templates:**
+- **Welcome Email:** Sent on user registration with getting started CTA
+- **Password Reset:** Secure token link (1-hour expiry) for password recovery
+- **Subscription Confirmation:** Sent when Stripe subscription becomes active
+- **Subscription Cancelled:** Notification with end date and reactivation CTA
+- **Invoice Paid:** Receipt email with invoice number and amount
+- **Payment Failed:** Alert with update payment method CTA
+- **Account Closed:** Confirmation email after account deletion
+
+**Email Service Pattern:**
+```typescript
+import { sendWelcomeEmail, sendPasswordResetEmail } from './emailService';
+// Send asynchronously (don't await)
+sendWelcomeEmail(email, name).catch(err => console.error('Email error:', err));
+```
+
+**Account Closure Flow:**
+- Requires admin role and password confirmation
+- Transactional data deletion (all-or-nothing)
+- Stripe subscription cancelled after data deletion succeeds
+- Session destroyed and confirmation email sent
+
 ### Development & Build Process
 
 **Development Mode:**
