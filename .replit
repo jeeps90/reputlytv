@@ -35,6 +35,10 @@ localPort = 39457
 externalPort = 5000
 
 [[ports]]
+localPort = 41175
+externalPort = 8000
+
+[[ports]]
 localPort = 42553
 externalPort = 3001
 
@@ -75,7 +79,7 @@ args = "npm run dev"
 waitForPort = 5000
 
 [agent]
-integrations = ["javascript_object_storage:1.0.0", "stripe:2.0.0"]
+integrations = ["javascript_object_storage:1.0.0", "stripe:2.0.0", "sendgrid:1.0.0"]
 
 [objectStorage]
 defaultBucketID = "replit-objstore-b2905e46-80d1-4439-9de5-4919636f847b"

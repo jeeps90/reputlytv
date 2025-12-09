@@ -1,0 +1,265 @@
+// SendGrid Email Service - Uses Replit SendGrid integration
+import sgMail from '@sendgrid/mail';
+
+let connectionSettings: any;
+
+async function getCredentials() {
+  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+  const xReplitToken = process.env.REPL_IDENTITY 
+    ? 'repl ' + process.env.REPL_IDENTITY 
+    : process.env.WEB_REPL_RENEWAL 
+    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+    : null;
+
+  if (!xReplitToken) {
+    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+  }
+
+  connectionSettings = await fetch(
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=sendgrid',
+    {
+      headers: {
+        'Accept': 'application/json',
+        'X_REPLIT_TOKEN': xReplitToken
+      }
+    }
+  ).then(res => res.json()).then(data => data.items?.[0]);
+
+  if (!connectionSettings || (!connectionSettings.settings.api_key || !connectionSettings.settings.from_email)) {
+    throw new Error('SendGrid not connected');
+  }
+  return { apiKey: connectionSettings.settings.api_key, email: connectionSettings.settings.from_email };
+}
+
+async function getUncachableSendGridClient() {
+  const { apiKey, email } = await getCredentials();
+  sgMail.setApiKey(apiKey);
+  return {
+    client: sgMail,
+    fromEmail: email
+  };
+}
+
+const APP_NAME = "Reputly Display";
+const APP_URL = process.env.REPLIT_DEV_DOMAIN 
+  ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+  : "https://tv.reputly.ai";
+
+export async function sendWelcomeEmail(to: string, name: string): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Welcome to ${APP_NAME}!`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">Welcome to ${APP_NAME}!</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Thanks for signing up! You're now ready to start displaying content on your digital screens.</p>
+          <h3 style="margin-top: 24px;">Getting Started:</h3>
+          <ol style="line-height: 1.8;">
+            <li>Choose a subscription plan to unlock screen creation</li>
+            <li>Create your first screen in the dashboard</li>
+            <li>Upload media (images, videos) to your library</li>
+            <li>Connect your Fire TV or Android device using the screen code</li>
+          </ol>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/dashboard" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Go to Dashboard</a>
+          </div>
+          <p style="margin-top: 32px; color: #666; font-size: 14px;">
+            Need help? Reply to this email or contact support@reputly.ai
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Welcome email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send welcome email:', error);
+  }
+}
+
+export async function sendPasswordResetEmail(to: string, resetToken: string): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    const resetUrl = `${APP_URL}/reset-password?token=${resetToken}`;
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Reset your ${APP_NAME} password`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #333; margin-bottom: 24px;">Password Reset Request</h1>
+          <p>You requested to reset your password for your ${APP_NAME} account.</p>
+          <p>Click the button below to set a new password:</p>
+          <div style="margin: 32px 0;">
+            <a href="${resetUrl}" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Reset Password</a>
+          </div>
+          <p style="color: #666; font-size: 14px;">This link will expire in 1 hour.</p>
+          <p style="color: #666; font-size: 14px;">If you didn't request this, you can safely ignore this email.</p>
+          <hr style="margin: 32px 0; border: none; border-top: 1px solid #eee;" />
+          <p style="color: #999; font-size: 12px;">If the button doesn't work, copy this link: ${resetUrl}</p>
+        </div>
+      `,
+    });
+    console.log(`Password reset email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send password reset email:', error);
+  }
+}
+
+export async function sendSubscriptionConfirmationEmail(
+  to: string, 
+  planName: string, 
+  amount: number,
+  screenLimit: number
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Subscription Confirmed - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">Subscription Confirmed!</h1>
+          <p>Thank you for subscribing to ${APP_NAME}!</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0;">
+            <h3 style="margin: 0 0 12px 0;">Your Plan Details:</h3>
+            <p style="margin: 8px 0;"><strong>Plan:</strong> ${planName}</p>
+            <p style="margin: 8px 0;"><strong>Amount:</strong> $${(amount / 100).toFixed(2)}</p>
+            <p style="margin: 8px 0;"><strong>Screen Limit:</strong> ${screenLimit} screens</p>
+          </div>
+          <p>You can now create up to ${screenLimit} screens and start displaying content on your devices.</p>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/dashboard" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Go to Dashboard</a>
+          </div>
+        </div>
+      `,
+    });
+    console.log(`Subscription confirmation email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send subscription confirmation email:', error);
+  }
+}
+
+export async function sendSubscriptionCancelledEmail(to: string, endDate: Date): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    const formattedDate = endDate.toLocaleDateString('en-US', { 
+      year: 'numeric', month: 'long', day: 'numeric' 
+    });
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Subscription Cancelled - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #333; margin-bottom: 24px;">Subscription Cancelled</h1>
+          <p>Your ${APP_NAME} subscription has been cancelled.</p>
+          <p>You'll continue to have access until <strong>${formattedDate}</strong>.</p>
+          <p>After this date, your screens will stop displaying content until you resubscribe.</p>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/subscription" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Resubscribe</a>
+          </div>
+          <p style="margin-top: 24px; color: #666;">We'd love to hear why you cancelled. Reply to this email with any feedback.</p>
+        </div>
+      `,
+    });
+    console.log(`Subscription cancelled email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send subscription cancelled email:', error);
+  }
+}
+
+export async function sendInvoicePaidEmail(
+  to: string,
+  invoiceNumber: string,
+  amount: number,
+  invoiceUrl?: string
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Payment Received - Invoice ${invoiceNumber}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">Payment Received</h1>
+          <p>Thank you! We've received your payment.</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0;">
+            <p style="margin: 8px 0;"><strong>Invoice:</strong> ${invoiceNumber}</p>
+            <p style="margin: 8px 0;"><strong>Amount Paid:</strong> $${(amount / 100).toFixed(2)}</p>
+          </div>
+          ${invoiceUrl ? `
+            <div style="margin-top: 24px;">
+              <a href="${invoiceUrl}" style="color: #00C46B; text-decoration: none;">View Invoice</a>
+            </div>
+          ` : ''}
+        </div>
+      `,
+    });
+    console.log(`Invoice paid email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send invoice paid email:', error);
+  }
+}
+
+export async function sendPaymentFailedEmail(to: string, amount: number): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Payment Failed - Action Required`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #e53e3e; margin-bottom: 24px;">Payment Failed</h1>
+          <p>We were unable to process your payment of $${(amount / 100).toFixed(2)}.</p>
+          <p>Please update your payment method to keep your screens running.</p>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/subscription" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Update Payment Method</a>
+          </div>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            If you're having trouble, contact support@reputly.ai
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Payment failed email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send payment failed email:', error);
+  }
+}
+
+export async function sendAccountClosedEmail(to: string, name: string): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Account Closed - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #333; margin-bottom: 24px;">Account Closed</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Your ${APP_NAME} account has been closed as requested.</p>
+          <p>All your screens, media, and data have been permanently deleted.</p>
+          <p style="margin-top: 24px;">If you ever want to come back, you're always welcome to create a new account.</p>
+          <p style="margin-top: 24px; color: #666;">Thank you for using ${APP_NAME}. We hope to see you again!</p>
+        </div>
+      `,
+    });
+    console.log(`Account closed email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send account closed email:', error);
+  }
+}
