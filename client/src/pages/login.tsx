@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { Monitor, LogIn } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 
@@ -33,7 +33,7 @@ export default function LoginPage() {
   });
 
   if (isAuthenticated) {
-    setLocation("/dashboard");
+    window.location.href = "/dashboard";
     return null;
   }
 
@@ -138,9 +138,22 @@ export default function LoginPage() {
                   </div>
                 )}
               </Button>
+              <div className="text-center">
+                <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-primary hover:underline" data-testid="link-forgot-password">
+                  Forgot password?
+                </Link>
+              </div>
             </form>
           </Form>
         </CardContent>
+        <CardFooter className="flex flex-col gap-4">
+          <div className="text-sm text-muted-foreground text-center">
+            Don't have an account?{" "}
+            <Link href="/register" className="text-primary hover:underline" data-testid="link-register">
+              Create one
+            </Link>
+          </div>
+        </CardFooter>
       </Card>
     </div>
   );

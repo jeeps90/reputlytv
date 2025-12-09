@@ -274,6 +274,10 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0]?.message || "Invalid request data" });
       }
+      const errorMessage = error instanceof Error ? error.message : "";
+      if (errorMessage.includes("duplicate key") || errorMessage.includes("unique constraint")) {
+        return res.status(400).json({ message: "An account with this email already exists" });
+      }
       console.error("Registration error:", error);
       return res.status(500).json({ message: "Failed to create account. Please try again." });
     }
