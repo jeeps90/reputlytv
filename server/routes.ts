@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { stripeService } from "./stripeService";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
   forgotPasswordSchema, resetPasswordSchema, userRoles, type UserRole,
@@ -577,6 +578,32 @@ export async function registerRoutes(
 
   app.post("/api/screens", isEditorOrAdmin, async (req, res) => {
     try {
+      const organizationId = req.session.organizationId;
+      
+      if (organizationId) {
+        const org = await storage.getOrganization(organizationId);
+        if (org) {
+          const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+          
+          if (!isActive) {
+            return res.status(402).json({ 
+              message: "Active subscription required",
+              error: "subscription_required",
+              detail: "Please subscribe to add screens to your account.",
+            });
+          }
+          
+          const currentScreens = await storage.getScreens(organizationId);
+          if (currentScreens.length >= (org.screenLimit || 0)) {
+            return res.status(402).json({ 
+              message: "Screen limit reached",
+              error: "screen_limit_reached",
+              detail: `You have ${currentScreens.length} screens and your plan allows ${org.screenLimit}. Please upgrade to add more screens.`,
+            });
+          }
+        }
+      }
+      
       const data = insertScreenSchema.parse(req.body);
       const screen = await storage.createScreen({
         ...data,
@@ -985,6 +1012,15 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Screen not found" });
       }
 
+      let subscriptionExpired = false;
+      if (screen.organizationId) {
+        const org = await storage.getOrganization(screen.organizationId);
+        if (org) {
+          const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+          subscriptionExpired = !isActive;
+        }
+      }
+
       const timezone = process.env.APP_TIMEZONE || "Europe/London";
       const scheduleActive = isScheduleActive(screen.scheduleRules, timezone);
       
@@ -1036,6 +1072,7 @@ export async function registerRoutes(
         scheduleRules: screen.scheduleRules,
         isScheduleActive: scheduleActive,
         timezone,
+        subscriptionExpired,
       });
     } catch (error) {
       console.error("Get player config error:", error);
@@ -1349,6 +1386,124 @@ export async function registerRoutes(
     } catch (error) {
       console.error("APK delete error:", error);
       return res.status(500).json({ success: false, error: "Delete failed" });
+    }
+  });
+
+  app.get("/api/stripe/publishable-key", async (_req, res) => {
+    try {
+      const key = await stripeService.getPublishableKey();
+      res.json({ publishableKey: key });
+    } catch (error) {
+      console.error("Get publishable key error:", error);
+      res.status(500).json({ message: "Failed to get Stripe key" });
+    }
+  });
+
+  app.get("/api/subscription/products", async (_req, res) => {
+    try {
+      const products = await stripeService.getProducts();
+      res.json({ products });
+    } catch (error) {
+      console.error("Get products error:", error);
+      res.status(500).json({ message: "Failed to get products" });
+    }
+  });
+
+  app.get("/api/subscription/status", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+
+      let subscription = null;
+      if (org.stripeSubscriptionId) {
+        subscription = await stripeService.getSubscription(org.stripeSubscriptionId);
+      }
+
+      res.json({
+        status: org.subscriptionStatus || "inactive",
+        screenLimit: org.screenLimit || 0,
+        stripeCustomerId: org.stripeCustomerId,
+        stripeSubscriptionId: org.stripeSubscriptionId,
+        subscription,
+      });
+    } catch (error) {
+      console.error("Get subscription status error:", error);
+      res.status(500).json({ message: "Failed to get subscription status" });
+    }
+  });
+
+  app.post("/api/subscription/checkout", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      const userEmail = req.session.userEmail;
+      const userId = req.session.userId;
+
+      if (!organizationId || !userEmail || !userId) {
+        return res.status(400).json({ message: "Missing session data" });
+      }
+
+      const { priceId, quantity = 1 } = req.body;
+      if (!priceId) {
+        return res.status(400).json({ message: "Price ID is required" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+
+      const customer = await stripeService.getOrCreateCustomer(
+        userEmail,
+        org.name,
+        organizationId
+      );
+
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      const session = await stripeService.createCheckoutSession(
+        customer.id as string,
+        priceId,
+        quantity,
+        `${baseUrl}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
+        `${baseUrl}/subscription/cancel`,
+        organizationId
+      );
+
+      res.json({ url: session.url });
+    } catch (error) {
+      console.error("Create checkout session error:", error);
+      res.status(500).json({ message: "Failed to create checkout session" });
+    }
+  });
+
+  app.post("/api/subscription/portal", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org?.stripeCustomerId) {
+        return res.status(400).json({ message: "No Stripe customer found" });
+      }
+
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      const session = await stripeService.createCustomerPortalSession(
+        org.stripeCustomerId,
+        `${baseUrl}/dashboard`
+      );
+
+      res.json({ url: session.url });
+    } catch (error) {
+      console.error("Create portal session error:", error);
+      res.status(500).json({ message: "Failed to create portal session" });
     }
   });
 

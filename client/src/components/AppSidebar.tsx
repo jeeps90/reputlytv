@@ -1,5 +1,5 @@
 import { useLocation, Link } from "wouter";
-import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv } from "lucide-react";
+import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
@@ -36,6 +36,11 @@ const navItems = [
     title: "Analytics",
     url: "/analytics",
     icon: BarChart3,
+  },
+  {
+    title: "Subscription",
+    url: "/subscription",
+    icon: CreditCard,
   },
 ];
 

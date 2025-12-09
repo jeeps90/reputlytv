@@ -79,3 +79,9 @@ integrations = ["javascript_object_storage:1.0.0", "stripe:2.0.0"]
 
 [objectStorage]
 defaultBucketID = "replit-objstore-b2905e46-80d1-4439-9de5-4919636f847b"
+
+[userenv]
+
+[userenv.shared]
+STRIPE_MONTHLY_PRICE_ID = "price_1ScT7wAwMaR8xkUGPmIpG4Cc"
+STRIPE_YEARLY_PRICE_ID = "price_1ScT7wAwMaR8xkUGUj45yiv7"

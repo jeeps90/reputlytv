@@ -317,4 +317,5 @@ export type PlayerConfig = {
   scheduleRules: ScheduleRule[];
   isScheduleActive: boolean;
   timezone: string;
+  subscriptionExpired?: boolean;
 };

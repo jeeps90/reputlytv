@@ -360,6 +360,19 @@ export default function PlayerPage() {
     return <OfflineMessage message="Screen is currently inactive" />;
   }
 
+  if (config.subscriptionExpired) {
+    return (
+      <div className="fixed inset-0 bg-black flex items-center justify-center">
+        <div className="text-center text-white space-y-4">
+          <Monitor className="w-16 h-16 mx-auto opacity-50" />
+          <p className="text-2xl font-light">Subscription Expired</p>
+          <p className="text-white/60">Please renew your subscription to continue displaying content.</p>
+          <p className="text-sm text-white/40">Visit your dashboard to manage your subscription.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!config.isScheduleActive && online) {
     return <OfflineMessage message="No scheduled content at the moment" />;
   }
