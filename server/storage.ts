@@ -32,6 +32,7 @@ export interface IStorage {
   createOrganization(org: InsertOrganization): Promise<Organization>;
   updateOrganization(id: number, org: Partial<InsertOrganization>): Promise<Organization | undefined>;
   deleteOrganization(id: number): Promise<void>;
+  deleteOrganizationData(id: number): Promise<void>;
   
   getUserById(id: number): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
@@ -127,6 +128,64 @@ export class DatabaseStorage implements IStorage {
 
   async deleteOrganization(id: number): Promise<void> {
     await db.delete(organizations).where(eq(organizations.id, id));
+  }
+
+  async deleteOrganizationData(id: number): Promise<void> {
+    // Use transaction for atomic deletion
+    await db.transaction(async (tx) => {
+      // Get all screens for this organization
+      const orgScreens = await tx.select().from(screens).where(eq(screens.organizationId, id));
+      const screenIds = orgScreens.map(s => s.id);
+      
+      // Delete in order: child tables first, then parent tables
+      if (screenIds.length > 0) {
+        // Delete playback events
+        for (const screenId of screenIds) {
+          await tx.delete(playbackEvents).where(eq(playbackEvents.screenId, screenId));
+        }
+        
+        // Delete screen status events
+        for (const screenId of screenIds) {
+          await tx.delete(screenStatusEvents).where(eq(screenStatusEvents.screenId, screenId));
+        }
+        
+        // Delete media schedules (via screen_media)
+        for (const screenId of screenIds) {
+          const screenMediaItems = await tx.select().from(screenMedia).where(eq(screenMedia.screenId, screenId));
+          for (const sm of screenMediaItems) {
+            await tx.delete(mediaSchedules).where(eq(mediaSchedules.screenMediaId, sm.id));
+          }
+        }
+        
+        // Delete screen media relationships
+        for (const screenId of screenIds) {
+          await tx.delete(screenMedia).where(eq(screenMedia.screenId, screenId));
+        }
+        
+        // Delete schedule rules
+        for (const screenId of screenIds) {
+          await tx.delete(scheduleRules).where(eq(scheduleRules.screenId, screenId));
+        }
+        
+        // Delete screens
+        await tx.delete(screens).where(eq(screens.organizationId, id));
+      }
+      
+      // Delete media
+      await tx.delete(media).where(eq(media.organizationId, id));
+      
+      // Delete password reset tokens for org users
+      const orgUsers = await tx.select().from(users).where(eq(users.organizationId, id));
+      for (const user of orgUsers) {
+        await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
+      }
+      
+      // Delete users
+      await tx.delete(users).where(eq(users.organizationId, id));
+      
+      // Delete organization
+      await tx.delete(organizations).where(eq(organizations.id, id));
+    });
   }
 
   async getUserById(id: number): Promise<User | undefined> {

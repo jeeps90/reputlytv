@@ -522,6 +522,71 @@ export async function registerRoutes(
     }
   });
 
+  // Close own account (requires admin role for safety)
+  app.post("/api/account/close", isAdmin, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      
+      if (!userId || !organizationId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      // Require password confirmation for extra security
+      const { password } = req.body || {};
+      if (!password) {
+        return res.status(400).json({ message: "Password confirmation required" });
+      }
+
+      const user = await storage.getUserById(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Verify password
+      const isValid = await bcrypt.compare(password, user.password);
+      if (!isValid) {
+        return res.status(401).json({ message: "Invalid password" });
+      }
+
+      const userEmail = user.email;
+      const userName = user.name || '';
+
+      // Get subscription ID before deletion
+      const org = await storage.getOrganization(organizationId);
+      const subscriptionId = org?.stripeSubscriptionId;
+
+      // Delete all organization data first (transactional)
+      await storage.deleteOrganizationData(organizationId);
+
+      // Cancel Stripe subscription after data deletion succeeds
+      if (subscriptionId) {
+        try {
+          await stripeService.cancelSubscription(subscriptionId);
+        } catch (stripeErr) {
+          // Log but don't fail - data is already deleted
+          console.error('Error cancelling subscription during account closure:', stripeErr);
+        }
+      }
+
+      // Destroy session
+      req.session.destroy((err) => {
+        if (err) console.error('Session destroy error:', err);
+      });
+      res.clearCookie("connect.sid");
+
+      // Send account closed confirmation email only after everything succeeds
+      sendAccountClosedEmail(userEmail, userName).catch(err =>
+        console.error('Failed to send account closed email:', err)
+      );
+
+      return res.json({ message: "Account has been closed successfully" });
+    } catch (error) {
+      console.error("Close account error:", error);
+      return res.status(500).json({ message: "Failed to close account" });
+    }
+  });
+
   app.get("/api/dashboard", isAuthenticated, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
@@ -602,7 +667,7 @@ export async function registerRoutes(
             });
           }
           
-          const currentScreens = await storage.getScreens(organizationId);
+          const currentScreens = await storage.getAllScreens(organizationId);
           if (currentScreens.length >= (org.screenLimit || 0)) {
             return res.status(402).json({ 
               message: "Screen limit reached",

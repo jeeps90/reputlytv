@@ -129,6 +129,22 @@ export class StripeService {
     
     return subscription;
   }
+
+  async cancelSubscription(subscriptionId: string, immediate: boolean = true) {
+    const stripe = await getUncachableStripeClient();
+    
+    if (immediate) {
+      // Cancel immediately
+      await stripe.subscriptions.cancel(subscriptionId);
+    } else {
+      // Cancel at end of billing period
+      await stripe.subscriptions.update(subscriptionId, {
+        cancel_at_period_end: true,
+      });
+    }
+    
+    return true;
+  }
 }
 
 export const stripeService = new StripeService();
