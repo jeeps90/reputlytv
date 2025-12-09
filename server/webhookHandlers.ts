@@ -1,7 +1,13 @@
 import { getStripeSync, getUncachableStripeClient } from './stripeClient';
 import { db } from './db';
-import { organizations } from '@shared/schema';
+import { organizations, users } from '@shared/schema';
 import { eq, sql } from 'drizzle-orm';
+import { 
+  sendSubscriptionConfirmationEmail, 
+  sendSubscriptionCancelledEmail, 
+  sendInvoicePaidEmail,
+  sendPaymentFailedEmail 
+} from './emailService';
 
 export class WebhookHandlers {
   static async processWebhook(payload: Buffer, signature: string, uuid: string): Promise<void> {
@@ -34,6 +40,8 @@ export class WebhookHandlers {
 
     switch (eventType) {
       case 'customer.subscription.created':
+        await WebhookHandlers.handleSubscriptionCreated(data);
+        break;
       case 'customer.subscription.updated':
         await WebhookHandlers.handleSubscriptionUpdate(data);
         break;
@@ -42,6 +50,12 @@ export class WebhookHandlers {
         break;
       case 'checkout.session.completed':
         await WebhookHandlers.handleCheckoutCompleted(data);
+        break;
+      case 'invoice.paid':
+        await WebhookHandlers.handleInvoicePaid(data);
+        break;
+      case 'invoice.payment_failed':
+        await WebhookHandlers.handlePaymentFailed(data);
         break;
     }
   }
@@ -78,6 +92,9 @@ export class WebhookHandlers {
 
   static async handleSubscriptionDeleted(subscription: any): Promise<void> {
     const customerId = subscription.customer;
+    const currentPeriodEnd = subscription.current_period_end 
+      ? new Date(subscription.current_period_end * 1000) 
+      : new Date();
 
     console.log(`Subscription deleted for customer: ${customerId}`);
 
@@ -89,6 +106,17 @@ export class WebhookHandlers {
         updatedAt: new Date(),
       })
       .where(eq(organizations.stripeCustomerId, customerId));
+
+    // Send cancellation email
+    const org = await db.select().from(organizations).where(eq(organizations.stripeCustomerId, customerId)).limit(1);
+    if (org.length > 0 && org[0].id) {
+      const orgUsers = await db.select().from(users).where(eq(users.organizationId, org[0].id)).limit(1);
+      if (orgUsers.length > 0 && orgUsers[0].email) {
+        sendSubscriptionCancelledEmail(orgUsers[0].email, currentPeriodEnd).catch(err =>
+          console.error('Failed to send subscription cancelled email:', err)
+        );
+      }
+    }
   }
 
   static async handleCheckoutCompleted(session: any): Promise<void> {
@@ -113,5 +141,58 @@ export class WebhookHandlers {
     const stripe = await getUncachableStripeClient();
     const subscription = await stripe.subscriptions.retrieve(subscriptionId);
     await WebhookHandlers.handleSubscriptionUpdate(subscription);
+  }
+
+  static async handleSubscriptionCreated(subscription: any): Promise<void> {
+    // First update the database
+    await WebhookHandlers.handleSubscriptionUpdate(subscription);
+
+    // Then send confirmation email
+    const customerId = subscription.customer;
+    const quantity = subscription.items?.data?.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0) || 1;
+    
+    const org = await db.select().from(organizations).where(eq(organizations.stripeCustomerId, customerId)).limit(1);
+    if (org.length > 0 && org[0].id) {
+      const orgUsers = await db.select().from(users).where(eq(users.organizationId, org[0].id)).limit(1);
+      if (orgUsers.length > 0 && orgUsers[0].email) {
+        const amount = subscription.items?.data?.[0]?.price?.unit_amount || 500;
+        const planName = quantity > 1 ? `${quantity} Screens` : '1 Screen';
+        sendSubscriptionConfirmationEmail(orgUsers[0].email, planName, amount * quantity, quantity).catch(err =>
+          console.error('Failed to send subscription confirmation email:', err)
+        );
+      }
+    }
+  }
+
+  static async handleInvoicePaid(invoice: any): Promise<void> {
+    const customerId = invoice.customer;
+    const invoiceNumber = invoice.number || invoice.id;
+    const amount = invoice.amount_paid || 0;
+    const invoiceUrl = invoice.hosted_invoice_url;
+
+    const org = await db.select().from(organizations).where(eq(organizations.stripeCustomerId, customerId)).limit(1);
+    if (org.length > 0 && org[0].id) {
+      const orgUsers = await db.select().from(users).where(eq(users.organizationId, org[0].id)).limit(1);
+      if (orgUsers.length > 0 && orgUsers[0].email) {
+        sendInvoicePaidEmail(orgUsers[0].email, invoiceNumber, amount, invoiceUrl).catch(err =>
+          console.error('Failed to send invoice paid email:', err)
+        );
+      }
+    }
+  }
+
+  static async handlePaymentFailed(invoice: any): Promise<void> {
+    const customerId = invoice.customer;
+    const amount = invoice.amount_due || 0;
+
+    const org = await db.select().from(organizations).where(eq(organizations.stripeCustomerId, customerId)).limit(1);
+    if (org.length > 0 && org[0].id) {
+      const orgUsers = await db.select().from(users).where(eq(users.organizationId, org[0].id)).limit(1);
+      if (orgUsers.length > 0 && orgUsers[0].email) {
+        sendPaymentFailedEmail(orgUsers[0].email, amount).catch(err =>
+          console.error('Failed to send payment failed email:', err)
+        );
+      }
+    }
   }
 }
