@@ -1,0 +1,227 @@
+Here’s a single, copy-paste Replit Agent command that pulls everything together:
+kiosk-mode, anti-sleep, OTA updates, and the Amazon-review reward flow.
+
+⸻
+
+✅ Replit Agent command
+
+Project context
+	•	You’re working on the Reputly TV codebase (CMS + Android TV/Fire TV player).
+	•	Web backend/front-end already uses Stripe subscriptions and SendGrid emails.
+	•	Android TV app lives in /android, main activities are PairingActivity and PlayerActivity.
+	•	Don’t break existing pairing, subscription, or email flows. Re-use existing helpers and patterns wherever possible.
+
+⸻
+
+1. Kiosk mode + anti-sleep behaviour (Android TV app)
+	1.	Open the Android module in /android and:
+	•	In PlayerActivity:
+	•	Ensure we hold the screen on while the app is active:
+	•	Call window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) in onCreate() after setContentView.
+	•	Also acquire a partial wake lock via PowerManager.WakeLock while the player is running, and release it in onPause()/onDestroy().
+	•	Make sure we never finish the activity just because a schedule has ended:
+	•	When schedule is outside play hours, show a simple “Reputly TV – idle / no content scheduled” screen or black screen but keep the activity & wake lock active.
+	•	Do not call finish() when playlist ends. Just stay in idle state and keep screen on.
+	•	In AndroidManifest.xml:
+	•	Confirm the app runs in singleTask / singleInstance style for the player so that pressing Home/Back doesn’t easily kick the app out when kiosk mode is enabled (see kiosk flag below).
+	•	Add a simple kiosk toggle:
+	•	In the TV app, read a boolean flag from our API such as kioskEnabled per screen.
+	•	When kioskEnabled is true:
+	•	Ignore BACK key in PlayerActivity (consume it in onKeyDown).
+	•	Only allow exit via a hidden “admin exit” gesture: e.g. long-press MENU or enter a PIN from remote (hard-coded PIN for now, configurable later).
+	2.	On the web CMS:
+	•	Extend the Screen model to add kioskEnabled (boolean, default true) and preventSleep (boolean, default true).
+	•	In the screen settings UI, add toggles:
+	•	“Kiosk mode (lock the player app)” → kioskEnabled
+	•	“Keep screen awake while app is running” → preventSleep
+	•	The TV app should fetch these flags together with the playlist data and:
+	•	Only acquire wake lock if preventSleep is true.
+	3.	Documentation:
+	•	Add a short admin-only help section / page: “Preventing TV Sleep”.
+	•	Explain that the app keeps the device awake, but TV-level eco/sleep/power-saving settings must be disabled on Samsung / LG / others.
+	•	Provide basic wording for instructions (turn off eco-mode, auto power off, screen saver, etc.).
+
+⸻
+
+2. OTA / in-app update mechanism (for sideloaded sticks)
+	1.	Add an API endpoint on the CMS, e.g. GET /api/tv/latest-version:
+	•	Returns JSON: { "latestVersionCode": number, "latestVersionName": string, "apkUrl": string, "mandatory": boolean }.
+	•	Store these values in a simple AppVersion table or in an admin config table so we can update them via admin UI.
+	2.	Admin UI:
+	•	Add a basic “TV App Releases” or “OTA Updates” page (admin-only).
+	•	Fields to edit:
+	•	latestVersionCode (int)
+	•	latestVersionName (string)
+	•	apkUrl (URL to our latest signed APK)
+	•	mandatory (checkbox)
+	3.	Android TV app:
+	•	Add a small version check on launch of PairingActivity (and optionally in PlayerActivity on resume):
+	•	Hit /api/tv/latest-version with the current app versionCode.
+	•	If latestVersionCode > currentVersionCode:
+	•	Show a non-blocking dialog: “A new Reputly TV update is available – vX.Y.Z. It includes bug fixes and stability updates.”
+	•	If mandatory == true, force user to update before continuing; else allow “Update later”.
+	•	On “Update now”, open the apkUrl using an Intent.ACTION_VIEW so Fire OS / Android TV’s package installer can handle it.
+	•	Make sure the version check is lightweight and resilient:
+	•	If the API call fails, silently ignore (do not crash).
+	4.	Over-the-air hardening:
+	•	Add simple signature / checksum validation:
+	•	Include a checksum field (e.g., SHA-256) in the same API response.
+	•	After download (if you implement in-app download later), verify checksum before starting installation (for now just plan; if you keep using system installer via URL, skip checksum).
+	•	Log update checks and user responses to the CMS for future diagnostics (e.g., tv_update_events table).
+
+⸻
+
+3. Use branded app icon
+	1.	In the Android project, use /reputlytv.png (500×500) as the source icon:
+	•	Regenerate launcher & adaptive icons from this file for all densities.
+	•	Verify AndroidManifest.xml points to the correct icon + TV banner drawables (this may already be done; just ensure it stays consistent).
+	2.	Confirm version bump remains at 1.5.0 (or bump to 1.6.0 if you change code) with incremented versionCode.
+
+⸻
+
+4. Amazon “Leave a Review → Free Month(s)” incentive system
+Goal: Customers see “Claim your X-month free membership” on packaging (and on dashboard).
+They scan a QR code, upload proof of Amazon review, we approve in admin, and the system auto-credits their account (and emails them).
+
+⸻
+
+4.1 Data model
+Create a new table/model, e.g. ReviewRewardClaim:
+	•	id
+	•	userId
+	•	status – enum: PENDING, APPROVED, REJECTED
+	•	marketplace – string (amazon.co.uk, amazon.com, etc.)
+	•	orderId – optional string
+	•	reviewUrl – optional string
+	•	rating – optional int
+	•	reviewText – optional short text
+	•	screenshotUrl – uploaded image path
+	•	requestedMonths – from current active reward config (see below)
+	•	awardedMonths – final months granted (normally same as requested)
+	•	notesAdmin – admin text
+	•	approvedAt, approvedByUserId, rejectedAt, rejectionReason
+	•	createdAt, updatedAt
+
+Create a simple global config table (if not already existing) or extend existing settings:
+	•	reviewRewardEnabled (bool)
+	•	reviewRewardMonths (int, e.g. 1–3)
+	•	Optional: reviewRewardLandingUrlSlug and text fields for the copy used on the claim page.
+
+Add to the User / Subscription model:
+	•	reviewCreditExpiresAt (datetime, nullable)
+	•	We will treat the account as “paid” if either:
+	•	Stripe subscription is active OR
+	•	reviewCreditExpiresAt > now.
+
+Update the subscription check helper to use this logic.
+
+⸻
+
+4.2 Landing page + QR flow
+	1.	Create a public route like /reward/amazon-review:
+	•	This will be used as the target for the QR code printed on packaging.
+	•	Behaviour:
+	•	If user is not logged in:
+	•	Show copy: “To claim your free X-month Reputly TV membership, please log in or create an account.”
+	•	Provide “Log in” / “Create account” buttons which redirect back to this page after auth.
+	•	Once logged in and if reviewRewardEnabled is true and user has no approved claim yet:
+	•	Show a wizard with these steps:
+	1.	Leave a review on Amazon for “Reputly TV Player”.
+	2.	Take a screenshot where your review is clearly visible.
+	3.	Upload your screenshot and (optionally) enter order ID + marketplace.
+	•	Provide a form:
+	•	Marketplace (dropdown)
+	•	Order ID (optional)
+	•	Review link (optional)
+	•	Rating (optional)
+	•	Screenshot upload (required; image only; limit size)
+	•	On submit:
+	•	Create a ReviewRewardClaim row with PENDING status.
+	•	Send user a confirmation email (“We’ve received your review claim; we’ll verify it soon.”).
+	2.	If user already has:
+	•	A pending claim → show status “Pending review”.
+	•	An approved claim → show “You’ve already claimed your X-month reward, valid until ”.
+	•	A rejected claim → show rejection reason and allow one re-submission if you want (add a small boolean to guard).
+
+⸻
+
+4.3 Dashboard banner
+	1.	In the main user dashboard:
+	•	If reviewRewardEnabled is true, user has no approved claim, and there is space above the main content:
+	•	Show a banner:
+“⭐ Get {reviewRewardMonths} month(s) free – leave an Amazon review and upload proof.”
+with a button “Claim your free months”.
+	•	Clicking it takes the user to /reward/amazon-review.
+	2.	Once a claim is APPROVED, hide the banner.
+
+⸻
+
+4.4 Admin Review Centre
+Add an admin-only page, e.g. /admin/review-rewards:
+	•	Table of all claims with filters by status and search by email/orderId.
+	•	For each claim row:
+	•	User email + user id
+	•	Marketplace, rating, createdAt
+	•	Thumbnail of screenshot (click to open full size).
+	•	Current status.
+	•	Buttons:
+	•	“Approve”
+	•	“Reject” (with input for rejectionReason).
+	•	On Approve:
+	•	Compute new reviewCreditExpiresAt:
+	•	current = max(now, user.reviewCreditExpiresAt || now)
+	•	reviewCreditExpiresAt = current + reviewRewardMonths months.
+	•	Save awardedMonths, approvedAt, approvedByUserId, status = APPROVED.
+	•	Trigger:
+	•	Send SendGrid email to user: “Your Amazon review has been approved; your account is free until ”.
+	•	On Reject:
+	•	Require a rejection reason.
+	•	Set status = REJECTED, rejectedAt, rejectionReason.
+	•	Send email with polite explanation and reason.
+
+Important: Do not attempt to automatically verify Amazon links; manual approval is fine for now.
+
+⸻
+
+4.5 Billing logic interaction
+	1.	Locate the central function / helper that decides if a user is allowed to:
+	•	Create screens
+	•	Attach media
+	•	Play on TV (API used by TV app)
+	2.	Modify it so that subscription is considered active if:
+	•	Existing Stripe subscription is active, OR
+	•	reviewCreditExpiresAt is set and in the future.
+	3.	Make sure the TV player data endpoint uses this updated logic so reward credit genuinely unlocks the screen for the credited period.
+
+⸻
+
+4.6 Emails
+Using existing SendGrid integration:
+	•	On claim submitted: “We’ve received your review proof.”
+	•	On claim approved: “Your free X-month membership has been applied; valid until .”
+	•	On claim rejected: “We couldn’t approve your review reward” including the rejection reason.
+
+Keep styles consistent with current transactional emails.
+
+⸻
+
+5. Tests & housekeeping
+	1.	Run lint/tests/build:
+	•	Web: run whatever NPM/Yarn commands the project already uses (e.g. npm test, npm run lint, npm run build).
+	•	Android: cd android && ./gradlew assembleDebug to ensure it compiles.
+	2.	Smoke-test flows:
+	•	New user → registration → welcome email → subscription via Stripe → dashboard banner visible → submit review claim → admin approves → reviewCreditExpiresAt set → user still has access even if Stripe subscription is not active (depending on existing logic).
+	•	Android TV app:
+	•	Launch app, pair screen, verify:
+	•	Screen stays on while playlist active and during idle state (no content).
+	•	Back button is blocked when kiosk mode is enabled.
+	•	Update dialog appears when latestVersionCode is bumped in admin.
+	3.	Update README / internal docs:
+	•	Short sections for:
+	•	“TV App OTA updates”
+	•	“Kiosk mode & prevent sleep”
+	•	“Amazon review reward programme” (flow for users + how admins approve claims).
+
+⸻
+
+You can now paste this entire command into Replit Agent and let it inspect the repo, implement the described features, and keep everything aligned with the existing architecture.

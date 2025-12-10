@@ -8,7 +8,14 @@ import fs from "fs";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { stripeService } from "./stripeService";
-import { sendWelcomeEmail, sendPasswordResetEmail, sendAccountClosedEmail } from "./emailService";
+import { 
+  sendWelcomeEmail, 
+  sendPasswordResetEmail, 
+  sendAccountClosedEmail,
+  sendReviewClaimSubmittedEmail,
+  sendReviewClaimApprovedEmail,
+  sendReviewClaimRejectedEmail
+} from "./emailService";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
   forgotPasswordSchema, resetPasswordSchema, userRoles, type UserRole,
@@ -1090,8 +1097,9 @@ export async function registerRoutes(
       if (screen.organizationId) {
         const org = await storage.getOrganization(screen.organizationId);
         if (org) {
-          const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
-          subscriptionExpired = !isActive;
+          const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+          const hasReviewCredit = org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date();
+          subscriptionExpired = !isStripeActive && !hasReviewCredit;
         }
       }
 
@@ -1141,6 +1149,9 @@ export async function registerRoutes(
           token: screen.token,
           isActive: screen.isActive,
           rotation: screen.rotation,
+          kioskEnabled: screen.kioskEnabled ?? true,
+          preventSleep: screen.preventSleep ?? true,
+          adminPin: screen.adminPin ?? undefined,
         },
         playlist: validPlaylist,
         scheduleRules: screen.scheduleRules,
@@ -1670,6 +1681,226 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Create portal session error:", error);
       res.status(500).json({ message: "Failed to create portal session" });
+    }
+  });
+
+  // ==========================================
+  // Review Reward Claims API
+  // ==========================================
+
+  // Get review reward config and user's claim status
+  app.get("/api/review-rewards/status", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const enabled = await storage.getSiteConfig("reviewRewardEnabled");
+      const months = await storage.getSiteConfig("reviewRewardMonths");
+      const claims = await storage.getReviewRewardClaimsByUser(userId);
+      
+      const approvedClaim = claims.find(c => c.status === "approved");
+      const pendingClaim = claims.find(c => c.status === "pending");
+      const rejectedClaim = claims.find(c => c.status === "rejected" && !claims.some(x => x.status !== "rejected"));
+
+      res.json({
+        enabled: enabled === "true",
+        months: parseInt(months || "1"),
+        hasApprovedClaim: !!approvedClaim,
+        hasPendingClaim: !!pendingClaim,
+        rejectedClaim: rejectedClaim ? {
+          id: rejectedClaim.id,
+          rejectionReason: rejectedClaim.rejectionReason,
+        } : null,
+        approvedClaim: approvedClaim ? {
+          awardedMonths: approvedClaim.awardedMonths,
+          approvedAt: approvedClaim.approvedAt,
+        } : null,
+      });
+    } catch (error) {
+      console.error("Get review reward status error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Submit a review reward claim
+  app.post("/api/review-rewards/claim", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const enabled = await storage.getSiteConfig("reviewRewardEnabled");
+      if (enabled !== "true") {
+        return res.status(400).json({ message: "Review rewards are not currently available" });
+      }
+
+      // Check for existing approved or pending claim
+      const existingClaims = await storage.getReviewRewardClaimsByUser(userId);
+      if (existingClaims.some(c => c.status === "approved" || c.status === "pending")) {
+        return res.status(400).json({ message: "You already have an active claim" });
+      }
+
+      const { marketplace, orderId, reviewUrl, rating, reviewText, screenshotUrl } = req.body;
+      if (!marketplace || !screenshotUrl) {
+        return res.status(400).json({ message: "Marketplace and screenshot are required" });
+      }
+
+      const months = parseInt(await storage.getSiteConfig("reviewRewardMonths") || "1");
+
+      const claim = await storage.createReviewRewardClaim({
+        userId,
+        organizationId: organizationId || null,
+        status: "pending",
+        marketplace,
+        orderId: orderId || null,
+        reviewUrl: reviewUrl || null,
+        rating: rating ? parseInt(rating) : null,
+        reviewText: reviewText || null,
+        screenshotUrl,
+        requestedMonths: months,
+      });
+
+      // Send confirmation email
+      const user = await storage.getUserById(userId);
+      if (user?.email) {
+        try {
+          await sendReviewClaimSubmittedEmail(user.email, user.name || "Customer");
+        } catch (emailError) {
+          console.error("Failed to send claim submitted email:", emailError);
+        }
+      }
+
+      res.json({ success: true, claim });
+    } catch (error) {
+      console.error("Submit review claim error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin: Get all review reward claims
+  app.get("/api/admin/review-rewards", isAdmin, async (req, res) => {
+    try {
+      const status = req.query.status as string | undefined;
+      const claims = await storage.getAllReviewRewardClaims(status as any);
+      res.json(claims);
+    } catch (error) {
+      console.error("Get review claims error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin: Approve a review reward claim
+  app.post("/api/admin/review-rewards/:id/approve", isAdmin, async (req, res) => {
+    try {
+      const claimId = parseInt(req.params.id);
+      const adminUserId = req.session.userId;
+      if (!adminUserId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const claim = await storage.getReviewRewardClaim(claimId);
+      if (!claim) {
+        return res.status(404).json({ message: "Claim not found" });
+      }
+
+      const months = claim.requestedMonths || 1;
+      const updatedClaim = await storage.approveReviewRewardClaim(claimId, adminUserId, months);
+
+      // Send approval email
+      const user = await storage.getUserById(claim.userId);
+      const org = claim.organizationId ? await storage.getOrganization(claim.organizationId) : null;
+      const expiresAt = org?.reviewCreditExpiresAt;
+      
+      if (user?.email) {
+        try {
+          await sendReviewClaimApprovedEmail(
+            user.email, 
+            user.name || "Customer", 
+            months,
+            expiresAt ? new Date(expiresAt) : null
+          );
+        } catch (emailError) {
+          console.error("Failed to send claim approved email:", emailError);
+        }
+      }
+
+      res.json({ success: true, claim: updatedClaim });
+    } catch (error) {
+      console.error("Approve review claim error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin: Reject a review reward claim
+  app.post("/api/admin/review-rewards/:id/reject", isAdmin, async (req, res) => {
+    try {
+      const claimId = parseInt(req.params.id);
+      const { reason } = req.body;
+      
+      if (!reason) {
+        return res.status(400).json({ message: "Rejection reason is required" });
+      }
+
+      const claim = await storage.getReviewRewardClaim(claimId);
+      if (!claim) {
+        return res.status(404).json({ message: "Claim not found" });
+      }
+
+      const updatedClaim = await storage.rejectReviewRewardClaim(claimId, reason);
+
+      // Send rejection email
+      const user = await storage.getUserById(claim.userId);
+      if (user?.email) {
+        try {
+          await sendReviewClaimRejectedEmail(user.email, user.name || "Customer", reason);
+        } catch (emailError) {
+          console.error("Failed to send claim rejected email:", emailError);
+        }
+      }
+
+      res.json({ success: true, claim: updatedClaim });
+    } catch (error) {
+      console.error("Reject review claim error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin: Update site config for review rewards
+  app.post("/api/admin/review-rewards/config", isAdmin, async (req, res) => {
+    try {
+      const { enabled, months } = req.body;
+      
+      if (enabled !== undefined) {
+        await storage.setSiteConfig("reviewRewardEnabled", String(enabled));
+      }
+      if (months !== undefined) {
+        await storage.setSiteConfig("reviewRewardMonths", String(months));
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Update review reward config error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Get site config for review rewards (admin)
+  app.get("/api/admin/review-rewards/config", isAdmin, async (req, res) => {
+    try {
+      const enabled = await storage.getSiteConfig("reviewRewardEnabled");
+      const months = await storage.getSiteConfig("reviewRewardMonths");
+      
+      res.json({
+        enabled: enabled === "true",
+        months: parseInt(months || "1"),
+      });
+    } catch (error) {
+      console.error("Get review reward config error:", error);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

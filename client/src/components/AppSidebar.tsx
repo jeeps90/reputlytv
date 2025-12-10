@@ -1,5 +1,5 @@
 import { useLocation, Link } from "wouter";
-import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, HelpCircle, MessageCircle } from "lucide-react";
+import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, HelpCircle, MessageCircle, Gift } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
@@ -59,6 +59,11 @@ const adminNavItems = [
     title: "Reputly TV",
     url: "/admin/reputly-tv",
     icon: Tv,
+  },
+  {
+    title: "Review Rewards",
+    url: "/admin/review-rewards",
+    icon: Gift,
   },
 ];
 

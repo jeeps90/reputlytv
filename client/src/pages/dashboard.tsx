@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Monitor, ImageIcon, Clock, Activity, Wifi, CheckCircle2, Circle, ArrowRight, Upload, Tv, List, CreditCard, AlertTriangle } from "lucide-react";
+import { Monitor, ImageIcon, Clock, Activity, Wifi, CheckCircle2, Circle, ArrowRight, Upload, Tv, List, CreditCard, AlertTriangle, Gift, Star, X } from "lucide-react";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import type { Screen, Media } from "@shared/schema";
+
+import { useState } from "react";
 
 interface DashboardStats {
   totalScreens: number;
@@ -16,6 +18,13 @@ interface DashboardStats {
   screens: Screen[];
   media: Media[];
   hasScreenWithMedia: boolean;
+}
+
+interface ReviewRewardStatus {
+  enabled: boolean;
+  months: number;
+  hasApprovedClaim: boolean;
+  hasPendingClaim: boolean;
 }
 
 interface SubscriptionStatus {
@@ -249,6 +258,81 @@ function OnboardingChecklist({
   );
 }
 
+function ReviewRewardBanner() {
+  const { data: rewardStatus, isLoading } = useQuery<ReviewRewardStatus>({
+    queryKey: ["/api/review-rewards/status"],
+    staleTime: 1000 * 60 * 5,
+    retry: false,
+  });
+
+  const [dismissed, setDismissed] = useState(() => {
+    const stored = localStorage.getItem("review-reward-dismissed");
+    if (!stored) return false;
+    try {
+      const { months, timestamp } = JSON.parse(stored);
+      const daysSinceDismissal = (Date.now() - timestamp) / (1000 * 60 * 60 * 24);
+      if (daysSinceDismissal > 7) return false;
+      return rewardStatus?.months === months;
+    } catch {
+      return false;
+    }
+  });
+
+  if (isLoading) return null;
+  if (dismissed || !rewardStatus?.enabled || rewardStatus.hasApprovedClaim || rewardStatus.hasPendingClaim) {
+    return null;
+  }
+
+  const handleDismiss = () => {
+    localStorage.setItem("review-reward-dismissed", JSON.stringify({
+      months: rewardStatus.months,
+      timestamp: Date.now(),
+    }));
+    setDismissed(true);
+  };
+
+  return (
+    <Card 
+      className="border-green-500/30 bg-gradient-to-r from-green-500/10 to-emerald-500/10 relative overflow-hidden"
+      data-testid="card-review-reward-banner"
+    >
+      <button
+        onClick={handleDismiss}
+        className="absolute top-3 right-3 text-muted-foreground hover:text-foreground transition-colors"
+        data-testid="button-dismiss-reward-banner"
+        aria-label="Dismiss banner"
+      >
+        <X className="w-4 h-4" />
+      </button>
+      <CardContent className="p-5 flex items-center gap-4 flex-wrap">
+        <div className="flex-shrink-0 w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center">
+          <Gift className="w-6 h-6 text-green-600 dark:text-green-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
+            <h3 className="font-semibold" data-testid="text-reward-title">
+              Get {rewardStatus.months} Month{rewardStatus.months > 1 ? 's' : ''} Free!
+            </h3>
+            <Badge variant="outline" className="border-green-500/50 text-green-700 dark:text-green-400">
+              <Star className="w-3 h-3 mr-1 fill-current" />
+              Review Reward
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground" data-testid="text-reward-description">
+            Leave an Amazon review for your Fire TV device and get free membership months.
+          </p>
+        </div>
+        <Link href="/reward/amazon-review">
+          <Button className="flex-shrink-0 gap-2" data-testid="button-claim-reward">
+            <Gift className="w-4 h-4" />
+            Claim Now
+          </Button>
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
 function StatCard({
   title,
   value,
@@ -461,6 +545,8 @@ export default function DashboardPage() {
           isLoading={isLoading}
         />
       )}
+
+      <ReviewRewardBanner />
 
       <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

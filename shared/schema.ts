@@ -18,6 +18,7 @@ export const organizations = pgTable("organizations", {
   stripeSubscriptionId: text("stripe_subscription_id"),
   subscriptionStatus: text("subscription_status").default("inactive").$type<SubscriptionStatus>(),
   screenLimit: integer("screen_limit").default(0).notNull(),
+  reviewCreditExpiresAt: timestamp("review_credit_expires_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -44,6 +45,9 @@ export const screens = pgTable("screens", {
   rotation: integer("rotation").default(0).notNull().$type<ScreenRotation>(),
   lastHeartbeat: timestamp("last_heartbeat"),
   isOnline: boolean("is_online").default(false).notNull(),
+  kioskEnabled: boolean("kiosk_enabled").default(true).notNull(),
+  preventSleep: boolean("prevent_sleep").default(true).notNull(),
+  adminPin: text("admin_pin"),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -347,3 +351,78 @@ export type AppVersionResponse = {
   forceUpdate: boolean;
   releaseNotes: string | null;
 };
+
+// Review Reward Claim statuses
+export const reviewRewardStatuses = ["pending", "approved", "rejected"] as const;
+export type ReviewRewardStatus = typeof reviewRewardStatuses[number];
+
+// Review Reward Claims for Amazon review program
+export const reviewRewardClaims = pgTable("review_reward_claims", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  status: text("status").default("pending").notNull().$type<ReviewRewardStatus>(),
+  marketplace: text("marketplace").notNull(),
+  orderId: text("order_id"),
+  reviewUrl: text("review_url"),
+  rating: integer("rating"),
+  reviewText: text("review_text"),
+  screenshotUrl: text("screenshot_url").notNull(),
+  requestedMonths: integer("requested_months").default(1).notNull(),
+  awardedMonths: integer("awarded_months"),
+  notesAdmin: text("notes_admin"),
+  approvedAt: timestamp("approved_at"),
+  approvedByUserId: integer("approved_by_user_id").references(() => users.id),
+  rejectedAt: timestamp("rejected_at"),
+  rejectionReason: text("rejection_reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+// Global config for review reward settings
+export const siteConfig = pgTable("site_config", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+// Relations for review reward claims
+export const reviewRewardClaimsRelations = relations(reviewRewardClaims, ({ one }) => ({
+  user: one(users, {
+    fields: [reviewRewardClaims.userId],
+    references: [users.id],
+  }),
+  organization: one(organizations, {
+    fields: [reviewRewardClaims.organizationId],
+    references: [organizations.id],
+  }),
+  approvedBy: one(users, {
+    fields: [reviewRewardClaims.approvedByUserId],
+    references: [users.id],
+  }),
+}));
+
+// Insert schemas for new tables
+export const insertReviewRewardClaimSchema = createInsertSchema(reviewRewardClaims).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  approvedAt: true,
+  rejectedAt: true,
+  awardedMonths: true,
+  approvedByUserId: true,
+  rejectionReason: true,
+  notesAdmin: true,
+});
+
+export const insertSiteConfigSchema = createInsertSchema(siteConfig).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type InsertReviewRewardClaim = z.infer<typeof insertReviewRewardClaimSchema>;
+export type ReviewRewardClaim = typeof reviewRewardClaims.$inferSelect;
+
+export type InsertSiteConfig = z.infer<typeof insertSiteConfigSchema>;
+export type SiteConfig = typeof siteConfig.$inferSelect;

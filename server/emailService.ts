@@ -263,3 +263,115 @@ export async function sendAccountClosedEmail(to: string, name: string): Promise<
     console.error('Failed to send account closed email:', error);
   }
 }
+
+// ==========================================
+// Review Reward Claim Emails
+// ==========================================
+
+export async function sendReviewClaimSubmittedEmail(to: string, name: string): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Review Claim Received - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">We've Received Your Review!</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Thank you for submitting your Amazon review proof for your free membership claim.</p>
+          <p>Our team will verify your review within 1-2 business days. You'll receive an email once your claim has been processed.</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0;">
+            <p style="margin: 0; font-size: 14px; color: #666;">
+              <strong>What happens next?</strong><br/>
+              We'll review your screenshot to confirm your Amazon review is valid. Once approved, your free months will be automatically applied to your account.
+            </p>
+          </div>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            Questions? Reply to this email or contact support@reputly.ai
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Review claim submitted email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send review claim submitted email:', error);
+  }
+}
+
+export async function sendReviewClaimApprovedEmail(
+  to: string, 
+  name: string, 
+  months: number,
+  expiresAt: Date | null
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    const formattedDate = expiresAt 
+      ? expiresAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+      : 'your account';
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Your Free ${months} Month${months > 1 ? 's' : ''} Applied! - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">Congratulations!</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Great news! Your Amazon review has been verified and approved.</p>
+          <div style="background: linear-gradient(135deg, #00C46B 0%, #00a357 100%); padding: 24px; border-radius: 12px; margin: 24px 0; color: white; text-align: center;">
+            <p style="margin: 0; font-size: 14px; opacity: 0.9;">Your reward</p>
+            <p style="margin: 8px 0 0 0; font-size: 32px; font-weight: bold;">${months} Free Month${months > 1 ? 's' : ''}</p>
+            ${expiresAt ? `<p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">Valid until ${formattedDate}</p>` : ''}
+          </div>
+          <p>Your free membership has been applied to your account. Enjoy using ${APP_NAME}!</p>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/dashboard" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Go to Dashboard</a>
+          </div>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            Thank you for your support!
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Review claim approved email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send review claim approved email:', error);
+  }
+}
+
+export async function sendReviewClaimRejectedEmail(
+  to: string, 
+  name: string, 
+  reason: string
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `Review Claim Update - ${APP_NAME}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #333; margin-bottom: 24px;">Review Claim Update</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Thank you for submitting your review claim. Unfortunately, we weren't able to approve it at this time.</p>
+          <div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px; margin: 24px 0;">
+            <p style="margin: 0; color: #991b1b;"><strong>Reason:</strong></p>
+            <p style="margin: 8px 0 0 0; color: #7f1d1d;">${reason}</p>
+          </div>
+          <p>If you believe this was a mistake or would like to submit a new claim with the correct information, please reply to this email and we'll be happy to help.</p>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            Questions? Contact support@reputly.ai
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Review claim rejected email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send review claim rejected email:', error);
+  }
+}

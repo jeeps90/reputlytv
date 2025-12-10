@@ -25,6 +25,8 @@ import ReputlyTvPage from "@/pages/reputly-tv";
 import AppUpdatesPage from "@/pages/app-updates";
 import SubscriptionPage from "@/pages/subscription";
 import SetupPage from "@/pages/setup";
+import ReviewRewardPage from "@/pages/review-reward";
+import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -126,6 +128,12 @@ function Router() {
           <AppUpdatesPage />
         </ProtectedAdminRoute>
       </Route>
+      <Route path="/admin/review-rewards">
+        <ProtectedAdminRoute>
+          <AdminReviewRewardsPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/reward/amazon-review" component={ReviewRewardPage} />
       <Route path="/">
         <ProtectedAdminRoute>
           <DashboardPage />

@@ -1,7 +1,7 @@
 import { 
   users, screens, media, screenMedia, scheduleRules, organizations,
   playbackEvents, screenStatusEvents, mediaSchedules,
-  appVersions,
+  appVersions, reviewRewardClaims, siteConfig,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -14,6 +14,9 @@ import {
   type MediaSchedule, type InsertMediaSchedule,
   type PasswordResetToken, type InsertPasswordResetToken,
   type AppVersion, type InsertAppVersion,
+  type ReviewRewardClaim, type InsertReviewRewardClaim,
+  type SiteConfig, type InsertSiteConfig,
+  type ReviewRewardStatus,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -102,6 +105,20 @@ export interface IStorage {
   createAppVersion(version: InsertAppVersion): Promise<AppVersion>;
   updateAppVersion(id: number, version: Partial<InsertAppVersion>): Promise<AppVersion | undefined>;
   deleteAppVersion(id: number): Promise<void>;
+  
+  // Review reward claims
+  getReviewRewardClaim(id: number): Promise<ReviewRewardClaim | undefined>;
+  getReviewRewardClaimsByUser(userId: number): Promise<ReviewRewardClaim[]>;
+  getAllReviewRewardClaims(status?: ReviewRewardStatus): Promise<(ReviewRewardClaim & { userEmail?: string })[]>;
+  createReviewRewardClaim(claim: InsertReviewRewardClaim): Promise<ReviewRewardClaim>;
+  updateReviewRewardClaim(id: number, claim: Partial<ReviewRewardClaim>): Promise<ReviewRewardClaim | undefined>;
+  approveReviewRewardClaim(id: number, approvedByUserId: number, months: number): Promise<ReviewRewardClaim | undefined>;
+  rejectReviewRewardClaim(id: number, reason: string): Promise<ReviewRewardClaim | undefined>;
+  
+  // Site config
+  getSiteConfig(key: string): Promise<string | undefined>;
+  setSiteConfig(key: string, value: string): Promise<void>;
+  getAllSiteConfig(): Promise<SiteConfig[]>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -714,6 +731,130 @@ export class DatabaseStorage implements IStorage {
     });
     console.log(`Default organization created: ${org.name}`);
     return org;
+  }
+
+  // Review Reward Claims
+  async getReviewRewardClaim(id: number): Promise<ReviewRewardClaim | undefined> {
+    const [claim] = await db.select().from(reviewRewardClaims).where(eq(reviewRewardClaims.id, id));
+    return claim;
+  }
+
+  async getReviewRewardClaimsByUser(userId: number): Promise<ReviewRewardClaim[]> {
+    return db.select().from(reviewRewardClaims)
+      .where(eq(reviewRewardClaims.userId, userId))
+      .orderBy(desc(reviewRewardClaims.createdAt));
+  }
+
+  async getAllReviewRewardClaims(status?: ReviewRewardStatus): Promise<(ReviewRewardClaim & { userEmail?: string })[]> {
+    const query = db.select({
+      id: reviewRewardClaims.id,
+      userId: reviewRewardClaims.userId,
+      organizationId: reviewRewardClaims.organizationId,
+      status: reviewRewardClaims.status,
+      marketplace: reviewRewardClaims.marketplace,
+      orderId: reviewRewardClaims.orderId,
+      reviewUrl: reviewRewardClaims.reviewUrl,
+      rating: reviewRewardClaims.rating,
+      reviewText: reviewRewardClaims.reviewText,
+      screenshotUrl: reviewRewardClaims.screenshotUrl,
+      requestedMonths: reviewRewardClaims.requestedMonths,
+      awardedMonths: reviewRewardClaims.awardedMonths,
+      notesAdmin: reviewRewardClaims.notesAdmin,
+      approvedAt: reviewRewardClaims.approvedAt,
+      approvedByUserId: reviewRewardClaims.approvedByUserId,
+      rejectedAt: reviewRewardClaims.rejectedAt,
+      rejectionReason: reviewRewardClaims.rejectionReason,
+      createdAt: reviewRewardClaims.createdAt,
+      updatedAt: reviewRewardClaims.updatedAt,
+      userEmail: users.email,
+    }).from(reviewRewardClaims)
+      .leftJoin(users, eq(reviewRewardClaims.userId, users.id))
+      .orderBy(desc(reviewRewardClaims.createdAt));
+    
+    if (status) {
+      return query.where(eq(reviewRewardClaims.status, status));
+    }
+    return query;
+  }
+
+  async createReviewRewardClaim(claim: InsertReviewRewardClaim): Promise<ReviewRewardClaim> {
+    const [newClaim] = await db.insert(reviewRewardClaims).values(claim).returning();
+    return newClaim;
+  }
+
+  async updateReviewRewardClaim(id: number, claim: Partial<ReviewRewardClaim>): Promise<ReviewRewardClaim | undefined> {
+    const [updated] = await db.update(reviewRewardClaims)
+      .set({ ...claim, updatedAt: new Date() })
+      .where(eq(reviewRewardClaims.id, id))
+      .returning();
+    return updated;
+  }
+
+  async approveReviewRewardClaim(id: number, approvedByUserId: number, months: number): Promise<ReviewRewardClaim | undefined> {
+    const claim = await this.getReviewRewardClaim(id);
+    if (!claim) return undefined;
+
+    // Update the claim
+    const [updatedClaim] = await db.update(reviewRewardClaims)
+      .set({
+        status: "approved",
+        awardedMonths: months,
+        approvedAt: new Date(),
+        approvedByUserId,
+        updatedAt: new Date(),
+      })
+      .where(eq(reviewRewardClaims.id, id))
+      .returning();
+
+    // Update the organization's review credit expiration
+    if (claim.organizationId) {
+      const org = await this.getOrganization(claim.organizationId);
+      if (org) {
+        const now = new Date();
+        const currentExpiry = org.reviewCreditExpiresAt ? new Date(org.reviewCreditExpiresAt) : now;
+        const baseDate = currentExpiry > now ? currentExpiry : now;
+        const newExpiry = new Date(baseDate);
+        newExpiry.setMonth(newExpiry.getMonth() + months);
+        
+        await db.update(organizations)
+          .set({ reviewCreditExpiresAt: newExpiry, updatedAt: new Date() })
+          .where(eq(organizations.id, claim.organizationId));
+      }
+    }
+
+    return updatedClaim;
+  }
+
+  async rejectReviewRewardClaim(id: number, reason: string): Promise<ReviewRewardClaim | undefined> {
+    const [updated] = await db.update(reviewRewardClaims)
+      .set({
+        status: "rejected",
+        rejectedAt: new Date(),
+        rejectionReason: reason,
+        updatedAt: new Date(),
+      })
+      .where(eq(reviewRewardClaims.id, id))
+      .returning();
+    return updated;
+  }
+
+  // Site Config
+  async getSiteConfig(key: string): Promise<string | undefined> {
+    const [config] = await db.select().from(siteConfig).where(eq(siteConfig.key, key));
+    return config?.value;
+  }
+
+  async setSiteConfig(key: string, value: string): Promise<void> {
+    await db.insert(siteConfig)
+      .values({ key, value })
+      .onConflictDoUpdate({
+        target: siteConfig.key,
+        set: { value, updatedAt: new Date() },
+      });
+  }
+
+  async getAllSiteConfig(): Promise<SiteConfig[]> {
+    return db.select().from(siteConfig);
   }
 }
 
