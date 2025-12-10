@@ -812,6 +812,30 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/screens/:screenId/media/:mediaId/duration", isEditorOrAdmin, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.screenId);
+      const mediaId = parseInt(req.params.mediaId);
+      const organizationId = req.session.organizationId;
+      const { duration } = req.body as { duration: number };
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      if (typeof duration !== "number" || duration < 1 || duration > 3600) {
+        return res.status(400).json({ message: "Duration must be between 1 and 3600 seconds" });
+      }
+      
+      await storage.updateScreenMediaDuration(screenId, mediaId, duration);
+      return res.json({ message: "Duration updated" });
+    } catch (error) {
+      console.error("Update duration error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.post("/api/screens/:id/schedule", isEditorOrAdmin, async (req, res) => {
     try {
       const screenId = parseInt(req.params.id);

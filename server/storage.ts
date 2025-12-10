@@ -64,6 +64,7 @@ export interface IStorage {
   addMediaToScreen(screenId: number, mediaIds: number[]): Promise<void>;
   removeMediaFromScreen(screenId: number, mediaId: number): Promise<void>;
   reorderScreenMedia(screenId: number, mediaId: number, direction: "up" | "down"): Promise<void>;
+  updateScreenMediaDuration(screenId: number, mediaId: number, duration: number): Promise<void>;
   
   getScheduleRules(screenId: number): Promise<ScheduleRule[]>;
   createScheduleRule(rule: InsertScheduleRule): Promise<ScheduleRule>;
@@ -378,6 +379,7 @@ export class DatabaseStorage implements IStorage {
         createdAt: media.createdAt,
         orderIndex: screenMedia.orderIndex,
         screenMediaId: screenMedia.id,
+        displayDuration: screenMedia.displayDuration,
       })
       .from(screenMedia)
       .innerJoin(media, eq(screenMedia.mediaId, media.id))
@@ -439,6 +441,15 @@ export class DatabaseStorage implements IStorage {
     await db.update(screenMedia)
       .set({ orderIndex: currentItem.orderIndex })
       .where(eq(screenMedia.id, targetItem.id));
+  }
+
+  async updateScreenMediaDuration(screenId: number, mediaId: number, duration: number): Promise<void> {
+    await db.update(screenMedia)
+      .set({ displayDuration: duration })
+      .where(and(
+        eq(screenMedia.screenId, screenId),
+        eq(screenMedia.mediaId, mediaId)
+      ));
   }
 
   async getScheduleRules(screenId: number): Promise<ScheduleRule[]> {

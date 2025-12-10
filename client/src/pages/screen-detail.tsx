@@ -46,6 +46,18 @@ const mediaScheduleFormSchema = z.object({
 type ScheduleFormData = z.infer<typeof scheduleFormSchema>;
 type MediaScheduleFormData = z.infer<typeof mediaScheduleFormSchema>;
 
+const durationOptions = [
+  { value: 5, label: "5s" },
+  { value: 10, label: "10s" },
+  { value: 15, label: "15s" },
+  { value: 20, label: "20s" },
+  { value: 30, label: "30s" },
+  { value: 45, label: "45s" },
+  { value: 60, label: "1m" },
+  { value: 120, label: "2m" },
+  { value: 300, label: "5m" },
+];
+
 function PlaylistItem({ 
   item, 
   screenId,
@@ -55,6 +67,7 @@ function PlaylistItem({
   onMoveDown, 
   onRemove,
   onSchedule,
+  onDurationChange,
   isLoading,
   canEdit
 }: { 
@@ -66,6 +79,7 @@ function PlaylistItem({
   onMoveDown: () => void;
   onRemove: () => void;
   onSchedule: () => void;
+  onDurationChange: (duration: number) => void;
   isLoading: boolean;
   canEdit: boolean;
 }) {
@@ -74,6 +88,13 @@ function PlaylistItem({
   const isLast = index === total - 1;
   const hasSchedule = item.schedules && item.schedules.length > 0;
   const enabledSchedules = item.schedules?.filter(s => s.isEnabled) || [];
+
+  const formatDuration = (seconds: number) => {
+    if (seconds >= 60) {
+      return `${Math.floor(seconds / 60)}m${seconds % 60 > 0 ? ` ${seconds % 60}s` : ''}`;
+    }
+    return `${seconds}s`;
+  };
 
   return (
     <div 
@@ -105,6 +126,12 @@ function PlaylistItem({
           <span className="text-xs text-muted-foreground">
             {(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB
           </span>
+          {!isVideo && (
+            <Badge variant="secondary" className="text-xs gap-1">
+              <Clock className="w-3 h-3" />
+              {formatDuration(item.displayDuration)}
+            </Badge>
+          )}
           {hasSchedule && (
             <Badge 
               variant={enabledSchedules.length > 0 ? "default" : "secondary"} 
@@ -118,6 +145,27 @@ function PlaylistItem({
           )}
         </div>
       </div>
+      {canEdit && !isVideo && (
+        <Select
+          value={String(item.displayDuration)}
+          onValueChange={(val) => onDurationChange(parseInt(val))}
+          disabled={isLoading}
+        >
+          <SelectTrigger 
+            className="w-20 h-8 text-xs"
+            data-testid={`select-duration-${item.id}`}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {durationOptions.map(opt => (
+              <SelectItem key={opt.value} value={String(opt.value)}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       {canEdit && (
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <Button
@@ -831,6 +879,21 @@ export default function ScreenDetailPage() {
     },
   });
 
+  const updateDurationMutation = useMutation({
+    mutationFn: ({ mediaId, duration }: { mediaId: number; duration: number }) =>
+      apiRequest("PATCH", `/api/screens/${screenId}/media/${mediaId}/duration`, { duration }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update display duration.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const deleteRuleMutation = useMutation({
     mutationFn: (ruleId: number) =>
       apiRequest("DELETE", `/api/screens/${screenId}/schedule/${ruleId}`),
@@ -1016,7 +1079,8 @@ export default function ScreenDetailPage() {
                       onMoveDown={() => reorderMutation.mutate({ mediaId: item.id, direction: "down" })}
                       onRemove={() => removeMediaMutation.mutate(item.id)}
                       onSchedule={() => setMediaToSchedule(item)}
-                      isLoading={reorderMutation.isPending || removeMediaMutation.isPending}
+                      onDurationChange={(duration) => updateDurationMutation.mutate({ mediaId: item.id, duration })}
+                      isLoading={reorderMutation.isPending || removeMediaMutation.isPending || updateDurationMutation.isPending}
                       canEdit={canEdit}
                     />
                   ))}

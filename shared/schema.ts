@@ -69,6 +69,7 @@ export const screenMedia = pgTable("screen_media", {
   screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
   mediaId: integer("media_id").notNull().references(() => media.id, { onDelete: "cascade" }),
   orderIndex: integer("order_index").notNull().default(0),
+  displayDuration: integer("display_duration").default(10).notNull(),
 });
 
 export const mediaSchedules = pgTable("media_schedules", {
@@ -307,6 +308,7 @@ export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type MediaWithSchedule = Media & { 
   orderIndex: number;
   screenMediaId: number;
+  displayDuration: number;
   schedules: MediaSchedule[];
 };
 

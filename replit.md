@@ -22,6 +22,7 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
 
 - **Admin Dashboard:** Allows management of screens, media, playlists, and schedules. Features custom file upload with progress tracking and toast notifications.
 - **Player Interface:** A dedicated fullscreen player route (`/p/:token`) for content display, featuring polling-based configuration updates, automatic image rotation, HTML5 video playback, and display rotation support. Includes a heartbeat system for online/offline monitoring and analytics tracking.
+- **Display Duration Control:** Each image in a playlist can have its own display duration (5s to 5m), configurable from the screen detail page. Videos play for their full length automatically.
 - **Content Scheduling:** Supports both screen-level and media-level scheduling with time-based rules, day-of-week selections, and start/end times. Timezone-aware calculations are performed server-side.
 - **Multi-Tenancy:** Organization-based isolation for data and user access, with role-based access control (Admin, Editor, Viewer).
 - **Analytics:** Tracks playback events (start, complete, duration) and screen status, providing dashboard metrics like total screens, media library size, playback events, and top-performing content.
