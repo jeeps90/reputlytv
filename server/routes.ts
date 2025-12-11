@@ -664,23 +664,28 @@ export async function registerRoutes(
       if (organizationId) {
         const org = await storage.getOrganization(organizationId);
         if (org) {
-          const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+          // Default organization (admin) is exempt from subscription requirements
+          const isDefaultOrg = org.slug === 'default';
           
-          if (!isActive) {
-            return res.status(402).json({ 
-              message: "Active subscription required",
-              error: "subscription_required",
-              detail: "Please subscribe to add screens to your account.",
-            });
-          }
-          
-          const currentScreens = await storage.getAllScreens(organizationId);
-          if (currentScreens.length >= (org.screenLimit || 0)) {
-            return res.status(402).json({ 
-              message: "Screen limit reached",
-              error: "screen_limit_reached",
-              detail: `You have ${currentScreens.length} screens and your plan allows ${org.screenLimit}. Please upgrade to add more screens.`,
-            });
+          if (!isDefaultOrg) {
+            const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            
+            if (!isActive) {
+              return res.status(402).json({ 
+                message: "Active subscription required",
+                error: "subscription_required",
+                detail: "Please subscribe to add screens to your account.",
+              });
+            }
+            
+            const currentScreens = await storage.getAllScreens(organizationId);
+            if (currentScreens.length >= (org.screenLimit || 0)) {
+              return res.status(402).json({ 
+                message: "Screen limit reached",
+                error: "screen_limit_reached",
+                detail: `You have ${currentScreens.length} screens and your plan allows ${org.screenLimit}. Please upgrade to add more screens.`,
+              });
+            }
           }
         }
       }
@@ -1121,9 +1126,13 @@ export async function registerRoutes(
       if (screen.organizationId) {
         const org = await storage.getOrganization(screen.organizationId);
         if (org) {
-          const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
-          const hasReviewCredit = org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date();
-          subscriptionExpired = !isStripeActive && !hasReviewCredit;
+          // Default organization (admin) is exempt from subscription requirements
+          const isDefaultOrg = org.slug === 'default';
+          if (!isDefaultOrg) {
+            const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            const hasReviewCredit = org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date();
+            subscriptionExpired = !isStripeActive && !hasReviewCredit;
+          }
         }
       }
 
