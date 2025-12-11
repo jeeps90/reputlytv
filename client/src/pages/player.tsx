@@ -167,14 +167,22 @@ function VideoPlayer({
     <video
       ref={videoRef}
       src={url}
-      className="absolute inset-0 w-full h-full object-cover"
+      className="absolute inset-0 w-full h-full object-contain bg-black"
       autoPlay
       muted
       playsInline
       preload="auto"
       onEnded={handleEnded}
       onError={handleError}
+      onLoadStart={() => console.log("Video loadstart:", media.filenameOriginal)}
+      onLoadedMetadata={() => console.log("Video metadata loaded:", media.filenameOriginal)}
+      onCanPlay={() => console.log("Video canplay:", media.filenameOriginal)}
+      onPlaying={() => console.log("Video playing:", media.filenameOriginal)}
+      onStalled={() => console.log("Video stalled:", media.filenameOriginal)}
+      onWaiting={() => console.log("Video waiting:", media.filenameOriginal)}
       data-testid="player-video"
+      // @ts-ignore - webkit attribute for Android WebView compatibility
+      webkit-playsinline="true"
     />
   );
 }
