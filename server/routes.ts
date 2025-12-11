@@ -1082,16 +1082,21 @@ export async function registerRoutes(
 
   // Video codec check - validates if a video file is browser-compatible
   app.post("/api/media/check-codec", isEditorOrAdmin, async (req, res) => {
+    console.log("Codec check request body:", req.body);
+    
     const parseResult = codecCheckSchema.safeParse(req.body);
     if (!parseResult.success) {
+      console.log("Codec check validation failed:", parseResult.error);
       return res.status(400).json({ message: "Invalid objectPath format" });
     }
     
     const { objectPath } = parseResult.data;
     const organizationId = req.session.organizationId;
+    console.log("Codec check for:", objectPath, "org:", organizationId);
     
     // Validate object path belongs to this organization (prevents path traversal)
     if (!validateObjectPathForOrg(objectPath, organizationId)) {
+      console.log("Path validation failed for:", objectPath, "expected org:", organizationId);
       return res.status(403).json({ message: "Access denied to this file" });
     }
     
