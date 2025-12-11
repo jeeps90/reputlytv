@@ -1063,11 +1063,36 @@ export async function registerRoutes(
     }
   });
 
+  // Schema for codec check
+  const codecCheckSchema = z.object({
+    objectPath: z.string().min(1).startsWith("/objects/"),
+  });
+
+  // Helper to validate objectPath belongs to organization (prevents path traversal)
+  function validateObjectPathForOrg(objectPath: string, organizationId: number | null | undefined): boolean {
+    if (!organizationId) return false;
+    // Normalize path to prevent traversal attacks
+    const normalizedPath = path.posix.normalize(objectPath);
+    // Check for traversal attempts
+    if (normalizedPath.includes('..')) return false;
+    // Check that the path matches the expected pattern exactly
+    const expectedPattern = `/objects/media/org-${organizationId}/`;
+    return normalizedPath.startsWith(expectedPattern);
+  }
+
   // Video codec check - validates if a video file is browser-compatible
   app.post("/api/media/check-codec", isEditorOrAdmin, async (req, res) => {
-    const { objectPath } = req.body;
-    if (!objectPath) {
-      return res.status(400).json({ message: "objectPath is required" });
+    const parseResult = codecCheckSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ message: "Invalid objectPath format" });
+    }
+    
+    const { objectPath } = parseResult.data;
+    const organizationId = req.session.organizationId;
+    
+    // Validate object path belongs to this organization (prevents path traversal)
+    if (!validateObjectPathForOrg(objectPath, organizationId)) {
+      return res.status(403).json({ message: "Access denied to this file" });
     }
     
     const tempDir = os.tmpdir();
@@ -1094,27 +1119,38 @@ export async function registerRoutes(
       // Check codec compatibility
       const result = await checkVideoCompatibility(tempFile);
       
-      // Clean up temp file
-      fs.unlinkSync(tempFile);
-      
       return res.json(result);
     } catch (error: any) {
-      // Clean up temp file on error
-      if (fs.existsSync(tempFile)) {
-        fs.unlinkSync(tempFile);
-      }
       console.error("Codec check error:", error);
       return res.status(500).json({ message: error.message || "Failed to check video codec" });
+    } finally {
+      // Always clean up temp file
+      if (fs.existsSync(tempFile)) {
+        try { fs.unlinkSync(tempFile); } catch {}
+      }
     }
   });
 
+  // Schema for video conversion
+  const convertSchema = z.object({
+    objectPath: z.string().min(1).startsWith("/objects/"),
+    filename: z.string().min(1),
+  });
+
   // Video conversion - converts incompatible video to browser-safe format
+  // After conversion, creates the media record and returns it
   app.post("/api/media/convert", isEditorOrAdmin, async (req, res) => {
-    const { objectPath, filename } = req.body;
+    const parseResult = convertSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ message: "Invalid objectPath or filename format" });
+    }
+    
+    const { objectPath, filename } = parseResult.data;
     const organizationId = req.session.organizationId;
     
-    if (!objectPath || !filename) {
-      return res.status(400).json({ message: "objectPath and filename are required" });
+    // Validate object path belongs to this organization (prevents path traversal)
+    if (!validateObjectPathForOrg(objectPath, organizationId)) {
+      return res.status(403).json({ message: "Access denied to this file" });
     }
     
     const tempDir = os.tmpdir();
@@ -1156,24 +1192,38 @@ export async function registerRoutes(
       // Re-upload to the same object path
       await objectStorageService.uploadBuffer(objectPath, outputBuffer, "video/mp4");
       
-      // Clean up temp files
-      fs.unlinkSync(inputFile);
-      fs.unlinkSync(outputFile);
-      
       console.log(`Converted video uploaded: ${objectPath} (${newSize} bytes)`);
       
-      return res.json({ 
-        success: true, 
+      // Create the media record with the correct size
+      const signedUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
+      
+      const mediaItem = await storage.createMedia({
+        filenameOriginal: filename,
+        objectPath: objectPath,
+        url: signedUrl,
+        mimeType: "video/mp4",
+        sizeBytes: newSize,
+        organizationId,
+      });
+      
+      console.log(`Media created after conversion: id=${mediaItem.id}, filename=${filename}, size=${newSize}`);
+      
+      return res.status(201).json({
+        success: true,
         message: "Video converted successfully",
-        newSize,
+        media: mediaItem,
       });
     } catch (error: any) {
-      // Clean up temp files on error
-      if (fs.existsSync(inputFile)) fs.unlinkSync(inputFile);
-      if (fs.existsSync(outputFile)) fs.unlinkSync(outputFile);
-      
       console.error("Video conversion error:", error);
       return res.status(500).json({ message: error.message || "Failed to convert video" });
+    } finally {
+      // Always clean up temp files
+      if (fs.existsSync(inputFile)) {
+        try { fs.unlinkSync(inputFile); } catch {}
+      }
+      if (fs.existsSync(outputFile)) {
+        try { fs.unlinkSync(outputFile); } catch {}
+      }
     }
   });
 

@@ -1,7 +1,7 @@
-import { exec } from "child_process";
+import { execFile, spawn } from "child_process";
 import { promisify } from "util";
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export interface VideoCodecInfo {
   videoCodec: string | null;
@@ -21,9 +21,13 @@ export interface CodecCheckResult {
 
 export async function getVideoCodecInfo(filePath: string): Promise<VideoCodecInfo> {
   try {
-    const { stdout } = await execAsync(
-      `ffprobe -v quiet -print_format json -show_streams -show_format "${filePath}"`
-    );
+    const { stdout } = await execFileAsync("ffprobe", [
+      "-v", "quiet",
+      "-print_format", "json",
+      "-show_streams",
+      "-show_format",
+      filePath
+    ]);
     
     const json = JSON.parse(stdout);
     const videoStream = json.streams?.find((s: any) => s.codec_type === "video");
@@ -84,18 +88,40 @@ export async function convertVideoForBrowser(
   inputPath: string,
   outputPath: string
 ): Promise<void> {
-  const cmd = `ffmpeg -i "${inputPath}" \
-    -c:v libx264 -profile:v main -level 4.0 -pix_fmt yuv420p \
-    -c:a aac -b:a 128k \
-    -movflags +faststart \
-    -y "${outputPath}"`;
+  const args = [
+    "-i", inputPath,
+    "-c:v", "libx264",
+    "-profile:v", "main",
+    "-level", "4.0",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "aac",
+    "-b:a", "128k",
+    "-movflags", "+faststart",
+    "-y",
+    outputPath
+  ];
   
-  try {
-    await execAsync(cmd, { maxBuffer: 50 * 1024 * 1024 }); // 50MB buffer for output
-  } catch (error: any) {
-    console.error("FFmpeg conversion error:", error);
-    throw new Error(`Video conversion failed: ${error.message}`);
-  }
+  return new Promise((resolve, reject) => {
+    const process = spawn("ffmpeg", args);
+    let stderr = "";
+    
+    process.stderr.on("data", (data) => {
+      stderr += data.toString();
+    });
+    
+    process.on("close", (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        console.error("FFmpeg stderr:", stderr);
+        reject(new Error(`Video conversion failed with exit code ${code}`));
+      }
+    });
+    
+    process.on("error", (error) => {
+      reject(new Error(`Failed to start ffmpeg: ${error.message}`));
+    });
+  });
 }
 
 export async function checkVideoCompatibility(filePath: string): Promise<CodecCheckResult> {

@@ -1,9 +1,10 @@
 import { useState, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
-import { Upload, X, CheckCircle, AlertCircle, Loader2, FileVideo, FileImage, File } from "lucide-react";
+import { Upload, X, CheckCircle, AlertCircle, Loader2, FileVideo, FileImage, File, RefreshCw, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { Media } from "@shared/schema";
 
 interface FileUploaderProps {
@@ -15,12 +16,25 @@ interface FileUploaderProps {
   children: ReactNode;
 }
 
+interface CodecCheckResult {
+  compatible: boolean;
+  info: {
+    videoCodec: string | null;
+    pixelFormat: string | null;
+    profile: string | null;
+    audioCodec: string | null;
+  };
+  reason?: string;
+}
+
 interface FileItem {
   file: File;
-  status: "pending" | "uploading" | "success" | "error";
+  status: "pending" | "uploading" | "success" | "checking" | "converting" | "needs_conversion" | "error";
   progress: number;
   error?: string;
   media?: Media;
+  objectPath?: string;
+  codecIssue?: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -64,6 +78,34 @@ async function confirmUpload(data: {
     throw new Error("Failed to confirm upload");
   }
   return response.json();
+}
+
+async function checkVideoCodec(objectPath: string): Promise<CodecCheckResult> {
+  const response = await fetch("/api/media/check-codec", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ objectPath }),
+  });
+  if (!response.ok) {
+    throw new Error("Failed to check video codec");
+  }
+  return response.json();
+}
+
+async function convertVideo(objectPath: string, filename: string): Promise<Media> {
+  const response = await fetch("/api/media/convert", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ objectPath, filename }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.message || "Failed to convert video");
+  }
+  const result = await response.json();
+  return result.media;
 }
 
 export function FileUploader({
@@ -118,10 +160,11 @@ export function FileUploader({
 
     setIsUploading(true);
     const uploadedMedia: Media[] = [];
+    let hasCodecIssues = false;
 
     for (let i = 0; i < files.length; i++) {
       const fileItem = files[i];
-      if (fileItem.status === "success") continue;
+      if (fileItem.status === "success" || fileItem.status === "needs_conversion") continue;
 
       setFiles(prev => prev.map((f, idx) => 
         idx === i ? { ...f, status: "uploading" as const, progress: 0 } : f
@@ -159,6 +202,33 @@ export function FileUploader({
           xhr.send(fileItem.file);
         });
 
+        // For video files, check codec compatibility
+        if (fileItem.file.type.startsWith("video/")) {
+          setFiles(prev => prev.map((f, idx) => 
+            idx === i ? { ...f, status: "checking" as const, progress: 100, objectPath } : f
+          ));
+
+          try {
+            const codecResult = await checkVideoCodec(objectPath);
+            
+            if (!codecResult.compatible) {
+              hasCodecIssues = true;
+              setFiles(prev => prev.map((f, idx) => 
+                idx === i ? { 
+                  ...f, 
+                  status: "needs_conversion" as const, 
+                  objectPath,
+                  codecIssue: codecResult.reason || "Video codec not compatible with web browsers"
+                } : f
+              ));
+              continue; // Don't confirm upload yet, wait for conversion
+            }
+          } catch (codecError) {
+            console.warn("Codec check failed, proceeding with upload:", codecError);
+            // If codec check fails, proceed anyway - better to have the file than not
+          }
+        }
+
         const mediaResult = await confirmUpload({
           objectPath,
           filename: fileItem.file.name,
@@ -167,7 +237,7 @@ export function FileUploader({
         });
 
         setFiles(prev => prev.map((f, idx) => 
-          idx === i ? { ...f, status: "success" as const, progress: 100, media: mediaResult } : f
+          idx === i ? { ...f, status: "success" as const, progress: 100, media: mediaResult, objectPath } : f
         ));
         uploadedMedia.push(mediaResult);
 
@@ -185,10 +255,90 @@ export function FileUploader({
 
     setIsUploading(false);
 
-    if (uploadedMedia.length > 0 && onComplete) {
+    // Only complete if no codec issues and we have uploads
+    if (!hasCodecIssues && uploadedMedia.length > 0 && onComplete) {
       onComplete(uploadedMedia);
       setFiles([]);
       setShowModal(false);
+    }
+  };
+
+  const handleConvertVideo = async (index: number) => {
+    const fileItem = files[index];
+    if (!fileItem.objectPath) return;
+
+    setFiles(prev => prev.map((f, idx) => 
+      idx === index ? { ...f, status: "converting" as const } : f
+    ));
+
+    try {
+      // Convert video - the server now creates the media record and returns it
+      const mediaResult = await convertVideo(fileItem.objectPath, fileItem.file.name);
+
+      setFiles(prev => prev.map((f, idx) => 
+        idx === index ? { ...f, status: "success" as const, media: mediaResult, codecIssue: undefined } : f
+      ));
+
+      // Check if all files are now complete
+      const updatedFiles = files.map((f, idx) => 
+        idx === index ? { ...f, status: "success" as const, media: mediaResult } : f
+      );
+      const allComplete = updatedFiles.every(f => f.status === "success" || f.status === "error");
+      const successfulMedia = updatedFiles.filter(f => f.status === "success" && f.media).map(f => f.media!);
+      
+      if (allComplete && successfulMedia.length > 0 && onComplete) {
+        onComplete(successfulMedia);
+        setFiles([]);
+        setShowModal(false);
+      }
+    } catch (error) {
+      setFiles(prev => prev.map((f, idx) => 
+        idx === index ? { 
+          ...f, 
+          status: "error" as const, 
+          error: error instanceof Error ? error.message : "Conversion failed" 
+        } : f
+      ));
+    }
+  };
+
+  const handleSkipConversion = async (index: number) => {
+    const fileItem = files[index];
+    if (!fileItem.objectPath) return;
+
+    try {
+      // Confirm the upload anyway
+      const mediaResult = await confirmUpload({
+        objectPath: fileItem.objectPath,
+        filename: fileItem.file.name,
+        mimeType: fileItem.file.type,
+        size: fileItem.file.size,
+      });
+
+      setFiles(prev => prev.map((f, idx) => 
+        idx === index ? { ...f, status: "success" as const, media: mediaResult, codecIssue: undefined } : f
+      ));
+
+      // Check if all files are now complete
+      const updatedFiles = files.map((f, idx) => 
+        idx === index ? { ...f, status: "success" as const, media: mediaResult } : f
+      );
+      const allComplete = updatedFiles.every(f => f.status === "success" || f.status === "error");
+      const successfulMedia = updatedFiles.filter(f => f.status === "success" && f.media).map(f => f.media!);
+      
+      if (allComplete && successfulMedia.length > 0 && onComplete) {
+        onComplete(successfulMedia);
+        setFiles([]);
+        setShowModal(false);
+      }
+    } catch (error) {
+      setFiles(prev => prev.map((f, idx) => 
+        idx === index ? { 
+          ...f, 
+          status: "error" as const, 
+          error: error instanceof Error ? error.message : "Upload failed" 
+        } : f
+      ));
     }
   };
 
@@ -275,52 +425,97 @@ export function FileUploader({
             </div>
 
             {files.length > 0 && (
-              <div className="space-y-2 max-h-60 overflow-auto">
+              <div className="space-y-2 max-h-80 overflow-auto">
                 {files.map((item, index) => {
                   const FileIcon = getFileIcon(item.file.type);
+                  const isNeedsConversion = item.status === "needs_conversion";
+                  const isConverting = item.status === "converting";
+                  const isChecking = item.status === "checking";
+                  
                   return (
                     <div
                       key={index}
-                      className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg"
+                      className={`p-3 rounded-lg ${isNeedsConversion ? 'bg-amber-500/10 border border-amber-500/30' : 'bg-muted/50'}`}
                       data-testid={`file-item-${index}`}
                     >
-                      <FileIcon className="w-8 h-8 text-muted-foreground flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{item.file.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatBytes(item.file.size)}
-                        </p>
-                        {item.status === "uploading" && (
-                          <Progress value={item.progress} className="h-1 mt-2" />
-                        )}
-                        {item.status === "error" && (
-                          <p className="text-xs text-destructive mt-1">{item.error}</p>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <FileIcon className="w-8 h-8 text-muted-foreground flex-shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{item.file.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatBytes(item.file.size)}
+                          </p>
+                          {item.status === "uploading" && (
+                            <Progress value={item.progress} className="h-1 mt-2" />
+                          )}
+                          {item.status === "error" && (
+                            <p className="text-xs text-destructive mt-1">{item.error}</p>
+                          )}
+                          {isChecking && (
+                            <p className="text-xs text-muted-foreground mt-1">Checking video compatibility...</p>
+                          )}
+                          {isConverting && (
+                            <p className="text-xs text-muted-foreground mt-1">Converting video (this may take a minute)...</p>
+                          )}
+                        </div>
+                        <div className="flex-shrink-0">
+                          {item.status === "pending" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeFile(index);
+                              }}
+                              data-testid={`button-remove-file-${index}`}
+                            >
+                              <X className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {(item.status === "uploading" || isChecking) && (
+                            <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                          )}
+                          {isConverting && (
+                            <RefreshCw className="w-5 h-5 animate-spin text-amber-500" />
+                          )}
+                          {item.status === "success" && (
+                            <CheckCircle className="w-5 h-5 text-primary" />
+                          )}
+                          {item.status === "error" && (
+                            <AlertCircle className="w-5 h-5 text-destructive" />
+                          )}
+                          {isNeedsConversion && (
+                            <AlertTriangle className="w-5 h-5 text-amber-500" />
+                          )}
+                        </div>
                       </div>
-                      <div className="flex-shrink-0">
-                        {item.status === "pending" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeFile(index);
-                            }}
-                            data-testid={`button-remove-file-${index}`}
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
-                        )}
-                        {item.status === "uploading" && (
-                          <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                        )}
-                        {item.status === "success" && (
-                          <CheckCircle className="w-5 h-5 text-primary" />
-                        )}
-                        {item.status === "error" && (
-                          <AlertCircle className="w-5 h-5 text-destructive" />
-                        )}
-                      </div>
+                      
+                      {isNeedsConversion && (
+                        <div className="mt-3 pt-3 border-t border-amber-500/20">
+                          <p className="text-xs text-amber-600 dark:text-amber-400 mb-2">
+                            {item.codecIssue}
+                          </p>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              onClick={() => handleConvertVideo(index)}
+                              data-testid={`button-convert-${index}`}
+                            >
+                              <RefreshCw className="w-3 h-3 mr-1" />
+                              Auto Convert
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSkipConversion(index)}
+                              data-testid={`button-skip-convert-${index}`}
+                            >
+                              Skip (may not play)
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
