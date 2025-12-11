@@ -1113,6 +1113,80 @@ export async function registerRoutes(
     });
   });
 
+  // Public media proxy for player - avoids CORS issues with signed URLs
+  // Supports Range requests for video streaming
+  app.get("/api/media-proxy/:mediaId", async (req, res) => {
+    try {
+      const mediaId = parseInt(req.params.mediaId);
+      if (isNaN(mediaId)) {
+        return res.status(400).json({ message: "Invalid media ID" });
+      }
+
+      const mediaItem = await storage.getMedia(mediaId);
+      if (!mediaItem || !mediaItem.objectPath) {
+        return res.status(404).json({ message: "Media not found" });
+      }
+
+      const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
+      const [metadata] = await file.getMetadata();
+      const fileSize = parseInt(metadata.size as string) || 0;
+      const contentType = metadata.contentType || "application/octet-stream";
+      
+      // Handle Range requests for video streaming
+      const range = req.headers.range;
+      
+      if (range && contentType.startsWith("video/")) {
+        const parts = range.replace(/bytes=/, "").split("-");
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        const chunkSize = end - start + 1;
+        
+        res.status(206);
+        res.set({
+          "Access-Control-Allow-Origin": "*",
+          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": chunkSize.toString(),
+          "Content-Type": contentType,
+          "Cache-Control": "public, max-age=86400",
+        });
+        
+        const stream = file.createReadStream({ start, end });
+        stream.on("error", (err) => {
+          console.error("Stream error:", err);
+          if (!res.headersSent) {
+            res.status(500).json({ error: "Error streaming file" });
+          }
+        });
+        stream.pipe(res);
+      } else {
+        // Full file download
+        res.set({
+          "Access-Control-Allow-Origin": "*",
+          "Accept-Ranges": "bytes",
+          "Content-Type": contentType,
+          "Content-Length": fileSize.toString(),
+          "Cache-Control": "public, max-age=86400",
+        });
+        
+        const stream = file.createReadStream();
+        stream.on("error", (err) => {
+          console.error("Stream error:", err);
+          if (!res.headersSent) {
+            res.status(500).json({ error: "Error streaming file" });
+          }
+        });
+        stream.pipe(res);
+      }
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ message: "Media file not found" });
+      }
+      console.error("Media proxy error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/player-config/:token", async (req, res) => {
     try {
       const { token } = req.params;
@@ -1143,20 +1217,23 @@ export async function registerRoutes(
         isMediaScheduleActive(mediaItem.schedules, timezone)
       );
       
-      // CRITICAL FIX: Generate fresh signed URLs for each media item
-      // This ensures URLs never expire and files are verified to exist
-      const playlistWithFreshUrls = await Promise.all(
+      // Use proxy URLs to avoid CORS issues with direct signed URLs
+      // This ensures videos and images load correctly in the player
+      const playlistWithProxyUrls = await Promise.all(
         activePlaylist.map(async (mediaItem) => {
           try {
-            // Verify file exists and get fresh signed URL
+            // Verify file exists first
             if (mediaItem.objectPath) {
-              const freshUrl = await objectStorageService.getSignedReadUrl(
-                mediaItem.objectPath, 
-                3600 // 1 hour TTL - player polls every 60 seconds so this is plenty
-              );
+              const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
+              const [exists] = await file.exists();
+              if (!exists) {
+                throw new Error("File not found");
+              }
+              // Use proxy URL instead of signed URL to avoid CORS
+              const proxyUrl = `/api/media-proxy/${mediaItem.id}`;
               return {
                 ...mediaItem,
-                url: freshUrl,
+                url: proxyUrl,
                 isValid: true,
               };
             }
@@ -1173,7 +1250,7 @@ export async function registerRoutes(
       );
       
       // Filter out invalid media items to prevent black screens
-      const validPlaylist = playlistWithFreshUrls.filter(item => item.isValid);
+      const validPlaylist = playlistWithProxyUrls.filter(item => item.isValid);
       
       return res.json({
         screen: {

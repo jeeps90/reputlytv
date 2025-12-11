@@ -113,14 +113,22 @@ function VideoPlayer({
   const startTimeRef = useRef<number>(0);
   const url = cachedUrl || media.url;
   const hasErrored = useRef(false);
+  const hasStarted = useRef(false);
 
   useEffect(() => {
     hasErrored.current = false;
+    hasStarted.current = false;
     const video = videoRef.current;
-    if (video) {
+    if (!video) return;
+    
+    const handleCanPlay = () => {
+      if (hasStarted.current || hasErrored.current) return;
+      hasStarted.current = true;
       startTimeRef.current = Date.now();
       sendPlaybackEvent(screenToken, media.id, "start");
       video.play().catch((err) => {
+        // Ignore AbortError as it often means component unmounted
+        if (err.name === 'AbortError') return;
         console.error("Video play error:", err);
         if (!hasErrored.current) {
           hasErrored.current = true;
@@ -128,7 +136,14 @@ function VideoPlayer({
           onError();
         }
       });
-    }
+    };
+    
+    video.addEventListener('canplay', handleCanPlay);
+    video.load();
+    
+    return () => {
+      video.removeEventListener('canplay', handleCanPlay);
+    };
   }, [url, screenToken, media.id, onError]);
 
   const handleEnded = useCallback(() => {
@@ -137,8 +152,10 @@ function VideoPlayer({
     onEnded();
   }, [screenToken, media.id, onEnded]);
 
-  const handleError = useCallback(() => {
-    console.error("Video error for media:", media.id, media.filenameOriginal);
+  const handleError = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const video = e.currentTarget;
+    const error = video.error;
+    console.error("Video error for media:", media.id, media.filenameOriginal, error?.message, error?.code);
     if (!hasErrored.current) {
       hasErrored.current = true;
       sendPlaybackEvent(screenToken, media.id, "skip");
@@ -151,9 +168,9 @@ function VideoPlayer({
       ref={videoRef}
       src={url}
       className="absolute inset-0 w-full h-full object-cover"
-      autoPlay
       muted
       playsInline
+      preload="auto"
       onEnded={handleEnded}
       onError={handleError}
       data-testid="player-video"
