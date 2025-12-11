@@ -111,7 +111,8 @@ function VideoPlayer({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const startTimeRef = useRef<number>(0);
-  const url = cachedUrl || media.url;
+  // Use proxy URL for videos to ensure CORS and proper headers for Fire TV WebView
+  const url = cachedUrl || `/api/media-proxy/${media.id}`;
   const hasErrored = useRef(false);
   const hasStarted = useRef(false);
 
@@ -143,12 +144,23 @@ function VideoPlayer({
     
     return () => {
       video.removeEventListener('canplay', handleCanPlay);
+      // Fire TV WebView requires manual resource cleanup on unmount
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
     };
   }, [url, screenToken, media.id, onError]);
 
   const handleEnded = useCallback(() => {
     const durationSeconds = Math.round((Date.now() - startTimeRef.current) / 1000);
     sendPlaybackEvent(screenToken, media.id, "complete", durationSeconds);
+    // Fire TV WebView requires manual resource cleanup after video ends
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
     onEnded();
   }, [screenToken, media.id, onEnded]);
 
@@ -158,6 +170,10 @@ function VideoPlayer({
     console.error("Video error for media:", media.id, media.filenameOriginal, error?.message, error?.code);
     if (!hasErrored.current) {
       hasErrored.current = true;
+      // Fire TV WebView requires manual resource cleanup
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
       sendPlaybackEvent(screenToken, media.id, "skip");
       onError();
     }
