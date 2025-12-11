@@ -161,68 +161,71 @@ class PairingActivity : Activity() {
     }
     
     private fun validateAndPair() {
-        try {
-            val screenId = screenIdInput.text.toString().trim()
-            
-            if (screenId.isEmpty()) {
-                showError("Please enter a Screen ID")
-                return
+        val screenId = screenIdInput.text.toString().trim()
+        Log.d(TAG, "validateAndPair called with screenId: $screenId")
+        
+        if (screenId.isEmpty()) {
+            showError("Please enter a Screen ID")
+            return
+        }
+        
+        // Validate screen ID format (alphanumeric, reasonable length)
+        if (!screenId.matches(Regex("^[a-zA-Z0-9_-]{3,50}$"))) {
+            showError("Invalid Screen ID format")
+            return
+        }
+        
+        // Start validation
+        setLoading(true)
+        showStatus("Connecting...")
+        hideError()
+        
+        // Use Thread for network call (guaranteed to work on all Fire TV)
+        Thread {
+            var responseCode = -1
+            try {
+                val apiUrl = "${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId"
+                Log.d(TAG, "Making API request to: $apiUrl")
+                
+                val url = URL(apiUrl)
+                val connection = url.openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                
+                responseCode = connection.responseCode
+                Log.d(TAG, "API response code: $responseCode")
+                connection.disconnect()
+            } catch (e: Exception) {
+                Log.e(TAG, "Network exception: ${e.message}", e)
             }
             
-            // Validate screen ID format (alphanumeric, reasonable length)
-            if (!screenId.matches(Regex("^[a-zA-Z0-9_-]{3,50}$"))) {
-                showError("Invalid Screen ID format")
-                return
-            }
-            
-            // Start validation
-            setLoading(true)
-            showStatus("Connecting...")
-            hideError()
-            
-            thread {
-                try {
-                    val url = URL("${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId")
-                    val connection = url.openConnection() as HttpURLConnection
-                    connection.requestMethod = "GET"
-                    connection.connectTimeout = 10000
-                    connection.readTimeout = 10000
-                    
-                    val responseCode = connection.responseCode
-                    connection.disconnect()
-                    
-                    handler.post {
-                        try {
-                            setLoading(false)
-                            
-                            if (responseCode == 200) {
-                                // Valid screen ID
-                                Log.d(TAG, "Screen validated successfully: $screenId")
-                                ScreenPreferences.setScreenId(this@PairingActivity, screenId)
-                                launchPlayerActivity()
-                            } else if (responseCode == 404) {
-                                showError("Screen not found. Check your Screen ID.")
-                            } else {
-                                showError("Connection error. Please try again.")
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error handling response: ${e.message}")
-                        }
+            // Handle response on UI thread
+            runOnUiThread {
+                setLoading(false)
+                
+                when (responseCode) {
+                    200 -> {
+                        Log.d(TAG, "Screen validated successfully: $screenId")
+                        ScreenPreferences.setScreenId(this@PairingActivity, screenId)
+                        Log.d(TAG, "Screen ID saved, launching PlayerActivity...")
+                        launchPlayerActivity()
                     }
-                } catch (e: Exception) {
-                    handler.post {
-                        try {
-                            setLoading(false)
-                            showError("Network error. Check your connection.")
-                        } catch (e2: Exception) {
-                            Log.e(TAG, "Error showing error: ${e2.message}")
-                        }
+                    404 -> {
+                        Log.d(TAG, "Screen not found: $screenId")
+                        showError("Screen not found. Check your Screen ID.")
+                    }
+                    -1 -> {
+                        Log.d(TAG, "Network error (no response)")
+                        showError("Network error. Check your connection.")
+                    }
+                    else -> {
+                        Log.d(TAG, "Unexpected response: $responseCode")
+                        showError("Connection error. Please try again.")
                     }
                 }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in validateAndPair: ${e.message}")
-        }
+        }.start()
     }
     
     private fun setLoading(loading: Boolean) {
@@ -271,13 +274,17 @@ class PairingActivity : Activity() {
     }
     
     private fun launchPlayerActivity() {
+        Log.d(TAG, "launchPlayerActivity called")
         try {
             val intent = Intent(this, PlayerActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            Log.d(TAG, "Starting PlayerActivity...")
             startActivity(intent)
+            Log.d(TAG, "PlayerActivity started, finishing PairingActivity")
             finish()
         } catch (e: Exception) {
-            Log.e(TAG, "Error launching PlayerActivity: ${e.message}")
+            Log.e(TAG, "CRITICAL: Failed to launch PlayerActivity: ${e.message}", e)
+            showError("Failed to launch player. Please try again.")
         }
     }
     
