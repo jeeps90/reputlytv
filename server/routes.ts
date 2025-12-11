@@ -1007,9 +1007,11 @@ export async function registerRoutes(
   });
 
   app.post("/api/objects/upload", isEditorOrAdmin, async (req, res) => {
+    console.log("Upload URL request - org:", req.session.organizationId, "user:", req.session.userId);
     try {
       const organizationId = req.session.organizationId;
       const { uploadURL, objectPath } = await objectStorageService.getObjectEntityUploadURL(organizationId);
+      console.log("Upload URL generated:", objectPath);
       return res.json({ uploadURL, objectPath });
     } catch (error: any) {
       console.error("Get upload URL error:", error);
