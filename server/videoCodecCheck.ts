@@ -91,15 +91,21 @@ export async function convertVideoForBrowser(
   inputPath: string,
   outputPath: string
 ): Promise<void> {
+  // Fire TV WebView compatible settings - stricter than Chrome
+  // Uses baseline profile, level 3.1, max 720p, 30fps, bitrate limits
   const args = [
     "-i", inputPath,
+    "-vf", "scale=1280:-2,fps=30",  // Max 720p, force 30fps
     "-c:v", "libx264",
-    "-profile:v", "main",
-    "-level", "4.0",
+    "-preset", "veryfast",
+    "-profile:v", "baseline",  // Baseline for max compatibility
+    "-level", "3.1",           // Level 3.1 for Fire TV
     "-pix_fmt", "yuv420p",
+    "-maxrate", "3000k",       // Bitrate limit for streaming
+    "-bufsize", "6000k",
     "-c:a", "aac",
     "-b:a", "128k",
-    "-movflags", "+faststart",
+    "-movflags", "+faststart", // Fast web streaming start
     "-y",
     outputPath
   ];
