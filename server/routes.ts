@@ -5,8 +5,10 @@ import bcrypt from "bcryptjs";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { checkVideoCompatibility, convertVideoForBrowser, type CodecCheckResult } from "./videoCodecCheck";
 import { stripeService } from "./stripeService";
 import { 
   sendWelcomeEmail, 
@@ -1058,6 +1060,120 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Confirm media error:", error);
       return res.status(500).json({ message: "Failed to confirm upload" });
+    }
+  });
+
+  // Video codec check - validates if a video file is browser-compatible
+  app.post("/api/media/check-codec", isEditorOrAdmin, async (req, res) => {
+    const { objectPath } = req.body;
+    if (!objectPath) {
+      return res.status(400).json({ message: "objectPath is required" });
+    }
+    
+    const tempDir = os.tmpdir();
+    const tempFile = path.join(tempDir, `codec-check-${nanoid()}.mp4`);
+    
+    try {
+      // Download file from storage to temp location
+      const file = await objectStorageService.getObjectEntityFile(objectPath);
+      const [exists] = await file.exists();
+      if (!exists) {
+        return res.status(404).json({ message: "File not found in storage" });
+      }
+      
+      // Download to temp file
+      await new Promise<void>((resolve, reject) => {
+        const writeStream = fs.createWriteStream(tempFile);
+        file.createReadStream()
+          .on("error", reject)
+          .pipe(writeStream)
+          .on("finish", resolve)
+          .on("error", reject);
+      });
+      
+      // Check codec compatibility
+      const result = await checkVideoCompatibility(tempFile);
+      
+      // Clean up temp file
+      fs.unlinkSync(tempFile);
+      
+      return res.json(result);
+    } catch (error: any) {
+      // Clean up temp file on error
+      if (fs.existsSync(tempFile)) {
+        fs.unlinkSync(tempFile);
+      }
+      console.error("Codec check error:", error);
+      return res.status(500).json({ message: error.message || "Failed to check video codec" });
+    }
+  });
+
+  // Video conversion - converts incompatible video to browser-safe format
+  app.post("/api/media/convert", isEditorOrAdmin, async (req, res) => {
+    const { objectPath, filename } = req.body;
+    const organizationId = req.session.organizationId;
+    
+    if (!objectPath || !filename) {
+      return res.status(400).json({ message: "objectPath and filename are required" });
+    }
+    
+    const tempDir = os.tmpdir();
+    const inputFile = path.join(tempDir, `convert-input-${nanoid()}.mp4`);
+    const outputFile = path.join(tempDir, `convert-output-${nanoid()}.mp4`);
+    
+    try {
+      // Download file from storage
+      const file = await objectStorageService.getObjectEntityFile(objectPath);
+      const [exists] = await file.exists();
+      if (!exists) {
+        return res.status(404).json({ message: "File not found in storage" });
+      }
+      
+      // Download to temp file
+      await new Promise<void>((resolve, reject) => {
+        const writeStream = fs.createWriteStream(inputFile);
+        file.createReadStream()
+          .on("error", reject)
+          .pipe(writeStream)
+          .on("finish", resolve)
+          .on("error", reject);
+      });
+      
+      console.log(`Converting video: ${filename}`);
+      
+      // Convert video
+      await convertVideoForBrowser(inputFile, outputFile);
+      
+      console.log(`Video conversion complete: ${filename}`);
+      
+      // Delete original from storage
+      await objectStorageService.deleteObject(objectPath);
+      
+      // Upload converted file back to storage with same path
+      const outputBuffer = fs.readFileSync(outputFile);
+      const newSize = fs.statSync(outputFile).size;
+      
+      // Re-upload to the same object path
+      await objectStorageService.uploadBuffer(objectPath, outputBuffer, "video/mp4");
+      
+      // Clean up temp files
+      fs.unlinkSync(inputFile);
+      fs.unlinkSync(outputFile);
+      
+      console.log(`Converted video uploaded: ${objectPath} (${newSize} bytes)`);
+      
+      return res.json({ 
+        success: true, 
+        message: "Video converted successfully",
+        newSize,
+      });
+    } catch (error: any) {
+      // Clean up temp files on error
+      if (fs.existsSync(inputFile)) fs.unlinkSync(inputFile);
+      if (fs.existsSync(outputFile)) fs.unlinkSync(outputFile);
+      
+      console.error("Video conversion error:", error);
+      return res.status(500).json({ message: error.message || "Failed to convert video" });
     }
   });
 

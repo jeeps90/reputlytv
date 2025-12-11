@@ -178,6 +178,32 @@ export class ObjectStorageService {
     }
   }
 
+  async uploadBuffer(objectPath: string, buffer: Buffer, contentType: string): Promise<void> {
+    if (!objectPath.startsWith("/objects/")) {
+      throw new Error("Invalid object path format");
+    }
+
+    const parts = objectPath.slice(1).split("/");
+    if (parts.length < 2) {
+      throw new Error("Invalid object path format");
+    }
+
+    const entityId = parts.slice(1).join("/");
+    let entityDir = this.getPrivateObjectDir();
+    if (!entityDir.endsWith("/")) {
+      entityDir = `${entityDir}/`;
+    }
+    const objectEntityPath = `${entityDir}${entityId}`;
+    const { bucketName, objectName } = parseObjectPath(objectEntityPath);
+    const bucket = objectStorageClient.bucket(bucketName);
+    const file = bucket.file(objectName);
+
+    await file.save(buffer, {
+      contentType,
+      resumable: false,
+    });
+  }
+
   async getPublicUrlForObject(objectPath: string): Promise<string> {
     const file = await this.getObjectEntityFile(objectPath);
     const [metadata] = await file.getMetadata();
