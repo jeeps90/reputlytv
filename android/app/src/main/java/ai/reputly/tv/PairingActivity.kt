@@ -51,8 +51,8 @@ class PairingActivity : Activity() {
     // Update checker for OTA updates
     private var updateChecker: UpdateChecker? = null
     
-    // Kiosk manager for admin access
-    private var kioskManager: KioskManager? = null
+    // FIRE TV SAFE: No KioskManager during pairing to avoid parental control PIN
+    // Kiosk mode only starts in PlayerActivity after pairing completes
     
     // Version tracker for OTA rollback safety
     private var versionTracker: VersionTracker? = null
@@ -104,11 +104,9 @@ class PairingActivity : Activity() {
             versionTracker = VersionTracker(this)
             versionTracker?.trackLaunch()
             
-            // FIRE TV SAFE: Don't start kiosk mode during pairing
-            // This allows BACK key to work normally, avoiding parental control PIN
-            // Kiosk mode will be started in PlayerActivity after pairing completes
-            kioskManager = KioskManager(this)
-            // kioskManager?.startKioskMode() // Disabled for Fire TV compatibility
+            // FIRE TV SAFE: NO kiosk mode during pairing
+            // KioskManager is NOT initialized to avoid any key interception
+            // Kiosk mode only starts in PlayerActivity after pairing completes
             
             // Initialize update checker and check for updates
             updateChecker = UpdateChecker(this)
