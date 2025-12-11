@@ -69,11 +69,14 @@ export function isBrowserCompatible(info: VideoCodecInfo): CodecCheckResult {
     reasons.push(`Audio codec '${info.audioCodec}' may cause issues (AAC recommended)`);
   }
   
-  // Check for High 10 or High 4:2:2 profiles which can cause issues
+  // Check for High profile variants which can cause issues in browsers
+  // Only Baseline and Main profiles are widely supported for web playback
   if (info.profile) {
-    const problematicProfiles = ["High 10", "High 4:2:2", "High 4:4:4"];
-    if (problematicProfiles.some(p => info.profile?.includes(p))) {
-      reasons.push(`H.264 profile '${info.profile}' may not play in all browsers`);
+    const safeProfiles = ["Baseline", "Main", "Constrained Baseline"];
+    const profileLower = info.profile.toLowerCase();
+    const isSafe = safeProfiles.some(p => profileLower.includes(p.toLowerCase()));
+    if (!isSafe) {
+      reasons.push(`H.264 profile '${info.profile}' may not play in all browsers (Baseline or Main profile recommended)`);
     }
   }
   
