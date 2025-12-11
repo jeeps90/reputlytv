@@ -195,6 +195,13 @@ function VideoPlayer({
     const video = e.currentTarget;
     const error = video.error;
     console.error("Video error for media:", media.id, media.filenameOriginal, error?.message, error?.code);
+    
+    // Fire TV WebView throws spurious error codes (null, 4) - ignore them
+    if (!error || error.code === null || error.code === 4) {
+      console.log("Ignoring Fire TV spurious error code:", error?.code);
+      return;
+    }
+    
     if (!hasErrored.current) {
       hasErrored.current = true;
       // Fire TV WebView requires manual resource cleanup
@@ -210,7 +217,10 @@ function VideoPlayer({
     <video
       ref={videoRef}
       src={url}
-      className="absolute inset-0 w-full h-full object-contain bg-black"
+      className="absolute inset-0 w-full h-full object-contain"
+      style={{ backgroundColor: '#000000' }}
+      width={1920}
+      height={1080}
       autoPlay
       muted
       playsInline
