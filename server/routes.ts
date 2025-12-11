@@ -1929,9 +1929,10 @@ export async function registerRoutes(
       );
 
       res.json({ url: session.url });
-    } catch (error) {
-      console.error("Create checkout session error:", error);
-      res.status(500).json({ message: "Failed to create checkout session" });
+    } catch (error: any) {
+      console.error("Create checkout session error:", error?.message || error);
+      console.error("Full error:", JSON.stringify(error, null, 2));
+      res.status(500).json({ message: "Failed to create checkout session", error: error?.message });
     }
   });
 
