@@ -1,0 +1,215 @@
+Below is a clean, production-ready Replit Agent command you can paste directly into Replit to implement:
+
+✅ Automatic Video Codec Validation
+
+✅ Warnings for unsupported formats
+
+✅ Optional FFmpeg auto-conversion (server-side)
+
+✅ Ensures only browser-safe H.264 + AAC MP4 files are accepted
+
+⸻
+
+⭐ Replit Agent Command — Add Video Codec Checker + Auto Conversion
+
+Paste this entire block into Replit:
+
+# ===============================
+# TASK: Implement video codec validation + optional auto-conversion
+# FEATURES:
+# 1. When a user uploads a video:
+#    - Use ffprobe to detect codecs
+#    - Accept instantly if (video = H.264 Baseline/Main/High + pixel format yuv420p) AND (audio = AAC)
+#    - Otherwise warn user + allow "Auto Convert" (server-side FFmpeg re-encode)
+# 2. After conversion, replace original uploaded file and update DB record.
+# 3. Ensure converted files use:
+#         H.264 (libx264), profile main, level 4.0, yuv420p
+#         AAC audio
+#         faststart enabled for streaming
+# ===============================
+
+# --- Step 1: Ensure ffmpeg + ffprobe existence in environment ---
+# Add a utility wrapper to run ffprobe and parse JSON output.
+
+Create file: utils/videoCodecCheck.js
+-------------------------------------
+const { exec } = require("child_process");
+
+exports.getVideoCodecInfo = async (filePath) => {
+  return new Promise((resolve, reject) => {
+    exec(
+      `ffprobe -v quiet -print_format json -show_streams "${filePath}"`,
+      (err, stdout) => {
+        if (err) return reject(err);
+        try {
+          const json = JSON.parse(stdout);
+          const videoStream = json.streams.find(s => s.codec_type === "video");
+          const audioStream = json.streams.find(s => s.codec_type === "audio");
+          resolve({
+            videoCodec: videoStream?.codec_name || null,
+            pixFmt: videoStream?.pix_fmt || null,
+            profile: videoStream?.profile || null,
+            audioCodec: audioStream?.codec_name || null
+          });
+        } catch (e) {
+          reject(e);
+        }
+      }
+    );
+  });
+};
+
+
+# --- Step 2: Integrate codec-check into media upload endpoint ---
+# Modify POST /api/upload-media (or wherever uploads are processed)
+
+Edit file: routes/media.js (or existing upload route)
+-----------------------------------------------------
+const { exec } = require("child_process");
+const { getVideoCodecInfo } = require("../utils/videoCodecCheck");
+
+const isBrowserSafe = (info) => {
+  return (
+    info.videoCodec === "h264" &&
+    ["yuv420p"].includes(info.pixFmt) &&
+    info.audioCodec === "aac"
+  );
+};
+
+router.post("/upload", upload.single("file"), async (req, res) => {
+  const file = req.file;
+
+  // If non-video, skip check
+  if (!file.mimetype.startsWith("video/")) {
+    return res.json({ success: true, skip: true });
+  }
+
+  try {
+    const info = await getVideoCodecInfo(file.path);
+
+    if (isBrowserSafe(info)) {
+      return res.json({ success: true, compatible: true });
+    }
+
+    // If incompatible → return warning + require user confirmation
+    return res.json({
+      success: true,
+      compatible: false,
+      reason: info,
+      message:
+        "This video uses an unsupported codec. Click 'Auto Convert' to fix.",
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, message: "Codec check failed." });
+  }
+});
+
+
+# --- Step 3: Add Auto-Conversion API endpoint ---
+# This will re-encode the uploaded video using FFmpeg.
+
+Add new endpoint: /api/convert-video
+-------------------------------------
+router.post("/convert-video", async (req, res) => {
+  const { filePath } = req.body;
+
+  const output = filePath.replace(".mp4", "_converted.mp4");
+
+  const cmd = `ffmpeg -i "${filePath}" \
+    -c:v libx264 -profile:v main -level 4.0 -pix_fmt yuv420p \
+    -c:a aac -movflags +faststart \
+    "${output}" -y`;
+
+  exec(cmd, (err) => {
+    if (err) {
+      console.error(err);
+      return res.status(500).json({
+        success: false,
+        message: "Auto conversion unsuccessful.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      convertedPath: output,
+      message: "Video converted successfully!",
+    });
+  });
+});
+
+
+# --- Step 4: Update front-end UI for warning + conversion button ---
+# Modify the media upload modal/form to:
+#   - Show warning message if incompatible
+#   - Show “Auto Convert” button
+#   - Replace original file with converted file after success
+
+Add JS logic in your media upload UI (media.js)
+-----------------------------------------------
+if (!result.compatible) {
+  showWarningBanner(result.message);
+
+  document.getElementById("autoConvertBtn").onclick = async () => {
+    const convertRes = await fetch("/api/convert-video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filePath: uploadedFilePath }),
+    }).then(r => r.json());
+
+    if (convertRes.success) {
+      alert("Video successfully converted!");
+      finalizeUpload(convertRes.convertedPath);
+    }
+  };
+}
+
+
+# --- Step 5: Ensure final file saved in DB is always the safe MP4 ---
+# Update wherever thumbnails/media records are created.
+
+Add to database write logic:
+----------------------------
+if (convertedPath) {
+  saveFile(convertedPath);
+} else {
+  saveFile(originalPath);
+}
+
+
+# --- Step 6: Optional future improvement (prepare it) ---
+# Add transcoding queue or worker so large files convert asynchronously.
+
+# END OF COMMAND
+# ===============================
+
+
+⸻
+
+✅ What this upgrade gives you
+
+1. Prevents black-screen issues
+
+Only browser-safe MP4s (H.264 + AAC) are allowed.
+
+2. Fixes customer uploads automatically
+
+Most users will upload HEVC (H.265) without knowing — auto-conversion solves it.
+
+3. Professional-grade digital signage backend
+
+This is how top platforms (OptiSigns, Yodeck, Screenly) handle media.
+
+⸻
+
+⭐ Would you like me to also add:
+
+✔ Background job queue for large video conversions
+
+✔ Progress bar for conversion
+
+✔ Automatic thumbnail generation
+
+✔ Pre-flight validation before upload (client-side)
+
+Just tell me “add queue system” or “add conversion progress”, and I’ll deliver the full Replit command.
