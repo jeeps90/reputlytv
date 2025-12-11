@@ -76,15 +76,23 @@ class PairingActivity : Activity() {
                 return
             }
             
-            // Keep screen on
+            // Keep screen on (Fire TV safe - no FLAG_SHOW_WHEN_LOCKED or FLAG_TURN_SCREEN_ON)
             try {
                 window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                // Clear any restrictive flags that might trigger parental control
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
             } catch (e: Exception) {
-                Log.e(TAG, "Error setting keep screen on: ${e.message}")
+                Log.e(TAG, "Error setting window flags: ${e.message}")
             }
             
-            // Setup fullscreen (after UI is visible)
-            setupFullscreen()
+            // FIRE TV SAFE: Delay fullscreen setup to avoid parental control trigger
+            // Apply immersive mode after a short delay, not during onCreate
+            handler.postDelayed({
+                if (!isFinishing) {
+                    setupFullscreen()
+                }
+            }, 1500)
             
             // Bind views
             bindViews()
@@ -96,9 +104,11 @@ class PairingActivity : Activity() {
             versionTracker = VersionTracker(this)
             versionTracker?.trackLaunch()
             
-            // Initialize kiosk manager and start kiosk mode
+            // FIRE TV SAFE: Don't start kiosk mode during pairing
+            // This allows BACK key to work normally, avoiding parental control PIN
+            // Kiosk mode will be started in PlayerActivity after pairing completes
             kioskManager = KioskManager(this)
-            kioskManager?.startKioskMode()
+            // kioskManager?.startKioskMode() // Disabled for Fire TV compatibility
             
             // Initialize update checker and check for updates
             updateChecker = UpdateChecker(this)
@@ -313,9 +323,7 @@ class PairingActivity : Activity() {
     // Handle DPAD navigation
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // Let KioskManager track key presses for admin unlock
-            kioskManager?.onKeyDown(keyCode, event)
-            
+            // FIRE TV SAFE: No kiosk manager interception during pairing
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER -> {
@@ -333,14 +341,12 @@ class PairingActivity : Activity() {
     
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // Let KioskManager check for admin unlock sequences
-            if (kioskManager?.onKeyUp(keyCode, event) == true) {
-                return true // KioskManager handled the event
-            }
-            
-            // Block back button in kiosk mode
+            // FIRE TV SAFE: Allow BACK key to work normally during pairing
+            // No kiosk manager interception during pairing phase
             if (keyCode == KeyEvent.KEYCODE_BACK) {
-                return true // Consume the back button
+                Log.d(TAG, "Back pressed - allowing normal exit")
+                finish()
+                return true
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error in onKeyUp: ${e.message}")
@@ -349,12 +355,14 @@ class PairingActivity : Activity() {
     }
     
     /**
-     * Override onBackPressed to block accidental exits in kiosk mode
+     * FIRE TV SAFE: Allow back button to work normally during pairing
+     * This prevents parental control PIN trigger from blocked exit detection
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Block back button completely - admin must use PIN to exit
-        Log.d(TAG, "Back pressed - blocked in kiosk mode")
+        Log.d(TAG, "Back pressed - allowing normal exit")
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
     
     override fun onDestroy() {

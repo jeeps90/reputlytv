@@ -31,6 +31,7 @@
         android:banner="@drawable/banner">
 
         <!-- Pairing activity - ONLY launcher activity -->
+        <!-- FIRE TV: LEANBACK_LAUNCHER needed for Fire TV home screen visibility -->
         <activity
             android:name=".PairingActivity"
             android:exported="true"
@@ -39,7 +40,7 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.ReputlyTV.Fullscreen">
             
-            <!-- Single intent-filter with BOTH launcher categories for Fire TV compatibility -->
+            <!-- Both LAUNCHER categories for Fire TV home screen visibility -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -58,7 +59,12 @@
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.ReputlyTV.Fullscreen" />
 
-        <!-- Boot receiver for auto-start -->
+        <!-- 
+            BOOT RECEIVER DISABLED for Fire TV compatibility
+            Fire TV triggers parental control PIN when apps auto-start on boot
+            Auto-start can be re-enabled after user explicitly approves the app
+        -->
+        <!--
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -69,6 +75,7 @@
                 <action android:name="android.intent.action.REBOOT" />
             </intent-filter>
         </receiver>
+        -->
 
         <!-- FileProvider for APK installation on Android 7+ -->
         <provider

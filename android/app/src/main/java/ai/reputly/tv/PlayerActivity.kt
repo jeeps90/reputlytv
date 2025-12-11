@@ -136,12 +136,14 @@ class PlayerActivity : Activity() {
             // Update screen ID displays
             updateScreenIdDisplays()
 
-            // Keep screen on
+            // FIRE TV SAFE: Keep screen on but don't use restrictive flags
+            // FLAG_TURN_SCREEN_ON, FLAG_DISMISS_KEYGUARD, FLAG_SHOW_WHEN_LOCKED trigger parental control
             try {
                 window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                window?.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-                window?.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
-                window?.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+                // Clear any restrictive flags that might trigger parental control PIN
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
             } catch (e: Exception) {
                 Log.e(TAG, "Error setting window flags: ${e.message}")
             }
@@ -149,8 +151,12 @@ class PlayerActivity : Activity() {
             // Acquire wake lock
             acquireWakeLock()
 
-            // Setup fullscreen (after UI is visible)
-            setupFullscreen()
+            // FIRE TV SAFE: Delay fullscreen setup to avoid parental control trigger
+            handler.postDelayed({
+                if (!isActivityDestroyed && screenId.isNotEmpty()) {
+                    setupFullscreen()
+                }
+            }, 1500)
 
             // Register network callback
             registerNetworkCallback()
@@ -611,7 +617,8 @@ class PlayerActivity : Activity() {
             // Let KioskManager track key presses for admin unlock
             kioskManager?.onKeyDown(keyCode, event)
             
-            // Block back button in kiosk mode
+            // KIOSK MODE: Block back button in player (user has already committed)
+            // Long press detection for admin access
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (backPressStartTime == 0L) {
                     backPressStartTime = System.currentTimeMillis()
@@ -631,16 +638,16 @@ class PlayerActivity : Activity() {
                 return true // KioskManager handled the event
             }
             
-            // Handle long press on back button for reset
+            // KIOSK MODE: Handle long press on back button for admin access
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 val pressDuration = System.currentTimeMillis() - backPressStartTime
                 backPressStartTime = 0L
                 
                 if (pressDuration >= longPressThreshold) {
-                    // Show admin PIN dialog instead of direct reset
+                    // Show admin PIN dialog for long press
                     kioskManager?.showAdminPinDialog()
                 }
-                return true // Always consume back button
+                return true // Always consume back button in kiosk mode
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onKeyUp: ${e.message}")
@@ -649,12 +656,13 @@ class PlayerActivity : Activity() {
     }
     
     /**
-     * Override onBackPressed to block accidental exits in kiosk mode
+     * KIOSK MODE: Block back button in player activity
+     * Admin must use PIN (long press back 5 seconds) to exit
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Block back button completely - admin must use PIN to exit
-        Log.d(TAG, "Back pressed - blocked in kiosk mode")
+        // Block back button - admin must use PIN to exit
+        Log.d(TAG, "Back pressed - blocked in kiosk mode (use long press for admin)")
     }
 
     override fun onResume() {

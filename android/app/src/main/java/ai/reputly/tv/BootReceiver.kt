@@ -9,7 +9,13 @@ import android.util.Log
 /**
  * BootReceiver - Launches the app automatically when device boots
  * 
- * Features:
+ * FIRE TV SAFE: This receiver is DISABLED in AndroidManifest.xml
+ * Fire TV triggers parental control PIN when apps auto-start on boot.
+ * 
+ * The receiver is kept as a no-op to prevent crashes if accidentally re-enabled.
+ * To enable auto-start, user must explicitly approve the app first.
+ * 
+ * Original features (disabled):
  * - Listens for BOOT_COMPLETED and related intents
  * - Starts KioskWatchdogService for app recovery
  * - Launches appropriate activity based on pairing state
@@ -19,11 +25,19 @@ class BootReceiver : BroadcastReceiver() {
     
     companion object {
         private const val TAG = "BootReceiver"
+        // Set to false to disable auto-start (Fire TV safe mode)
+        private const val AUTO_START_ENABLED = false
     }
     
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         Log.d(TAG, "BootReceiver triggered with action: $action")
+        
+        // FIRE TV SAFE: Don't auto-start to avoid parental control PIN
+        if (!AUTO_START_ENABLED) {
+            Log.d(TAG, "Auto-start disabled for Fire TV compatibility")
+            return
+        }
         
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||

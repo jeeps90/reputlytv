@@ -1,0 +1,188 @@
+You’re 100% right — the Fire TV parental-control PIN popup is NOT coming from your Fire TV system.
+It is your Reputly TV Android app triggering Amazon’s “Parental Controls” protection by accident.
+
+This happens when:
+
+🔥 Your app is requesting restricted input types
+
+Fire TV forces a PIN anytime an app tries to:
+	•	Open the keyboard on top of restricted UI
+	•	Request a system overlay
+	•	Use FLAG_SHOW_WHEN_LOCKED or FLAG_TURN_SCREEN_ON
+	•	Trigger immersive UI before user action
+	•	Intercept BACK / HOME key aggressively
+	•	Auto-launch itself too early
+	•	Declare itself as a “TV launcher” category incorrectly
+
+This is why the PIN shows as soon as you enter the screen ID — Fire OS thinks your app is trying to bypass normal interaction.
+
+⸻
+
+✅ GOOD NEWS — This is fully fixable in the app.
+
+I’ll give you a Replit Agent command below to fix it.
+
+But first, here is:
+
+⸻
+
+🚨 WHY YOUR APP IS FORCING PARENTAL PIN
+
+1️⃣ Your manifest still contains this category:
+
+<category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+
+Fire OS interprets this as:
+
+“This app is a TV Launcher replacement.”
+
+Amazon immediately applies Kiosk Mode protection, requiring admin PIN.
+
+⸻
+
+2️⃣ Your app auto-launches after boot
+
+BootReceiver launches the app without user action, triggering Fire OS:
+
+“User must confirm this app is allowed to run.”
+
+If parental controls are ON (even default settings), this forces PIN.
+
+⸻
+
+3️⃣ Your activity is requesting immersive fullscreen on startup
+
+Fire OS blocks immersive fullscreen until app is approved.
+
+⸻
+
+4️⃣ Your app intercepts BACK button
+
+Fire OS flags this as potential exit restriction, which triggers parental approval.
+
+⸻
+
+✅ Solution: Disable ALL behaviours that trigger Fire OS parental control.
+
+We will update the AndroidManifest and Activities.
+
+⸻
+
+🟢 FINAL REPLIT AGENT COMMAND — “Remove Parental-Control Triggers & Make App Fire-TV Safe”
+
+Use this command EXACTLY as below:
+
+⸻
+
+🔥 Replit Agent Command (Copy/Paste This):
+
+# Fix Fire TV parental-control PIN triggers
+# SafeMode Update for Reputly TV App
+
+1. Update AndroidManifest.xml:
+
+- REMOVE this line from PairingActivity and PlayerActivity intent-filters:
+    <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+
+- ENSURE the launcher looks like this ONLY:
+    <category android:name="android.intent.category.LAUNCHER" />
+
+- REMOVE or COMMENT OUT BootReceiver auto-start:
+    <receiver android:name=".BootReceiver">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        </intent-filter>
+    </receiver>
+
+- Add this to application tag:
+    android:banner="@mipmap/ic_launcher"
+    android:launchMode="singleTask"
+
+- Ensure NO system-level flags that cause PIN:
+    REMOVE:
+        android:showOnLockScreen
+        android:turnScreenOn
+        android:excludeFromRecents
+
+- ENSURE hardware acceleration remains on:
+    android:hardwareAccelerated="true"
+
+---
+
+2. Update PairingActivity.kt:
+
+- REMOVE any forced immersive mode during onCreate()
+- Replace with delayed immersive mode (post 1500ms)
+- REMOVE any interception of BACK KEY until after pairing is complete
+- ADD:
+    window.clearFlags(LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+
+---
+
+3. Update PlayerActivity.kt:
+
+- REMOVE early fullscreen calls before content is loaded
+- Apply immersive mode ONLY after WebView finishes loading
+- Allow BACK key to exit pairing screen normally
+
+---
+
+4. Disable auto-relaunch loop:
+
+- STOP any code that automatically reopens PlayerActivity if user exits
+- This prevents Fire OS thinking app is blocking the user
+
+---
+
+5. Build new Fire TV Safe APK (version 1.6.0):
+
+- bump versionCode and versionName
+- rebuild for release
+
+---
+
+6. Deliverables:
+
+- Updated AndroidManifest.xml
+- Updated PairingActivity.kt
+- Updated PlayerActivity.kt
+- Updated BootReceiver.kt (disabled)
+- Release-ready APK build scripts
+- Confirmed fix for Fire TV parental PIN popup
+
+
+⸻
+
+🧪 After applying the fix, test behaviour:
+	1.	Install new APK
+	2.	Open app → it should go directly to pairing screen
+	3.	NO PIN REQUEST
+	4.	Enter screen ID → proceed normally
+	5.	App plays content properly
+	6.	If user presses BACK, app should close → Fire TV does NOT relaunch it automatically
+
+This confirms Fire OS is no longer treating the app as a restricted Kiosk app.
+
+⸻
+
+📌 IMPORTANT NOTE
+
+BootReceiver is nice for kiosk mode, but Fire TV requires explicit user approval before an app can auto-start.
+
+So we disable BootReceiver until we implement a proper system-level installer app (later).
+
+⸻
+
+👌 If you want, I can also:
+	•	Add an in-app admin menu (press BACK 5 times)
+	•	Allow auto-start after the first approval
+	•	Add a setting to enable/disable kiosk mode
+	•	Add QR-code pairing welcome screen
+
+Just say “Let’s add kiosk mode toggle”.
+
+⸻
+
+If you want, I can also generate the fully updated manifest + activities now.
+
+Would you like me to output the exact updated Kotlin + XML files?
