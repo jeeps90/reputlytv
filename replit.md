@@ -27,7 +27,12 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
 - **Multi-Tenancy:** Organization-based isolation for data and user access, with role-based access control (Admin, Editor, Viewer).
 - **Analytics:** Tracks playback events (start, complete, duration) and screen status, providing dashboard metrics like total screens, media library size, playback events, and top-performing content.
 - **Email System:** Integration with SendGrid for transactional emails (welcome, password reset, subscription notifications) with Reputly branding.
-- **Android TV App:** A Kotlin-based WebView wrapper for Android TV, Fire TV, and tablets, providing a production-grade kiosk mode with auto-start, screen-awake functionality, OTA updates, and QR code pairing. Features a secure admin menu with PIN protection for device management.
+- **Android TV App (v1.7.1):** A Kotlin-based WebView wrapper for Android TV, Fire TV, and tablets. Fire TV Parental Control compliant - kiosk mode, fullscreen, and software rendering are delayed until AFTER page loads to avoid PIN triggers. Features include:
+  - **Two-phase kiosk**: PairingActivity allows normal navigation (BACK exits normally), PlayerActivity enforces kiosk mode after page load
+  - **Delayed restrictions**: Kiosk mode, software layer, and immersive fullscreen only activate in onPageFinished callback
+  - **OTA updates**: Over-the-air APK updates with version tracking and rollback safety
+  - **Admin access**: PIN-protected admin menu via 5-second BACK long-press or secret key sequence
+  - **Video compatibility**: Hardware acceleration enabled in manifest, software layer on WebView for Fire TV video decoding
 
 ### System Design Choices
 

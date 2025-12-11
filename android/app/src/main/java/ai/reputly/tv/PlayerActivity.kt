@@ -88,6 +88,9 @@ class PlayerActivity : Activity() {
     // Kiosk manager for admin access
     private var kioskManager: KioskManager? = null
     
+    // FIRE TV SAFE: Kiosk mode only enabled AFTER page loads
+    private var kioskEnabled = false
+    
     // Version tracker for OTA rollback safety
     private var versionTracker: VersionTracker? = null
     
@@ -151,12 +154,8 @@ class PlayerActivity : Activity() {
             // Acquire wake lock
             acquireWakeLock()
 
-            // FIRE TV SAFE: Delay fullscreen setup to avoid parental control trigger
-            handler.postDelayed({
-                if (!isActivityDestroyed && screenId.isNotEmpty()) {
-                    setupFullscreen()
-                }
-            }, 1500)
+            // FIRE TV SAFE: Do NOT setup fullscreen here - delay until page loads
+            // This prevents parental control PIN trigger
 
             // Register network callback
             registerNetworkCallback()
@@ -165,9 +164,10 @@ class PlayerActivity : Activity() {
             versionTracker = VersionTracker(this)
             versionTracker?.trackLaunch()
             
-            // Initialize kiosk manager and start kiosk mode
+            // FIRE TV SAFE: Initialize kiosk manager but DON'T start kiosk mode yet
+            // Kiosk mode will be enabled AFTER page loads to avoid parental control PIN
             kioskManager = KioskManager(this)
-            kioskManager?.startKioskMode()
+            // kioskManager?.startKioskMode() is called in onPageFinished
             
             // Initialize update checker and check for updates
             updateChecker = UpdateChecker(this)
@@ -351,10 +351,10 @@ class PlayerActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun WebView.configureWebView() {
-        // FIRE TV VIDEO FIX: Use SOFTWARE layer to fix video black screen
-        // This forces CPU rendering which resolves compositor conflicts on Fire TV
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        Log.d(TAG, "WebView layer type set to SOFTWARE for video compatibility")
+        // FIRE TV SAFE: Do NOT set software layer here - delay until page loads
+        // Setting it too early triggers parental control PIN
+        // setLayerType will be called in onPageFinished
+        Log.d(TAG, "WebView configured - software layer will be set after page loads")
         
         settings.apply {
             javaScriptEnabled = true
@@ -414,6 +414,20 @@ class PlayerActivity : Activity() {
                         Log.d(TAG, "Page finished loading: $url")
                         hideReconnectOverlay()
                         hideLoadingOverlay()
+                        
+                        // FIRE TV SAFE: Now that page has loaded, enable kiosk mode
+                        // This is AFTER user interaction (pairing), so it won't trigger PIN
+                        if (!kioskEnabled) {
+                            Log.d(TAG, "Enabling kiosk mode after page load")
+                            kioskEnabled = true
+                            kioskManager?.startKioskMode()
+                            
+                            // Set software layer for video compatibility
+                            view?.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                            Log.d(TAG, "Software layer set after page load")
+                        }
+                        
+                        // Setup fullscreen after page loads
                         setupFullscreen()
                     }
                 } catch (e: Exception) {
@@ -614,16 +628,19 @@ class PlayerActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // Let KioskManager track key presses for admin unlock
-            kioskManager?.onKeyDown(keyCode, event)
-            
-            // KIOSK MODE: Block back button in player (user has already committed)
-            // Long press detection for admin access
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                if (backPressStartTime == 0L) {
-                    backPressStartTime = System.currentTimeMillis()
+            // FIRE TV SAFE: Only intercept keys when kiosk mode is enabled
+            if (kioskEnabled) {
+                // Let KioskManager track key presses for admin unlock
+                kioskManager?.onKeyDown(keyCode, event)
+                
+                // KIOSK MODE: Block back button in player (user has already committed)
+                // Long press detection for admin access
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (backPressStartTime == 0L) {
+                        backPressStartTime = System.currentTimeMillis()
+                    }
+                    return true // Consume the event, preventing exit
                 }
-                return true // Consume the event, preventing exit
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onKeyDown: ${e.message}")
@@ -633,21 +650,24 @@ class PlayerActivity : Activity() {
     
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // Let KioskManager check for admin unlock sequences
-            if (kioskManager?.onKeyUp(keyCode, event) == true) {
-                return true // KioskManager handled the event
-            }
-            
-            // KIOSK MODE: Handle long press on back button for admin access
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                val pressDuration = System.currentTimeMillis() - backPressStartTime
-                backPressStartTime = 0L
-                
-                if (pressDuration >= longPressThreshold) {
-                    // Show admin PIN dialog for long press
-                    kioskManager?.showAdminPinDialog()
+            // FIRE TV SAFE: Only intercept keys when kiosk mode is enabled
+            if (kioskEnabled) {
+                // Let KioskManager check for admin unlock sequences
+                if (kioskManager?.onKeyUp(keyCode, event) == true) {
+                    return true // KioskManager handled the event
                 }
-                return true // Always consume back button in kiosk mode
+                
+                // KIOSK MODE: Handle long press on back button for admin access
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    val pressDuration = System.currentTimeMillis() - backPressStartTime
+                    backPressStartTime = 0L
+                    
+                    if (pressDuration >= longPressThreshold) {
+                        // Show admin PIN dialog for long press
+                        kioskManager?.showAdminPinDialog()
+                    }
+                    return true // Always consume back button in kiosk mode
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onKeyUp: ${e.message}")
@@ -656,20 +676,28 @@ class PlayerActivity : Activity() {
     }
     
     /**
-     * KIOSK MODE: Block back button in player activity
+     * KIOSK MODE: Block back button in player activity (only when enabled)
      * Admin must use PIN (long press back 5 seconds) to exit
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Block back button - admin must use PIN to exit
-        Log.d(TAG, "Back pressed - blocked in kiosk mode (use long press for admin)")
+        // FIRE TV SAFE: Only block when kiosk is enabled
+        if (kioskEnabled) {
+            Log.d(TAG, "Back pressed - blocked in kiosk mode (use long press for admin)")
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         try {
             if (screenId.isEmpty()) return
-            setupFullscreen()
+            // FIRE TV SAFE: Only setup fullscreen if kiosk is enabled
+            if (kioskEnabled) {
+                setupFullscreen()
+            }
             webView?.onResume()
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onResume: ${e.message}")
