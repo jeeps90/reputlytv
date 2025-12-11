@@ -692,15 +692,22 @@ class PlayerActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Log.d(TAG, "=== PlayerActivity onResume ===")
         try {
-            if (screenId.isEmpty()) return
+            Log.d(TAG, "Screen ID: $screenId, kioskEnabled: $kioskEnabled")
+            if (screenId.isEmpty()) {
+                Log.d(TAG, "Screen ID empty, returning")
+                return
+            }
             // FIRE TV SAFE: Only setup fullscreen if kiosk is enabled
             if (kioskEnabled) {
+                Log.d(TAG, "Setting up fullscreen (kiosk enabled)")
                 setupFullscreen()
             }
             webView?.onResume()
+            Log.d(TAG, "WebView resumed")
         } catch (e: Exception) {
-            Log.e(TAG, "Exception in onResume: ${e.message}")
+            Log.e(TAG, "Exception in onResume: ${e.message}", e)
         }
     }
 

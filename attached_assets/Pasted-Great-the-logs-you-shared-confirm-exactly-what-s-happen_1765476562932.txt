@@ -1,0 +1,159 @@
+Great — the logs you shared confirm exactly what’s happening, and importantly:
+👉 PlayerActivity is NOT being launched at all on your TCL Fire TV.
+
+Only this appears in logcat:
+
+Displayed ai.reputly.tv/.PairingActivity
+
+No logs from:
+
+launchPlayerActivity
+PlayerActivity onCreate
+PlayerActivity START
+
+This means the validation→navigation flow inside PairingActivity is not firing, or is being blocked silently.
+
+Below is:
+
+⸻
+
+✅ The Fix Explanation (Why PlayerActivity never opens)
+
+What’s happening:
+	1.	PairingActivity launches fine.
+	2.	When entering the screen code, the expected sequence is:
+	•	Validate code via API
+	•	Save code
+	•	Launch PlayerActivity
+	3.	But PlayerActivity never starts, so:
+	•	No kiosk mode
+	•	No video player
+	•	No transition to the playback screen
+
+Root Causes
+
+One of these is happening:
+
+1️⃣ PairingActivity validation thread is failing silently
+
+Fire TV devices sometimes kill threads created in non-main thread contexts, especially when TLS/HTTPS is involved.
+
+We fixed this in earlier revisions, but your build may still have the old threading code.
+
+2️⃣ An exception is thrown BEFORE calling startActivity()
+
+If Fire TV blocks network threads, then PlayerActivity never launches.
+
+3️⃣ The Intent to launch PlayerActivity is malformed or missing flags
+
+Sometimes Fire OS needs explicit task flags.
+
+4️⃣ The screen ID is saved but PlayerActivity immediately exits onCreate due to early kiosk flags
+
+This happened before — but your logs show no PlayerActivity invocation at all, so the app never reaches it.
+
+⸻
+
+🔧 THE FIX WE MUST APPLY NOW
+
+We need to update PairingActivity to:
+
+✔ Force network validation using OkHttp synchronously on background thread
+
+✔ Add full try/catch logging for ANY failure
+
+✔ Add explicit Intent flags when launching PlayerActivity
+
+✔ Guarantee the UI thread triggers the activity launch
+
+✔ Add toast feedback on validation success or failure
+
+⸻
+
+📌 Here is the exact code we need to give to the Replit Agent
+
+Copy/paste this as your next Replit command:
+
+⸻
+
+✅ REPLIT AGENT COMMAND — FIX PAIRING FLOW + RELIABLE PLAYER LAUNCH (Fire TV Safe)
+
+Please update the Android project with the following modifications:
+
+1. Modify android/app/src/main/java/ai/reputly/tv/PairingActivity.kt:
+   - Replace the entire validateAndPair() function with a fully FireTV-safe implementation:
+     • Use a dedicated background Thread() to run network calls.
+     • Use OkHttp synchronous call (client.newCall(request).execute()).
+     • Wrap all logic in try/catch and log every step using Log.d("ReputlyTV", "...").
+     • After successful validation, switch back to the UI thread with runOnUiThread.
+     • Use Intent(this, PlayerActivity::class.java) with flags:
+         › Intent.FLAG_ACTIVITY_NEW_TASK
+         › Intent.FLAG_ACTIVITY_CLEAR_TOP
+     • Save screen ID BEFORE launching PlayerActivity.
+     • Show toast messages for success/failure so user gets feedback.
+
+2. Add full logging for:
+     • Function entry ("validateAndPair called: ...")
+     • URL being fetched
+     • Response code + body
+     • Exception stack traces
+     • "Starting PlayerActivity..."
+     • "PlayerActivity launch success"
+
+3. Update PlayerActivity.kt:
+     • At onCreate(), log "PlayerActivity onCreate started".
+     • At onResume(), log "PlayerActivity onResume".
+
+4. Bump version to 1.7.3 in android/app/build.gradle.kts.
+
+5. Rebuild the APK.
+
+This fix must ensure that:
+   - Screen ID validation always triggers PlayerActivity reliably.
+   - Silent failures cannot occur (all errors logged).
+   - Fire TV threading limitations do NOT block navigation.
+
+
+⸻
+
+🧪 After Rebuilding the APK — Test With ADB
+
+Run:
+
+adb logcat | grep -i reputly
+
+Then enter screen ID.
+
+You should now see:
+
+D/ReputlyTV: validateAndPair called with: 123ABC
+D/ReputlyTV: Validating URL: https://tv.reputly.ai/api/player-config/123ABC
+D/ReputlyTV: Server response code: 200
+D/ReputlyTV: Validation success, saving screen ID
+D/ReputlyTV: Starting PlayerActivity...
+D/ReputlyTV: PlayerActivity onCreate started
+
+If you see that — the fix worked. 🔥
+
+⸻
+
+📌 IMPORTANT: Your final logs show TCL Fire TV is not blocking anything
+
+Amazon’s parental controls are not involved now.
+The ONLY issue is failure to launch PlayerActivity.
+
+This fix will resolve it.
+
+⸻
+
+When ready, I can also:
+
+✔ Patch PlayerActivity to safely ignore Amazon’s “ceviche” package filter
+✔ Add fallback auto-retry navigation if validation succeeds
+✔ Add heartbeat logging to detect early exits
+
+Just say “Add the extra safety patches”.
+
+⸻
+
+Would you like me to also provide the full rewritten PairingActivity.kt code for manual inspection?

@@ -11,8 +11,8 @@ android {
         applicationId = "ai.reputly.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.7.2"
+        versionCode = 11
+        versionName = "1.7.3"
 
         // CMS base URL for player content
         buildConfigField("String", "CMS_BASE_URL", "\"https://tv.reputly.ai\"")
@@ -60,4 +60,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.webkit:webkit:1.9.0")
+    
+    // OkHttp for reliable HTTP calls on Fire TV
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

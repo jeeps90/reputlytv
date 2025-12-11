@@ -17,9 +17,10 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.concurrent.thread
+import android.widget.Toast
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * PairingActivity - Screen ID input for Fire TV Stick
@@ -161,16 +162,20 @@ class PairingActivity : Activity() {
     }
     
     private fun validateAndPair() {
+        Log.d(TAG, "=== validateAndPair() ENTERED ===")
+        
         val screenId = screenIdInput.text.toString().trim()
-        Log.d(TAG, "validateAndPair called with screenId: $screenId")
+        Log.d(TAG, "Screen ID from input: '$screenId'")
         
         if (screenId.isEmpty()) {
+            Log.d(TAG, "Screen ID is empty, showing error")
             showError("Please enter a Screen ID")
             return
         }
         
         // Validate screen ID format (alphanumeric, reasonable length)
         if (!screenId.matches(Regex("^[a-zA-Z0-9_-]{3,50}$"))) {
+            Log.d(TAG, "Screen ID format invalid: $screenId")
             showError("Invalid Screen ID format")
             return
         }
@@ -179,53 +184,91 @@ class PairingActivity : Activity() {
         setLoading(true)
         showStatus("Connecting...")
         hideError()
+        Log.d(TAG, "Starting network validation for: $screenId")
         
-        // Use Thread for network call (guaranteed to work on all Fire TV)
+        // FIRE TV SAFE: Use dedicated Thread with OkHttp synchronous call
         Thread {
+            Log.d(TAG, "Background thread started")
             var responseCode = -1
+            var responseBody = ""
+            var errorMessage = ""
+            
             try {
                 val apiUrl = "${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId"
-                Log.d(TAG, "Making API request to: $apiUrl")
+                Log.d(TAG, "API URL: $apiUrl")
                 
-                val url = URL(apiUrl)
-                val connection = url.openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
+                // OkHttp client with timeouts
+                val client = OkHttpClient.Builder()
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(15, TimeUnit.SECONDS)
+                    .writeTimeout(15, TimeUnit.SECONDS)
+                    .build()
                 
-                responseCode = connection.responseCode
-                Log.d(TAG, "API response code: $responseCode")
-                connection.disconnect()
+                val request = Request.Builder()
+                    .url(apiUrl)
+                    .get()
+                    .build()
+                
+                Log.d(TAG, "Executing OkHttp request...")
+                val response = client.newCall(request).execute()
+                responseCode = response.code
+                responseBody = response.body?.string() ?: ""
+                response.close()
+                
+                Log.d(TAG, "Response code: $responseCode")
+                Log.d(TAG, "Response body length: ${responseBody.length}")
+                
             } catch (e: Exception) {
-                Log.e(TAG, "Network exception: ${e.message}", e)
+                errorMessage = e.message ?: "Unknown error"
+                Log.e(TAG, "Network exception: $errorMessage")
+                Log.e(TAG, "Stack trace: ", e)
             }
+            
+            Log.d(TAG, "Switching to UI thread...")
             
             // Handle response on UI thread
             runOnUiThread {
+                Log.d(TAG, "On UI thread, responseCode=$responseCode")
                 setLoading(false)
                 
                 when (responseCode) {
                     200 -> {
-                        Log.d(TAG, "Screen validated successfully: $screenId")
+                        Log.d(TAG, "=== VALIDATION SUCCESS ===")
+                        Log.d(TAG, "Saving screen ID: $screenId")
+                        
+                        // CRITICAL: Save screen ID BEFORE launching PlayerActivity
                         ScreenPreferences.setScreenId(this@PairingActivity, screenId)
-                        Log.d(TAG, "Screen ID saved, launching PlayerActivity...")
+                        
+                        // Verify save
+                        val savedId = ScreenPreferences.getScreenId(this@PairingActivity)
+                        Log.d(TAG, "Verified saved screen ID: $savedId")
+                        
+                        // Show success toast
+                        Toast.makeText(this@PairingActivity, "Connected!", Toast.LENGTH_SHORT).show()
+                        
+                        Log.d(TAG, "Calling launchPlayerActivity()...")
                         launchPlayerActivity()
                     }
                     404 -> {
-                        Log.d(TAG, "Screen not found: $screenId")
+                        Log.d(TAG, "Screen not found (404)")
+                        Toast.makeText(this@PairingActivity, "Screen not found", Toast.LENGTH_SHORT).show()
                         showError("Screen not found. Check your Screen ID.")
                     }
                     -1 -> {
-                        Log.d(TAG, "Network error (no response)")
+                        Log.d(TAG, "Network error: $errorMessage")
+                        Toast.makeText(this@PairingActivity, "Network error", Toast.LENGTH_SHORT).show()
                         showError("Network error. Check your connection.")
                     }
                     else -> {
                         Log.d(TAG, "Unexpected response: $responseCode")
-                        showError("Connection error. Please try again.")
+                        Toast.makeText(this@PairingActivity, "Error: $responseCode", Toast.LENGTH_SHORT).show()
+                        showError("Connection error ($responseCode). Please try again.")
                     }
                 }
             }
         }.start()
+        
+        Log.d(TAG, "Background thread started (async)")
     }
     
     private fun setLoading(loading: Boolean) {
@@ -274,16 +317,27 @@ class PairingActivity : Activity() {
     }
     
     private fun launchPlayerActivity() {
-        Log.d(TAG, "launchPlayerActivity called")
+        Log.d(TAG, "=== launchPlayerActivity() ENTERED ===")
         try {
             val intent = Intent(this, PlayerActivity::class.java)
-            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            Log.d(TAG, "Starting PlayerActivity...")
+            // FIRE TV SAFE: Use NEW_TASK + CLEAR_TOP (not CLEAR_TASK which can cause issues)
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            
+            Log.d(TAG, "Intent created with flags: NEW_TASK | CLEAR_TOP")
+            Log.d(TAG, "Calling startActivity()...")
+            
             startActivity(intent)
-            Log.d(TAG, "PlayerActivity started, finishing PairingActivity")
+            
+            Log.d(TAG, "startActivity() completed successfully")
+            Log.d(TAG, "Calling finish()...")
+            
             finish()
+            
+            Log.d(TAG, "=== PlayerActivity launch SUCCESS ===")
         } catch (e: Exception) {
-            Log.e(TAG, "CRITICAL: Failed to launch PlayerActivity: ${e.message}", e)
+            Log.e(TAG, "=== CRITICAL: launchPlayerActivity() FAILED ===")
+            Log.e(TAG, "Exception: ${e.message}", e)
+            Toast.makeText(this, "Failed to launch player", Toast.LENGTH_LONG).show()
             showError("Failed to launch player. Please try again.")
         }
     }
