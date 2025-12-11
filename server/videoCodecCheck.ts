@@ -93,10 +93,11 @@ export async function convertVideoForBrowser(
 ): Promise<void> {
   // Fire TV WebView compatible settings - stricter than Chrome
   // Uses baseline profile, level 3.1, max 720p, 30fps, bitrate limits
-  // Scale down to fit within 720p bounds while maintaining aspect ratio
+  // Scale to 720p max, ensuring both width AND height are divisible by 16 for Fire TV hardware decoder
+  // This is critical - Fire TV will show black screen if dimensions aren't divisible by 16
   const args = [
     "-i", inputPath,
-    "-vf", "scale=-2:720,fps=30",  // Scale height to 720, width auto (divisible by 2)
+    "-vf", "scale='trunc(oh*a/16)*16:min(720,trunc(ih/16)*16)',fps=30",  // Both dims divisible by 16
     "-c:v", "libx264",
     "-preset", "veryfast",
     "-profile:v", "baseline",  // Baseline for max compatibility

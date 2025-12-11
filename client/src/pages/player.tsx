@@ -122,13 +122,13 @@ function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
     
-    const handleCanPlay = () => {
+    const tryPlay = () => {
       if (hasStarted.current || hasErrored.current) return;
       hasStarted.current = true;
       startTimeRef.current = Date.now();
       sendPlaybackEvent(screenToken, media.id, "start");
+      console.log("Attempting to play video:", media.filenameOriginal);
       video.play().catch((err) => {
-        // Ignore AbortError as it often means component unmounted
         if (err.name === 'AbortError') return;
         console.error("Video play error:", err);
         if (!hasErrored.current) {
@@ -139,11 +139,38 @@ function VideoPlayer({
       });
     };
     
+    // Use multiple events for better Fire TV compatibility
+    const handleLoadedData = () => {
+      console.log("Video loadeddata event fired");
+      tryPlay();
+    };
+    const handleCanPlay = () => {
+      console.log("Video canplay event fired");
+      tryPlay();
+    };
+    const handleCanPlayThrough = () => {
+      console.log("Video canplaythrough event fired");
+      tryPlay();
+    };
+    
+    // Fallback: try to play after timeout if events don't fire
+    const fallbackTimeout = setTimeout(() => {
+      console.log("Fallback timeout - attempting play");
+      if (video.readyState >= 2) { // HAVE_CURRENT_DATA
+        tryPlay();
+      }
+    }, 3000);
+    
+    video.addEventListener('loadeddata', handleLoadedData);
     video.addEventListener('canplay', handleCanPlay);
+    video.addEventListener('canplaythrough', handleCanPlayThrough);
     video.load();
     
     return () => {
+      clearTimeout(fallbackTimeout);
+      video.removeEventListener('loadeddata', handleLoadedData);
       video.removeEventListener('canplay', handleCanPlay);
+      video.removeEventListener('canplaythrough', handleCanPlayThrough);
       // Fire TV WebView requires manual resource cleanup on unmount
       video.pause();
       video.removeAttribute('src');
