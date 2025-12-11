@@ -345,9 +345,10 @@ class PlayerActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun WebView.configureWebView() {
-        // FIRE TV FIX: Force software rendering
+        // FIRE TV VIDEO FIX: Use SOFTWARE layer to fix video black screen
+        // This forces CPU rendering which resolves compositor conflicts on Fire TV
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        Log.d(TAG, "WebView layer type set to SOFTWARE")
+        Log.d(TAG, "WebView layer type set to SOFTWARE for video compatibility")
         
         settings.apply {
             javaScriptEnabled = true

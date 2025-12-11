@@ -15,9 +15,9 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- 
-        FIRE TV STICK SAFE BUILD
-        Hardware acceleration DISABLED at application level to prevent GPU crashes
-        on Fire TV Stick devices with weak GPUs
+        FIRE TV VIDEO FIX
+        Hardware acceleration ENABLED at application level for video decoding
+        WebView uses LAYER_TYPE_SOFTWARE in code for proper video compositing
     -->
     <application
         android:allowBackup="false"
@@ -26,7 +26,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ReputlyTV"
-        android:hardwareAccelerated="false"
+        android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
         android:banner="@drawable/banner">
 
@@ -48,13 +48,14 @@
         </activity>
 
         <!-- Player activity - NEVER launches directly on cold start -->
+        <!-- Hardware acceleration enabled for video decoding; WebView uses SOFTWARE layer in code -->
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
-            android:hardwareAccelerated="false"
+            android:hardwareAccelerated="true"
             android:theme="@style/Theme.ReputlyTV.Fullscreen" />
 
         <!-- Boot receiver for auto-start -->
