@@ -93,9 +93,12 @@ export async function convertVideoForBrowser(
 ): Promise<void> {
   // Fire TV WebView compatible settings - stricter than Chrome
   // Uses baseline profile, level 3.1, max 720p, 30fps, bitrate limits
+  // Scale filter: limit to 720p on the SMALLER dimension while keeping aspect ratio
+  // For landscape: max width 1280, for portrait: max height 720
+  const scaleFilter = "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease";
   const args = [
     "-i", inputPath,
-    "-vf", "scale=1280:-2,fps=30",  // Max 720p, force 30fps
+    "-vf", `${scaleFilter},fps=30`,  // Max 720p either dimension, force 30fps
     "-c:v", "libx264",
     "-preset", "veryfast",
     "-profile:v", "baseline",  // Baseline for max compatibility

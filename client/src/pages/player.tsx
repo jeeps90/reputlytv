@@ -168,6 +168,7 @@ function VideoPlayer({
       ref={videoRef}
       src={url}
       className="absolute inset-0 w-full h-full object-cover"
+      autoPlay
       muted
       playsInline
       preload="auto"

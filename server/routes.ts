@@ -1187,6 +1187,11 @@ export async function registerRoutes(
       // Convert video
       await convertVideoForBrowser(inputFile, outputFile);
       
+      // Verify converted video codec
+      const { checkVideoCompatibility } = await import("./videoCodecCheck");
+      const verifyResult = await checkVideoCompatibility(outputFile);
+      console.log(`Converted video codec info:`, JSON.stringify(verifyResult.info, null, 2));
+      
       console.log(`Video conversion complete: ${filename}`);
       
       // Delete original from storage
