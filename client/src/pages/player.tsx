@@ -14,7 +14,7 @@ import {
 
 const POLL_INTERVAL = 60000;
 const HEARTBEAT_INTERVAL = 30000;
-const IMAGE_DURATION = 8000;
+const DEFAULT_IMAGE_DURATION = 10000; // Default 10 seconds if not specified
 
 async function sendPlaybackEvent(
   screenToken: string, 
@@ -246,17 +246,24 @@ function ImagePlayer({
   onComplete,
   screenToken,
   onError,
+  displayDuration,
 }: { 
   media: Media & { orderIndex: number }; 
   cachedUrl?: string | null;
   onComplete: () => void;
   screenToken: string;
   onError: () => void;
+  displayDuration?: number;
 }) {
   const [loaded, setLoaded] = useState(false);
   const url = cachedUrl || media.url;
   const hasErrored = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Use per-media displayDuration (in seconds) or fall back to default
+  const durationMs = (displayDuration && displayDuration > 0) 
+    ? displayDuration * 1000 
+    : DEFAULT_IMAGE_DURATION;
 
   useEffect(() => {
     setLoaded(false);
@@ -264,16 +271,16 @@ function ImagePlayer({
     sendPlaybackEvent(screenToken, media.id, "start");
     timerRef.current = setTimeout(() => {
       if (!hasErrored.current) {
-        sendPlaybackEvent(screenToken, media.id, "complete", Math.round(IMAGE_DURATION / 1000));
+        sendPlaybackEvent(screenToken, media.id, "complete", Math.round(durationMs / 1000));
         onComplete();
       }
-    }, IMAGE_DURATION);
+    }, durationMs);
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [url, onComplete, screenToken, media.id]);
+  }, [url, onComplete, screenToken, media.id, durationMs]);
 
   const handleError = useCallback(() => {
     console.error("Image error for media:", media.id, media.filenameOriginal);
@@ -507,6 +514,7 @@ export default function PlayerPage() {
             onComplete={handleMediaComplete}
             screenToken={token!}
             onError={handleMediaError}
+            displayDuration={currentMedia.displayDuration}
           />
         )}
       </div>
