@@ -1,0 +1,204 @@
+Perfect, we’re now at the right level of precision.
+This is no longer a “codec” issue — it’s a Fire TV WebView video pipeline issue that needs platform-specific handling, not just ffmpeg conversion.
+
+Below is a clear, comprehensive Replit Agent command you can paste as-is.
+It tells the agent exactly what to investigate, what to log, and what to change so videos reliably play on Fire TV (not just Chrome).
+
+⸻
+
+🔴 ROOT PROBLEM (for context – you don’t need to explain this to the agent)
+
+Your symptoms confirm this:
+	•	✅ Video plays in Chrome
+	•	✅ Video is H.264 + AAC
+	•	❌ Fire TV shows black screen
+	•	❌ Images work
+	•	❌ Happens even after conversion
+
+This means:
+
+Fire TV WebView requires specific video constraints beyond normal browser compatibility
+
+Typical causes:
+	•	Resolution / aspect ratio not supported by Fire TV hardware decoder
+	•	Progressive MP4 without keyframe at time=0
+	•	Missing moov atom placement
+	•	Unsupported frame rate (e.g. 60fps, VFR)
+	•	WebView not forcing playsinline
+	•	Fire TV requires video.load() + delayed play()
+	•	Decoder fails silently unless MediaCodec logs are captured
+
+⸻
+
+✅ FINAL REPLIT AGENT COMMAND
+
+(Fire TV Video Playback Hardening – Mandatory)
+
+TASK: Fire TV video playback is still black-screening even after ffmpeg conversion.
+The video plays in Chrome but not on Fire TV WebView.
+You must investigate and fix this at BOTH the server conversion level and the TV WebView player level.
+
+GOALS:
+1) Guarantee Fire TV hardware decoder compatibility
+2) Detect & log why Fire TV fails silently
+3) Make ALL uploaded videos reliably playable on Fire TV sticks and Android TV
+
+====================
+PART 1 — SERVER-SIDE VIDEO CONVERSION (CRITICAL)
+====================
+
+Update the auto-conversion pipeline to FORCE Fire-TV-safe encoding.
+
+Use EXACTLY this ffmpeg command (no deviations):
+
+ffmpeg -y -i input.mp4 \
+  -map_metadata -1 \
+  -map 0:v:0 -map 0:a? \
+  -c:v libx264 \
+  -profile:v baseline \
+  -level 3.1 \
+  -pix_fmt yuv420p \
+  -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1" \
+  -r 30 \
+  -g 60 \
+  -keyint_min 60 \
+  -sc_threshold 0 \
+  -bf 0 \
+  -movflags +faststart \
+  -c:a aac \
+  -ac 2 \
+  -ar 48000 \
+  -b:a 128k \
+  output-firetv.mp4
+
+REASONS:
+- Fire TV fails on Main/High profile in many cases
+- Fire TV often fails on >720p, odd dimensions, or non-square SAR
+- Fire TV fails on missing keyframe at t=0
+- Fire TV fails on B-frames
+- Fire TV prefers CFR 30fps
+- Fire TV requires faststart + early moov atom
+
+After conversion:
+- Run ffprobe and STORE results in DB:
+  - codec
+  - profile
+  - level
+  - width/height
+  - fps
+  - pix_fmt
+
+Reject playback if NOT:
+- H.264 baseline
+- yuv420p
+- ≤1280x720
+- fps ≤30
+
+====================
+PART 2 — PLAYER WEBVIEW FIXES (MANDATORY)
+====================
+
+Update the TV player HTML/JS logic:
+
+1) ENSURE ONLY ONE <video> ELEMENT EXISTS AT ANY TIME
+   - Remove previous video nodes before inserting a new one
+
+2) Force attributes on video element:
+   - playsinline
+   - webkit-playsinline
+   - muted (required for autoplay on Android)
+   - preload="auto"
+   - controls=false
+
+3) Explicit playback sequence:
+   video.src = url
+   video.load()
+   setTimeout(() => video.play(), 300)
+
+4) Force background black:
+   body, video { background: #000 }
+
+5) On error:
+   - Log video.error.code
+   - Log video.networkState
+   - Log video.readyState
+   - Send error payload to backend
+
+6) On Fire TV ONLY:
+   - Add 500ms delay before play()
+   - Disable CSS animations/transforms on video
+
+====================
+PART 3 — ANDROID APP FIXES (NON-NEGOTIABLE)
+====================
+
+Verify PlayerActivity.kt:
+
+1) hardwareAccelerated="true" MUST remain enabled
+2) WebView MUST use:
+   webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+3) DO NOT disable hardware acceleration globally
+4) Ensure:
+   webView.getSettings().setMediaPlaybackRequiresUserGesture(false)
+
+Add Android-side logging:
+- Log when video tag is created
+- Log when page finishes loading
+- Log WebView console messages (onConsoleMessage)
+
+====================
+PART 4 — FIRE TV DIAGNOSTICS MODE
+====================
+
+Add a hidden diagnostics toggle:
+- Press BACK 7 times rapidly
+- Show overlay with:
+  - Video codec info
+  - Resolution
+  - fps
+  - Current playback state
+  - WebView version
+  - Fire OS version
+
+====================
+PART 5 — FALLBACK SAFETY (IMPORTANT)
+====================
+
+If video fails after 3 seconds:
+- Auto-skip to next media
+- Log failure reason
+- Never leave screen black
+
+====================
+PART 6 — ACCEPTANCE CRITERIA
+====================
+
+This task is COMPLETE ONLY IF:
+- Same uploaded video:
+  - Plays on Fire TV
+  - Plays on TCL Android TV
+  - Plays in Chrome
+- No black screens
+- No manual user interaction required
+- Logs clearly show playback lifecycle
+
+DO NOT STOP until Fire TV playback works.
+
+
+⸻
+
+✅ WHAT THIS ACHIEVES
+	•	Fixes hardware decoder limitations (this is the real issue)
+	•	Makes your platform OptiSign-grade
+	•	Eliminates silent black screens
+	•	Gives you commercial reliability for Amazon sales
+	•	Prevents future support nightmares
+
+⸻
+
+If you want next:
+	•	I can give you a “Fire TV compatibility badge” checklist
+	•	Or a media upload UI warning system (“Optimised for TV / Needs conversion”)
+	•	Or help you lock specs for your OEM TV stick
+
+Just tell me.

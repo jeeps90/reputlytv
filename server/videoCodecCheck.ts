@@ -91,24 +91,34 @@ export async function convertVideoForBrowser(
   inputPath: string,
   outputPath: string
 ): Promise<void> {
-  // Fire TV WebView compatible settings - stricter than Chrome
-  // Uses baseline profile, level 3.1, max 720p, 30fps, bitrate limits
-  // Scale to 720p max, ensuring both width AND height are divisible by 16 for Fire TV hardware decoder
-  // This is critical - Fire TV will show black screen if dimensions aren't divisible by 16
+  // Fire TV WebView compatible settings - STRICT requirements:
+  // - Fire TV fails on Main/High profile -> use baseline
+  // - Fire TV fails on >720p or odd dimensions -> scale to 1280x720 with padding
+  // - Fire TV fails on missing keyframe at t=0 -> use -g 60 -keyint_min 60 -sc_threshold 0
+  // - Fire TV fails on B-frames -> use -bf 0
+  // - Fire TV prefers CFR 30fps -> use -r 30
+  // - Fire TV requires faststart + early moov atom -> use -movflags +faststart
   const args = [
-    "-i", inputPath,
-    "-vf", "scale='trunc(oh*a/16)*16:min(720,trunc(ih/16)*16)',fps=30",  // Both dims divisible by 16
-    "-c:v", "libx264",
-    "-preset", "veryfast",
-    "-profile:v", "baseline",  // Baseline for max compatibility
-    "-level", "3.1",           // Level 3.1 for Fire TV
-    "-pix_fmt", "yuv420p",
-    "-maxrate", "3000k",       // Bitrate limit for streaming
-    "-bufsize", "6000k",
-    "-c:a", "aac",
-    "-b:a", "128k",
-    "-movflags", "+faststart", // Fast web streaming start
     "-y",
+    "-i", inputPath,
+    "-map_metadata", "-1",
+    "-map", "0:v:0",
+    "-map", "0:a?",
+    "-c:v", "libx264",
+    "-profile:v", "baseline",
+    "-level", "3.1",
+    "-pix_fmt", "yuv420p",
+    "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1",
+    "-r", "30",
+    "-g", "60",
+    "-keyint_min", "60",
+    "-sc_threshold", "0",
+    "-bf", "0",
+    "-movflags", "+faststart",
+    "-c:a", "aac",
+    "-ac", "2",
+    "-ar", "48000",
+    "-b:a", "128k",
     outputPath
   ];
   

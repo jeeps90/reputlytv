@@ -115,6 +115,8 @@ function VideoPlayer({
   const url = cachedUrl || `/api/media-proxy/${media.id}`;
   const hasErrored = useRef(false);
   const hasStarted = useRef(false);
+  const playTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const failsafeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     hasErrored.current = false;
@@ -122,52 +124,81 @@ function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
     
+    // Detect Fire TV WebView (contains "ReputlyTV" in user agent)
+    const isFireTV = navigator.userAgent.includes('ReputlyTV');
+    const playDelay = isFireTV ? 500 : 300; // 500ms for Fire TV, 300ms for others
+    
+    console.log(`[VideoPlayer] Initializing for ${media.filenameOriginal}, isFireTV: ${isFireTV}`);
+    
+    // Fire TV-safe explicit playback sequence
     const tryPlay = () => {
       if (hasStarted.current || hasErrored.current) return;
-      hasStarted.current = true;
-      startTimeRef.current = Date.now();
-      sendPlaybackEvent(screenToken, media.id, "start");
-      console.log("Attempting to play video:", media.filenameOriginal);
-      video.play().catch((err) => {
-        if (err.name === 'AbortError') return;
-        console.error("Video play error:", err);
-        if (!hasErrored.current) {
-          hasErrored.current = true;
-          sendPlaybackEvent(screenToken, media.id, "skip");
-          onError();
-        }
-      });
+      
+      // Clear any pending play timeout
+      if (playTimeoutRef.current) {
+        clearTimeout(playTimeoutRef.current);
+        playTimeoutRef.current = null;
+      }
+      
+      console.log(`[VideoPlayer] Scheduling play with ${playDelay}ms delay`);
+      
+      // Fire TV requires delay between load() and play()
+      playTimeoutRef.current = setTimeout(() => {
+        if (hasStarted.current || hasErrored.current) return;
+        hasStarted.current = true;
+        startTimeRef.current = Date.now();
+        sendPlaybackEvent(screenToken, media.id, "start");
+        
+        console.log(`[VideoPlayer] Attempting play: ${media.filenameOriginal}, readyState: ${video.readyState}, networkState: ${video.networkState}`);
+        
+        video.play().catch((err) => {
+          if (err.name === 'AbortError') return;
+          console.error(`[VideoPlayer] Play error: ${err.name} - ${err.message}, readyState: ${video.readyState}, networkState: ${video.networkState}`);
+          if (!hasErrored.current) {
+            hasErrored.current = true;
+            sendPlaybackEvent(screenToken, media.id, "skip");
+            onError();
+          }
+        });
+      }, playDelay);
     };
     
     // Use multiple events for better Fire TV compatibility
     const handleLoadedData = () => {
-      console.log("Video loadeddata event fired");
+      console.log(`[VideoPlayer] loadeddata: readyState=${video.readyState}, networkState=${video.networkState}`);
       tryPlay();
     };
     const handleCanPlay = () => {
-      console.log("Video canplay event fired");
+      console.log(`[VideoPlayer] canplay: readyState=${video.readyState}, networkState=${video.networkState}`);
       tryPlay();
     };
     const handleCanPlayThrough = () => {
-      console.log("Video canplaythrough event fired");
+      console.log(`[VideoPlayer] canplaythrough: readyState=${video.readyState}, networkState=${video.networkState}`);
       tryPlay();
     };
     
-    // Fallback: try to play after timeout if events don't fire
-    const fallbackTimeout = setTimeout(() => {
-      console.log("Fallback timeout - attempting play");
-      if (video.readyState >= 2) { // HAVE_CURRENT_DATA
-        tryPlay();
+    // Fallback safety: auto-skip if video fails after 3 seconds
+    // This prevents leaving screen black on Fire TV
+    failsafeTimeoutRef.current = setTimeout(() => {
+      if (!hasStarted.current && !hasErrored.current) {
+        console.error(`[VideoPlayer] FAILSAFE: Video ${media.filenameOriginal} failed to start after 3s, readyState: ${video.readyState}, networkState: ${video.networkState}, error: ${video.error?.code}`);
+        hasErrored.current = true;
+        sendPlaybackEvent(screenToken, media.id, "skip");
+        onError();
       }
     }, 3000);
     
     video.addEventListener('loadeddata', handleLoadedData);
     video.addEventListener('canplay', handleCanPlay);
     video.addEventListener('canplaythrough', handleCanPlayThrough);
+    
+    // Fire TV explicit playback sequence: set src, load, then play after delay
+    video.src = url;
     video.load();
     
     return () => {
-      clearTimeout(fallbackTimeout);
+      if (playTimeoutRef.current) clearTimeout(playTimeoutRef.current);
+      if (failsafeTimeoutRef.current) clearTimeout(failsafeTimeoutRef.current);
       video.removeEventListener('loadeddata', handleLoadedData);
       video.removeEventListener('canplay', handleCanPlay);
       video.removeEventListener('canplaythrough', handleCanPlayThrough);
@@ -176,7 +207,7 @@ function VideoPlayer({
       video.removeAttribute('src');
       video.load();
     };
-  }, [url, screenToken, media.id, onError]);
+  }, [url, screenToken, media.id, onError, media.filenameOriginal]);
 
   const handleEnded = useCallback(() => {
     const durationSeconds = Math.round((Date.now() - startTimeRef.current) / 1000);
@@ -194,11 +225,20 @@ function VideoPlayer({
   const handleError = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
     const error = video.error;
-    console.error("Video error for media:", media.id, media.filenameOriginal, error?.message, error?.code);
+    
+    // Enhanced error logging for Fire TV debugging
+    console.error(`[VideoPlayer] Error for ${media.filenameOriginal}:`, {
+      mediaId: media.id,
+      errorCode: error?.code,
+      errorMessage: error?.message,
+      networkState: video.networkState,
+      readyState: video.readyState,
+      currentSrc: video.currentSrc,
+    });
     
     // Fire TV WebView throws spurious error codes (null, 4) - ignore them
     if (!error || error.code === null || error.code === 4) {
-      console.log("Ignoring Fire TV spurious error code:", error?.code);
+      console.log(`[VideoPlayer] Ignoring Fire TV spurious error code: ${error?.code}`);
       return;
     }
     
@@ -216,23 +256,20 @@ function VideoPlayer({
   return (
     <video
       ref={videoRef}
-      src={url}
       className="absolute inset-0 w-full h-full object-contain"
       style={{ backgroundColor: '#000000' }}
       width={1920}
       height={1080}
-      autoPlay
       muted
       playsInline
       preload="auto"
       onEnded={handleEnded}
       onError={handleError}
-      onLoadStart={() => console.log("Video loadstart:", media.filenameOriginal)}
-      onLoadedMetadata={() => console.log("Video metadata loaded:", media.filenameOriginal)}
-      onCanPlay={() => console.log("Video canplay:", media.filenameOriginal)}
-      onPlaying={() => console.log("Video playing:", media.filenameOriginal)}
-      onStalled={() => console.log("Video stalled:", media.filenameOriginal)}
-      onWaiting={() => console.log("Video waiting:", media.filenameOriginal)}
+      onLoadStart={() => console.log(`[VideoPlayer] loadstart: ${media.filenameOriginal}`)}
+      onLoadedMetadata={() => console.log(`[VideoPlayer] metadata: ${media.filenameOriginal}`)}
+      onPlaying={() => console.log(`[VideoPlayer] playing: ${media.filenameOriginal}`)}
+      onStalled={() => console.log(`[VideoPlayer] stalled: ${media.filenameOriginal}`)}
+      onWaiting={() => console.log(`[VideoPlayer] waiting: ${media.filenameOriginal}`)}
       data-testid="player-video"
       // @ts-ignore - webkit attribute for Android WebView compatibility
       webkit-playsinline="true"
