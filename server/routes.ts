@@ -69,6 +69,26 @@ const apkUpload = multer({
 
 const objectStorageService = new ObjectStorageService();
 
+// Helper function to refresh signed URLs for media items
+async function refreshMediaUrls<T extends { objectPath?: string | null; url?: string | null }>(
+  mediaItems: T[]
+): Promise<T[]> {
+  return Promise.all(
+    mediaItems.map(async (item) => {
+      if (item.objectPath) {
+        try {
+          const freshUrl = await objectStorageService.getSignedReadUrl(item.objectPath, 3600);
+          return { ...item, url: freshUrl };
+        } catch (err) {
+          console.error(`Failed to refresh URL for media:`, err);
+          return item;
+        }
+      }
+      return item;
+    })
+  );
+}
+
 declare module "express-session" {
   interface SessionData {
     userId: number;
@@ -602,6 +622,7 @@ export async function registerRoutes(
       await storage.updateScreensOnlineStatus();
       const allScreens = await storage.getAllScreens(organizationId);
       const allMedia = await storage.getAllMedia(organizationId);
+      const mediaWithFreshUrls = await refreshMediaUrls(allMedia);
       
       let hasScreenWithMedia = false;
       for (const screen of allScreens) {
@@ -618,7 +639,7 @@ export async function registerRoutes(
         onlineScreens: allScreens.filter(s => s.isOnline).length,
         totalMedia: allMedia.length,
         screens: allScreens,
-        media: allMedia,
+        media: mediaWithFreshUrls,
         hasScreenWithMedia,
       });
     } catch (error) {
@@ -652,7 +673,10 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Access denied" });
       }
       
-      return res.json(screen);
+      // Refresh signed URLs for playlist media items
+      const playlistWithFreshUrls = await refreshMediaUrls(screen.playlist);
+      
+      return res.json({ ...screen, playlist: playlistWithFreshUrls });
     } catch (error) {
       console.error("Get screen error:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -999,7 +1023,8 @@ export async function registerRoutes(
     try {
       const organizationId = req.session.organizationId;
       const allMedia = await storage.getAllMedia(organizationId);
-      return res.json(allMedia);
+      const mediaWithFreshUrls = await refreshMediaUrls(allMedia);
+      return res.json(mediaWithFreshUrls);
     } catch (error) {
       console.error("Get media error:", error);
       return res.status(500).json({ message: "Internal server error" });
