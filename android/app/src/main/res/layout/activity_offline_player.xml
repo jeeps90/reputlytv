@@ -71,87 +71,195 @@
 
     </LinearLayout>
 
-    <LinearLayout
+    <ScrollView
         android:id="@+id/diagnosticsOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
         android:background="#CC000000"
-        android:padding="24dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/diagnosticsTitle"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Diagnostics"
-            android:textSize="24sp"
-            android:textColor="#00C46B"
-            android:textStyle="bold"
-            android:layout_marginBottom="16dp" />
+            android:orientation="vertical"
+            android:padding="24dp">
 
-        <TextView
-            android:id="@+id/diagnosticsScreenInfo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Screen: --"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/diagnosticsTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Diagnostics"
+                android:textSize="24sp"
+                android:textColor="#00C46B"
+                android:textStyle="bold"
+                android:layout_marginBottom="16dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsPlaylistInfo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Playlist: 0 items"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/diagnosticsScreenInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Screen: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsCurrentMedia"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Current: --"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/diagnosticsPlaylistInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Playlist: 0 items"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsSyncStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Sync: --"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/diagnosticsCurrentMedia"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Current: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsStorageInfo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Storage: --"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="8dp" />
+            <TextView
+                android:id="@+id/diagnosticsSyncStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Sync: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsVersionInfo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Version: --"
-            android:textSize="16sp"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="24dp" />
+            <TextView
+                android:id="@+id/diagnosticsLastSyncResult"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Last Sync Result: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:id="@+id/diagnosticsHint"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Press OK to dismiss"
-            android:textSize="14sp"
-            android:textColor="#888888" />
+            <TextView
+                android:id="@+id/diagnosticsStorageInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Storage: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
 
-    </LinearLayout>
+            <TextView
+                android:id="@+id/diagnosticsVersionInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Version: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/diagnosticsUpdateInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Update: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/diagnosticsScheduleInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Schedule: --"
+                android:textSize="16sp"
+                android:textColor="#FFFFFF"
+                android:layout_marginBottom="16dp" />
+
+            <TextView
+                android:id="@+id/diagnosticsFailedMediaTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Failed Media:"
+                android:textSize="14sp"
+                android:textColor="#FF6B6B"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/diagnosticsFailedMediaList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="None"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"
+                android:layout_marginBottom="24dp"
+                android:maxLines="5"
+                android:ellipsize="end" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginBottom="16dp">
+
+                <Button
+                    android:id="@+id/btnForceSync"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="Force Sync"
+                    android:textSize="14sp"
+                    android:textColor="#FFFFFF"
+                    android:background="#2563EB"
+                    android:layout_marginEnd="8dp"
+                    android:focusable="true" />
+
+                <Button
+                    android:id="@+id/btnClearCache"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="Clear Cache"
+                    android:textSize="14sp"
+                    android:textColor="#FFFFFF"
+                    android:background="#6B7280"
+                    android:layout_marginEnd="8dp"
+                    android:focusable="true" />
+
+                <Button
+                    android:id="@+id/btnClearMedia"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:text="Clear Media"
+                    android:textSize="14sp"
+                    android:textColor="#FFFFFF"
+                    android:background="#DC2626"
+                    android:focusable="true" />
+
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnExportLogs"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Export Logs"
+                android:textSize="14sp"
+                android:textColor="#FFFFFF"
+                android:background="#059669"
+                android:layout_marginBottom="24dp"
+                android:focusable="true" />
+
+            <TextView
+                android:id="@+id/diagnosticsHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Press OK to dismiss"
+                android:textSize="14sp"
+                android:textColor="#888888" />
+
+        </LinearLayout>
+
+    </ScrollView>
 
 </FrameLayout>

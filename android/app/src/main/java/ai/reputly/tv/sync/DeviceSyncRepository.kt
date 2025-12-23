@@ -137,13 +137,19 @@ class DeviceSyncRepository(private val context: Context) {
                     (item.checksum != null && savedMedia.checksum != item.checksum)
                 
                 if (needsDownload) {
-                    Log.d(TAG, "Downloading media: ${item.mediaId}")
-                    val downloadResult = mediaDownloader.downloadMedia(savedMedia, item.downloadUrl)
+                    Log.d(TAG, "Downloading media: ${item.mediaId} with checksum: ${item.checksum}")
+                    val downloadResult = mediaDownloader.downloadMedia(
+                        media = savedMedia,
+                        downloadUrl = item.downloadUrl,
+                        expectedChecksum = item.checksum
+                    )
                     if (downloadResult.isSuccess) {
                         mediaDownloaded++
                     } else {
                         mediaFailed++
-                        errors.add("Failed to download ${item.filenameOriginal}")
+                        val errorMsg = downloadResult.exceptionOrNull()?.message ?: "Unknown error"
+                        errors.add("Failed to download ${item.filenameOriginal}: $errorMsg")
+                        Log.e(TAG, "Download failed for ${item.filenameOriginal}: $errorMsg")
                     }
                 }
             }

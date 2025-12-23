@@ -82,6 +82,32 @@ interface MediaDao {
     
     @Query("SELECT SUM(sizeBytes) FROM media WHERE downloadStatus = 'complete' AND localPath IS NOT NULL")
     suspend fun getTotalDownloadedSize(): Long?
+    
+    @Query("UPDATE media SET isProtected = :isProtected WHERE id = :id")
+    suspend fun setProtected(id: Long, isProtected: Boolean)
+    
+    @Query("UPDATE media SET isProtected = :isProtected WHERE remoteId = :remoteId")
+    suspend fun setProtectedByRemoteId(remoteId: Int, isProtected: Boolean)
+    
+    @Query("SELECT * FROM media WHERE isDefaultAsset = 1 LIMIT 1")
+    suspend fun getDefaultAsset(): LocalMedia?
+    
+    @Query("SELECT * FROM media WHERE isProtected = 0 AND isDefaultAsset = 0 AND downloadStatus = 'complete'")
+    suspend fun getDeletableMedia(): List<LocalMedia>
+    
+    @Query("""
+        SELECT m.* FROM media m
+        WHERE m.id NOT IN (
+            SELECT DISTINCT mediaLocalId FROM playlist_items
+        )
+        AND m.downloadStatus = 'complete'
+        AND m.isProtected = 0
+        AND m.isDefaultAsset = 0
+    """)
+    suspend fun getOrphanedDeletableMedia(): List<LocalMedia>
+    
+    @Query("SELECT * FROM media WHERE isProtected = 1")
+    suspend fun getProtectedMedia(): List<LocalMedia>
 }
 
 @Dao
@@ -141,4 +167,52 @@ interface ScheduleRuleDao {
     
     @Query("DELETE FROM schedule_rules WHERE screenId = :screenId")
     suspend fun deleteByScreenId(screenId: Int)
+}
+
+@Dao
+interface PlaybackErrorDao {
+    @Query("SELECT * FROM playback_errors ORDER BY timestamp DESC")
+    suspend fun getAll(): List<PlaybackError>
+    
+    @Query("SELECT * FROM playback_errors WHERE isReported = 0 ORDER BY timestamp DESC")
+    suspend fun getUnreported(): List<PlaybackError>
+    
+    @Query("SELECT COUNT(*) FROM playback_errors WHERE isReported = 0")
+    suspend fun getUnreportedCount(): Int
+    
+    @Query("SELECT COUNT(*) FROM playback_errors WHERE timestamp > :since")
+    suspend fun getCountSince(since: Long): Int
+    
+    @Insert
+    suspend fun insert(error: PlaybackError): Long
+    
+    @Query("UPDATE playback_errors SET isReported = 1 WHERE id IN (:ids)")
+    suspend fun markAsReported(ids: List<Long>)
+    
+    @Query("UPDATE playback_errors SET isReported = 1")
+    suspend fun markAllAsReported()
+    
+    @Query("DELETE FROM playback_errors WHERE timestamp < :before")
+    suspend fun deleteOlderThan(before: Long)
+    
+    @Query("DELETE FROM playback_errors")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface OtaUpdateInfoDao {
+    @Query("SELECT * FROM ota_update_info WHERE id = 1")
+    suspend fun get(): OtaUpdateInfo?
+    
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(updateInfo: OtaUpdateInfo)
+    
+    @Query("UPDATE ota_update_info SET downloadStatus = :status, downloadedApkPath = :path, updatedAt = :timestamp WHERE id = 1")
+    suspend fun updateDownloadStatus(status: String, path: String?, timestamp: Long = System.currentTimeMillis())
+    
+    @Query("UPDATE ota_update_info SET scheduledInstallTime = :time, updatedAt = :timestamp WHERE id = 1")
+    suspend fun updateScheduledInstallTime(time: Long, timestamp: Long = System.currentTimeMillis())
+    
+    @Query("DELETE FROM ota_update_info")
+    suspend fun clear()
 }

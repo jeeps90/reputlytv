@@ -9,7 +9,10 @@ data class DeviceSyncResponse(
     val scheduleRules: List<ScheduleRuleItem>,
     val configVersion: Long,
     val serverTime: Long,
-    val cleanupInstructions: CleanupInstructions?
+    val cleanupInstructions: CleanupInstructions?,
+    val latestAppVersion: String? = null,
+    val updateUrl: String? = null,
+    val updateMandatory: Boolean = false
 )
 
 data class ScreenConfig(
@@ -59,7 +62,9 @@ data class HeartbeatRequest(
     val lastSyncAt: Long,
     val playbackStatus: String,
     val currentMediaId: Int?,
-    val errors: List<String>
+    val errors: List<String>,
+    val failureCount: Int = 0,
+    val unreportedErrorCount: Int = 0
 )
 
 data class HeartbeatResponse(

@@ -11,9 +11,11 @@ import androidx.room.RoomDatabase
         LocalMedia::class,
         LocalPlaylistItem::class,
         SyncMetadata::class,
-        LocalScheduleRule::class
+        LocalScheduleRule::class,
+        PlaybackError::class,
+        OtaUpdateInfo::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +24,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistItemDao(): PlaylistItemDao
     abstract fun syncMetadataDao(): SyncMetadataDao
     abstract fun scheduleRuleDao(): ScheduleRuleDao
+    abstract fun playbackErrorDao(): PlaybackErrorDao
+    abstract fun otaUpdateInfoDao(): OtaUpdateInfoDao
     
     companion object {
         @Volatile

@@ -81,6 +81,7 @@ class MediaSyncWorker(
     private val repository = DeviceSyncRepository(applicationContext)
     private val db = AppDatabase.getInstance(applicationContext)
     private val storageCleanup = StorageCleanup(applicationContext)
+    private val mediaDownloader = MediaDownloader(applicationContext)
     
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         Log.d(TAG, "Starting sync work")
@@ -89,6 +90,8 @@ class MediaSyncWorker(
             db.syncMetadataDao().upsert(
                 SyncMetadata(SyncMetadata.KEY_SYNC_STATUS, SyncMetadata.STATUS_SYNCING)
             )
+            
+            mediaDownloader.cleanupTempFiles()
             
             val screenToken = ScreenPreferences.getScreenId(applicationContext)
             if (screenToken.isNullOrEmpty()) {

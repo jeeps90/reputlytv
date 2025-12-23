@@ -13,11 +13,19 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+sealed class DownloadResult {
+    data class Success(val localPath: String) : DownloadResult()
+    data class Failed(val error: String, val retryable: Boolean = true) : DownloadResult()
+    object ChecksumMismatch : DownloadResult()
+}
+
 class MediaDownloader(private val context: Context) {
     
     companion object {
         private const val TAG = "MediaDownloader"
         private const val MEDIA_DIR = "media_files"
+        private const val TEMP_DIR = "media_temp"
+        private const val MAX_RETRY_ATTEMPTS = 3
     }
     
     private val client = OkHttpClient.Builder()
@@ -38,11 +46,62 @@ class MediaDownloader(private val context: Context) {
             return dir
         }
     
+    private val tempDir: File
+        get() {
+            val dir = File(context.filesDir, TEMP_DIR)
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            return dir
+        }
+    
     suspend fun downloadMedia(
         media: LocalMedia,
         downloadUrl: String,
+        expectedChecksum: String? = null,
         onProgress: (Int) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
+        var lastError: Exception? = null
+        
+        for (attempt in 1..MAX_RETRY_ATTEMPTS) {
+            Log.d(TAG, "Download attempt $attempt/$MAX_RETRY_ATTEMPTS for media ${media.remoteId}")
+            
+            val result = attemptDownload(media, downloadUrl, expectedChecksum, onProgress)
+            
+            when (result) {
+                is DownloadResult.Success -> {
+                    return@withContext Result.success(result.localPath)
+                }
+                is DownloadResult.ChecksumMismatch -> {
+                    Log.w(TAG, "Checksum mismatch on attempt $attempt for media ${media.remoteId}")
+                    if (attempt == MAX_RETRY_ATTEMPTS) {
+                        mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
+                        return@withContext Result.failure(Exception("Checksum verification failed after $MAX_RETRY_ATTEMPTS attempts"))
+                    }
+                }
+                is DownloadResult.Failed -> {
+                    lastError = Exception(result.error)
+                    Log.e(TAG, "Download failed on attempt $attempt: ${result.error}")
+                    if (!result.retryable || attempt == MAX_RETRY_ATTEMPTS) {
+                        mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
+                        return@withContext Result.failure(lastError)
+                    }
+                }
+            }
+        }
+        
+        mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
+        Result.failure(lastError ?: Exception("Download failed after $MAX_RETRY_ATTEMPTS attempts"))
+    }
+    
+    private suspend fun attemptDownload(
+        media: LocalMedia,
+        downloadUrl: String,
+        expectedChecksum: String?,
+        onProgress: (Int) -> Unit
+    ): DownloadResult {
+        var tempFile: File? = null
+        
         try {
             Log.d(TAG, "Starting download for media ${media.remoteId}: $downloadUrl")
             
@@ -56,23 +115,23 @@ class MediaDownloader(private val context: Context) {
             
             if (!response.isSuccessful) {
                 Log.e(TAG, "Download failed with code: ${response.code}")
-                mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
-                return@withContext Result.failure(Exception("Download failed: ${response.code}"))
+                return DownloadResult.Failed("Download failed: ${response.code}", retryable = response.code in 500..599)
             }
             
             val body = response.body ?: run {
-                mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
-                return@withContext Result.failure(Exception("Empty response body"))
+                return DownloadResult.Failed("Empty response body", retryable = true)
             }
             
             val contentLength = body.contentLength()
             val extension = getExtension(media.filenameOriginal, media.mimeType)
-            val localFile = File(mediaDir, "${media.remoteId}$extension")
+            
+            tempFile = File(tempDir, "${media.remoteId}_${System.currentTimeMillis()}$extension")
+            val finalFile = File(mediaDir, "${media.remoteId}$extension")
             
             var bytesDownloaded = 0L
             val buffer = ByteArray(8192)
             
-            FileOutputStream(localFile).use { output ->
+            FileOutputStream(tempFile).use { output ->
                 body.byteStream().use { input ->
                     var read: Int
                     while (input.read(buffer).also { read = it } != -1) {
@@ -88,17 +147,47 @@ class MediaDownloader(private val context: Context) {
                 }
             }
             
-            val localPath = localFile.absolutePath
-            Log.d(TAG, "Download complete: $localPath (${bytesDownloaded} bytes)")
+            Log.d(TAG, "Download complete to temp: ${tempFile.absolutePath} (${bytesDownloaded} bytes)")
+            
+            if (expectedChecksum != null) {
+                val actualChecksum = computeChecksum(tempFile)
+                if (actualChecksum == null) {
+                    tempFile.delete()
+                    return DownloadResult.Failed("Failed to compute checksum", retryable = true)
+                }
+                
+                if (!actualChecksum.equals(expectedChecksum, ignoreCase = true)) {
+                    Log.e(TAG, "Checksum mismatch: expected=$expectedChecksum, actual=$actualChecksum")
+                    tempFile.delete()
+                    return DownloadResult.ChecksumMismatch
+                }
+                
+                Log.d(TAG, "Checksum verified successfully: $actualChecksum")
+            }
+            
+            if (finalFile.exists()) {
+                finalFile.delete()
+            }
+            
+            val moveSuccess = tempFile.renameTo(finalFile)
+            if (!moveSuccess) {
+                tempFile.copyTo(finalFile, overwrite = true)
+                tempFile.delete()
+            }
+            
+            val localPath = finalFile.absolutePath
+            Log.d(TAG, "File moved to final location: $localPath")
             
             mediaDao.updateDownloadComplete(media.id, LocalMedia.STATUS_COMPLETE, localPath)
             
-            Result.success(localPath)
+            return DownloadResult.Success(localPath)
             
         } catch (e: Exception) {
             Log.e(TAG, "Download error for media ${media.remoteId}: ${e.message}", e)
-            mediaDao.updateDownloadProgress(media.id, LocalMedia.STATUS_FAILED, 0)
-            Result.failure(e)
+            tempFile?.let { 
+                try { it.delete() } catch (ignored: Exception) {}
+            }
+            return DownloadResult.Failed(e.message ?: "Unknown error", retryable = true)
         }
     }
     
@@ -113,6 +202,19 @@ class MediaDownloader(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting file: $localPath", e)
             false
+        }
+    }
+    
+    fun cleanupTempFiles() {
+        try {
+            tempDir.listFiles()?.forEach { file ->
+                if (file.isFile) {
+                    file.delete()
+                }
+            }
+            Log.d(TAG, "Temp files cleaned up")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error cleaning up temp files", e)
         }
     }
     

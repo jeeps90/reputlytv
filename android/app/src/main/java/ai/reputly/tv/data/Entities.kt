@@ -35,18 +35,22 @@ data class LocalMedia(
     val downloadStatus: String = "pending",
     val downloadProgress: Int = 0,
     val lastUsedAt: Long = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val isProtected: Boolean = false,
+    val isDefaultAsset: Boolean = false
 ) {
     companion object {
         const val STATUS_PENDING = "pending"
         const val STATUS_DOWNLOADING = "downloading"
         const val STATUS_COMPLETE = "complete"
         const val STATUS_FAILED = "failed"
+        const val DEFAULT_ASSET_REMOTE_ID = -1
     }
     
     val isImage: Boolean get() = mimeType.startsWith("image/")
     val isVideo: Boolean get() = mimeType.startsWith("video/")
     val isDownloaded: Boolean get() = downloadStatus == STATUS_COMPLETE && localPath != null
+    val canBeDeleted: Boolean get() = !isProtected && !isDefaultAsset
 }
 
 @Entity(
@@ -120,3 +124,50 @@ data class PlaylistItemWithMedia(
     val playlistItem: LocalPlaylistItem,
     val media: LocalMedia
 )
+
+@Entity(
+    tableName = "playback_errors",
+    indices = [Index(value = ["mediaRemoteId"])]
+)
+data class PlaybackError(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val mediaRemoteId: Int,
+    val mediaFilename: String,
+    val errorType: String,
+    val errorMessage: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val isReported: Boolean = false
+) {
+    companion object {
+        const val TYPE_EXOPLAYER_ERROR = "exoplayer_error"
+        const val TYPE_TIMEOUT = "timeout"
+        const val TYPE_FILE_MISSING = "file_missing"
+        const val TYPE_DECODE_ERROR = "decode_error"
+        const val TYPE_UNSUPPORTED_FORMAT = "unsupported_format"
+        const val TYPE_PLAYLIST_FAILED = "playlist_failed"
+    }
+}
+
+@Entity(tableName = "ota_update_info")
+data class OtaUpdateInfo(
+    @PrimaryKey
+    val id: Int = 1,
+    val latestVersion: String,
+    val updateUrl: String,
+    val isMandatory: Boolean = false,
+    val downloadedApkPath: String? = null,
+    val downloadStatus: String = STATUS_PENDING,
+    val scheduledInstallTime: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val STATUS_PENDING = "pending"
+        const val STATUS_DOWNLOADING = "downloading"
+        const val STATUS_DOWNLOADED = "downloaded"
+        const val STATUS_FAILED = "failed"
+        const val STATUS_INSTALLED = "installed"
+        const val STATUS_SKIPPED = "skipped"
+    }
+}

@@ -1,6 +1,6 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import https from "https";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
@@ -122,4 +122,52 @@ export function extractKeyFromUrl(url: string): string | null {
     return url.slice(baseUrl.length + 1);
   }
   return null;
+}
+
+const checksumCache = new Map<string, { checksum: string; timestamp: number }>();
+const CHECKSUM_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+export async function getMediaChecksum(key: string): Promise<string | null> {
+  const cached = checksumCache.get(key);
+  if (cached && Date.now() - cached.timestamp < CHECKSUM_CACHE_TTL) {
+    return cached.checksum;
+  }
+
+  try {
+    const client = getR2Client();
+    
+    const command = new GetObjectCommand({
+      Bucket: R2_BUCKET,
+      Key: key,
+    });
+    
+    const response = await client.send(command);
+    
+    if (!response.Body) {
+      console.error(`[R2] No body returned for key: ${key}`);
+      return null;
+    }
+    
+    const chunks: Uint8Array[] = [];
+    const stream = response.Body as AsyncIterable<Uint8Array>;
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+    }
+    const buffer = Buffer.concat(chunks);
+    
+    const hash = createHash("md5");
+    hash.update(buffer);
+    const checksum = hash.digest("hex");
+    
+    checksumCache.set(key, { checksum, timestamp: Date.now() });
+    
+    return checksum;
+  } catch (error) {
+    console.error(`[R2] Error computing checksum for ${key}:`, error);
+    return null;
+  }
+}
+
+export function clearChecksumCache(): void {
+  checksumCache.clear();
 }

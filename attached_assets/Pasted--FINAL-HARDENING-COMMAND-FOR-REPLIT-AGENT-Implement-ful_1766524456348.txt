@@ -1,0 +1,53 @@
+🔧 FINAL HARDENING COMMAND FOR REPLIT AGENT
+
+Implement full offline-first hardening for the Android TV app targeting HK1 RBOX devices.
+
+Required additions and fixes:
+	1.	Media download integrity
+	•	Generate and store checksum (SHA256 or MD5) for each media file from CMS
+	•	Verify checksum after download
+	•	Reject and retry corrupted downloads
+	•	Mark media as FAILED if validation fails
+	2.	Atomic media replacement
+	•	Download media to a temp directory
+	•	Validate file (checksum + ExoPlayer prepare test)
+	•	Only then move file into active media directory
+	•	Never delete currently playing media until replacement is verified
+	3.	Explicit offline fallback rules
+	•	If sync fails → continue using last known schedule
+	•	If a media item fails → skip item, continue playlist
+	•	Add configurable fallback asset (offline image/video)
+	4.	Advanced storage policy
+	•	Define max usable storage limit per device
+	•	Protect currently scheduled media from deletion
+	•	Delete order:
+	1.	Unused & unscheduled
+	2.	Oldest last-played
+	•	Never delete fallback/default assets
+	5.	Playback resilience
+	•	Ensure ExoPlayer errors do not stop the playlist
+	•	Auto-advance on video error or timeout
+	•	Log playback failures locally and report in heartbeat
+	6.	Power & sleep management
+	•	Enforce wake lock during scheduled playback hours
+	•	Prevent screen sleep during playback
+	•	Cleanly stop playback outside schedule hours
+	•	Auto-resume playback after reboot without user input
+	7.	OTA update support
+	•	Add app version check during sync
+	•	Support mandatory and optional updates
+	•	Download APK silently
+	•	Install update outside playback hours
+	8.	Admin diagnostics screen
+	•	Force sync button
+	•	Clear cache safely
+	•	Clear media safely
+	•	View last sync result
+	•	View failed media list
+	•	Export logs
+	9.	Documentation
+	•	Update README with offline-first architecture
+	•	Document storage policy, sync rules, and recovery flows
+
+Goal:
+A fully resilient, offline-first, low-maintenance digital signage player suitable for mass deployment and Amazon sales, with zero manual intervention required after initial pairing.

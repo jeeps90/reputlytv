@@ -71,11 +71,10 @@
             android:theme="@style/Theme.ReputlyTV.Fullscreen" />
 
         <!-- 
-            BOOT RECEIVER DISABLED for Fire TV compatibility
-            Fire TV triggers parental control PIN when apps auto-start on boot
-            Auto-start can be re-enabled after user explicitly approves the app
+            Boot Receiver - Auto-starts playback after device reboot
+            Only activates if device is already paired (has Screen ID)
+            This avoids Fire TV parental control PIN on unpaired devices
         -->
-        <!--
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -86,7 +85,6 @@
                 <action android:name="android.intent.action.REBOOT" />
             </intent-filter>
         </receiver>
-        -->
 
         <!-- FileProvider for APK installation on Android 7+ -->
         <provider

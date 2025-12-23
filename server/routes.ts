@@ -25,6 +25,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { getMediaChecksum } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -1527,12 +1528,14 @@ export async function registerRoutes(
       const playlistWithUrls = await Promise.all(
         screen.playlist.map(async (mediaItem, index) => {
           let downloadUrl = "";
-          let checksum = null;
+          let checksum: string | null = null;
           
           if (mediaItem.objectPath) {
             try {
               // Generate signed URL valid for 6 hours for download
               downloadUrl = await objectStorageService.getSignedReadUrl(mediaItem.objectPath, 21600);
+              // Compute MD5 checksum for integrity verification (uses 24-hour cache)
+              checksum = await getMediaChecksum(mediaItem.objectPath);
             } catch (err) {
               console.error(`Failed to generate download URL for media ${mediaItem.id}:`, err);
             }
@@ -1575,6 +1578,11 @@ export async function registerRoutes(
       // Calculate cleanup instructions based on current playlist
       const currentMediaIds = screen.playlist.map(m => m.id);
       
+      // Get app update info from environment or database
+      const latestAppVersion = process.env.REPUTLY_TV_VERSION || null;
+      const updateUrl = latestAppVersion ? `${process.env.APP_URL || ''}/downloads/reputly-tv.apk` : null;
+      const updateMandatory = process.env.REPUTLY_TV_UPDATE_MANDATORY === 'true';
+
       return res.json({
         success: true,
         screen: {
@@ -1594,6 +1602,9 @@ export async function registerRoutes(
           maxStorageBytes: 2 * 1024 * 1024 * 1024, // 2GB max
           retentionDays: 30,
         },
+        latestAppVersion: latestAppVersion,
+        updateUrl: updateUrl,
+        updateMandatory: updateMandatory,
       });
     } catch (error) {
       console.error("Device sync error:", error);

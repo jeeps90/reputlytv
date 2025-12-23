@@ -8,23 +8,29 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import android.view.KeyEvent
-import android.view.Surface
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import android.app.AlertDialog
+import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import ai.reputly.tv.data.*
 import ai.reputly.tv.sync.DeviceSyncRepository
 import ai.reputly.tv.sync.HeartbeatRequest
 import ai.reputly.tv.sync.MediaSyncWorker
+import ai.reputly.tv.sync.StorageCleanup
 import kotlinx.coroutines.*
 import java.io.File
 import java.text.SimpleDateFormat
@@ -36,20 +42,36 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         private const val TAG = "OfflinePlayer"
         private const val HEARTBEAT_INTERVAL = 60_000L
         private const val PLAYLIST_REFRESH_INTERVAL = 30_000L
+        private const val VIDEO_START_TIMEOUT_MS = 10_000L
+        private const val MAX_CONSECUTIVE_FAILURES = 5
+        private const val ERROR_RETENTION_HOURS = 24L
+        private const val SCHEDULE_CHECK_INTERVAL = 60_000L
     }
 
     private var rootLayout: FrameLayout? = null
     private var playerView: PlayerView? = null
     private var imageView: ImageView? = null
     private var waitingSyncOverlay: LinearLayout? = null
-    private var diagnosticsOverlay: LinearLayout? = null
+    private var diagnosticsOverlay: ScrollView? = null
 
     private var diagnosticsScreenInfo: TextView? = null
     private var diagnosticsPlaylistInfo: TextView? = null
     private var diagnosticsCurrentMedia: TextView? = null
     private var diagnosticsSyncStatus: TextView? = null
+    private var diagnosticsLastSyncResult: TextView? = null
     private var diagnosticsStorageInfo: TextView? = null
     private var diagnosticsVersionInfo: TextView? = null
+    private var diagnosticsUpdateInfo: TextView? = null
+    private var diagnosticsScheduleInfo: TextView? = null
+    private var diagnosticsFailedMediaList: TextView? = null
+    
+    private var btnForceSync: Button? = null
+    private var btnClearCache: Button? = null
+    private var btnClearMedia: Button? = null
+    private var btnExportLogs: Button? = null
+    
+    private var isWithinScheduledHours = true
+    private var scheduleRules: List<LocalScheduleRule> = emptyList()
 
     private var exoPlayer: ExoPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -60,6 +82,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
     private lateinit var db: AppDatabase
     private lateinit var syncRepository: DeviceSyncRepository
+    private lateinit var storageCleanup: StorageCleanup
 
     private var currentPlaylist: List<PlaylistItemWithMedia> = emptyList()
     private var currentIndex = 0
@@ -68,6 +91,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     private var screenRotation: Int = 0
     private var isActivityDestroyed = false
     private var isDiagnosticsVisible = false
+
+    private var consecutiveFailures = 0
+    private var isPlayingDefaultAsset = false
+    private var videoStartTimeout: Runnable? = null
+    private var isVideoStarted = false
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -86,6 +114,15 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             }
         }
     }
+    
+    private val scheduleCheckRunnable = object : Runnable {
+        override fun run() {
+            if (!isActivityDestroyed) {
+                checkScheduleAndManagePower()
+                handler.postDelayed(this, SCHEDULE_CHECK_INTERVAL)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +132,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
         db = AppDatabase.getInstance(this)
         syncRepository = DeviceSyncRepository(this)
+        storageCleanup = StorageCleanup(this)
         kioskManager = KioskManager(this).apply {
             setDiagnosticsCallback(this@OfflinePlayerActivity)
         }
@@ -102,6 +140,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         bindViews()
         setupFullscreen()
         acquireWakeLock()
+
+        scope.launch(Dispatchers.IO) {
+            storageCleanup.ensureDefaultAssetExists()
+            cleanupOldErrors()
+        }
 
         MediaSyncWorker.enqueueOneTimeSync(this)
         MediaSyncWorker.enqueuePeriodicSync(this)
@@ -120,8 +163,208 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         diagnosticsPlaylistInfo = findViewById(R.id.diagnosticsPlaylistInfo)
         diagnosticsCurrentMedia = findViewById(R.id.diagnosticsCurrentMedia)
         diagnosticsSyncStatus = findViewById(R.id.diagnosticsSyncStatus)
+        diagnosticsLastSyncResult = findViewById(R.id.diagnosticsLastSyncResult)
         diagnosticsStorageInfo = findViewById(R.id.diagnosticsStorageInfo)
         diagnosticsVersionInfo = findViewById(R.id.diagnosticsVersionInfo)
+        diagnosticsUpdateInfo = findViewById(R.id.diagnosticsUpdateInfo)
+        diagnosticsScheduleInfo = findViewById(R.id.diagnosticsScheduleInfo)
+        diagnosticsFailedMediaList = findViewById(R.id.diagnosticsFailedMediaList)
+        
+        btnForceSync = findViewById(R.id.btnForceSync)
+        btnClearCache = findViewById(R.id.btnClearCache)
+        btnClearMedia = findViewById(R.id.btnClearMedia)
+        btnExportLogs = findViewById(R.id.btnExportLogs)
+        
+        setupDiagnosticsButtons()
+    }
+    
+    private fun setupDiagnosticsButtons() {
+        btnForceSync?.setOnClickListener {
+            Log.d(TAG, "Force sync triggered from diagnostics")
+            MediaSyncWorker.enqueueOneTimeSync(this)
+            Toast.makeText(this, "Sync started...", Toast.LENGTH_SHORT).show()
+        }
+        
+        btnClearCache?.setOnClickListener {
+            Log.d(TAG, "Clear cache triggered from diagnostics")
+            scope.launch(Dispatchers.IO) {
+                try {
+                    storageCleanup.cleanupTempFiles()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@OfflinePlayerActivity, "Cache cleared", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to clear cache: ${e.message}")
+                }
+            }
+        }
+        
+        btnClearMedia?.setOnClickListener {
+            showClearMediaConfirmation()
+        }
+        
+        btnExportLogs?.setOnClickListener {
+            exportLogsToFile()
+        }
+    }
+    
+    private fun showClearMediaConfirmation() {
+        AlertDialog.Builder(this)
+            .setTitle("Clear All Media")
+            .setMessage("This will delete all downloaded media. The app will re-download content on next sync. Continue?")
+            .setPositiveButton("Clear") { _, _ ->
+                scope.launch(Dispatchers.IO) {
+                    try {
+                        clearAllMedia()
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@OfflinePlayerActivity, "Media cleared. Syncing...", Toast.LENGTH_LONG).show()
+                            MediaSyncWorker.enqueueOneTimeSync(this@OfflinePlayerActivity)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to clear media: ${e.message}")
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+    
+    private suspend fun clearAllMedia() {
+        val mediaDir = File(filesDir, "media")
+        if (mediaDir.exists()) {
+            mediaDir.listFiles()?.forEach { file ->
+                if (!file.name.contains("default")) {
+                    file.delete()
+                }
+            }
+        }
+        db.mediaDao().getAll().forEach { media ->
+            if (!media.isDefaultAsset && !media.isProtected) {
+                db.mediaDao().delete(media.id)
+            }
+        }
+        db.playlistItemDao().deleteByScreenId(screenId)
+        Log.d(TAG, "All media cleared")
+    }
+    
+    private fun exportLogsToFile() {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val logDir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                val logFile = File(logDir, "reputly_tv_logs_${System.currentTimeMillis()}.txt")
+                
+                val logBuilder = StringBuilder()
+                logBuilder.appendLine("=== Reputly TV Diagnostic Log ===")
+                logBuilder.appendLine("Exported: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+                logBuilder.appendLine("App Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                logBuilder.appendLine()
+                
+                val screen = db.screenDao().getById(screenId)
+                logBuilder.appendLine("=== Screen Info ===")
+                logBuilder.appendLine("Screen ID: $screenId")
+                logBuilder.appendLine("Screen Name: ${screen?.name ?: "Unknown"}")
+                logBuilder.appendLine("Screen Token: ${screen?.token ?: "Unknown"}")
+                logBuilder.appendLine()
+                
+                logBuilder.appendLine("=== Sync Status ===")
+                val syncStatus = db.syncMetadataDao().getValue(SyncMetadata.KEY_SYNC_STATUS)
+                val lastSync = db.syncMetadataDao().getValue(SyncMetadata.KEY_LAST_SYNC)
+                val syncError = db.syncMetadataDao().getValue(SyncMetadata.KEY_SYNC_ERROR)
+                logBuilder.appendLine("Status: $syncStatus")
+                logBuilder.appendLine("Last Sync: ${lastSync?.toLongOrNull()?.let { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it)) } ?: "Never"}")
+                logBuilder.appendLine("Last Error: ${syncError ?: "None"}")
+                logBuilder.appendLine()
+                
+                logBuilder.appendLine("=== Playback Errors (Last 24h) ===")
+                val errors = db.playbackErrorDao().getAll().take(50)
+                if (errors.isEmpty()) {
+                    logBuilder.appendLine("No errors")
+                } else {
+                    errors.forEach { error ->
+                        logBuilder.appendLine("[${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(error.timestamp))}] ${error.errorType}: ${error.mediaFilename} - ${error.errorMessage}")
+                    }
+                }
+                logBuilder.appendLine()
+                
+                logBuilder.appendLine("=== Media Status ===")
+                val allMedia = db.mediaDao().getAll()
+                logBuilder.appendLine("Total media items: ${allMedia.size}")
+                logBuilder.appendLine("Downloaded: ${allMedia.count { it.downloadStatus == LocalMedia.STATUS_COMPLETE }}")
+                logBuilder.appendLine("Pending: ${allMedia.count { it.downloadStatus == LocalMedia.STATUS_PENDING }}")
+                logBuilder.appendLine("Failed: ${allMedia.count { it.downloadStatus == LocalMedia.STATUS_FAILED }}")
+                
+                logFile.writeText(logBuilder.toString())
+                
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@OfflinePlayerActivity, "Logs exported to: ${logFile.name}", Toast.LENGTH_LONG).show()
+                    Log.d(TAG, "Logs exported to: ${logFile.absolutePath}")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to export logs: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@OfflinePlayerActivity, "Failed to export logs", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    
+    private fun checkScheduleAndManagePower() {
+        scope.launch {
+            try {
+                val rules = withContext(Dispatchers.IO) {
+                    db.scheduleRuleDao().getActiveByScreenId(screenId)
+                }
+                scheduleRules = rules
+                
+                val wasWithinSchedule = isWithinScheduledHours
+                isWithinScheduledHours = isCurrentlyWithinSchedule(rules)
+                
+                if (wasWithinSchedule && !isWithinScheduledHours) {
+                    Log.d(TAG, "Outside scheduled hours, releasing wake lock")
+                    releaseWakeLock()
+                    exoPlayer?.pause()
+                } else if (!wasWithinSchedule && isWithinScheduledHours) {
+                    Log.d(TAG, "Within scheduled hours, acquiring wake lock")
+                    acquireWakeLock()
+                    if (currentPlaylist.isNotEmpty()) {
+                        exoPlayer?.play()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error checking schedule: ${e.message}")
+            }
+        }
+    }
+    
+    private fun isCurrentlyWithinSchedule(rules: List<LocalScheduleRule>): Boolean {
+        if (rules.isEmpty()) return true
+        
+        val now = Calendar.getInstance()
+        val currentDay = now.get(Calendar.DAY_OF_WEEK)
+        val currentTimeStr = SimpleDateFormat("HH:mm", Locale.US).format(now.time)
+        
+        for (rule in rules) {
+            val ruleDays = rule.daysOfWeek.split(",").mapNotNull { it.trim().toIntOrNull() }
+            if (currentDay in ruleDays) {
+                if (currentTimeStr >= rule.startTime && currentTimeStr <= rule.endTime) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+    
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let {
+                if (it.isHeld) {
+                    it.release()
+                    Log.d(TAG, "WakeLock released")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to release WakeLock: ${e.message}")
+        }
     }
 
     private fun setupFullscreen() {
@@ -189,14 +432,18 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 val filteredPlaylist = filterBySchedule(playlist)
 
                 if (filteredPlaylist.isEmpty()) {
-                    Log.d(TAG, "No playable items, showing waiting overlay")
-                    showWaitingOverlay()
+                    Log.d(TAG, "No playable items, attempting fallback to default asset")
+                    if (!tryFallbackToDefaultAsset()) {
+                        showWaitingOverlay()
+                    }
                     handler.postDelayed({ loadScreenAndStartPlayback() }, 5000)
                     return@launch
                 }
 
                 currentPlaylist = filteredPlaylist
                 currentIndex = 0
+                consecutiveFailures = 0
+                isPlayingDefaultAsset = false
 
                 hideWaitingOverlay()
                 initializeExoPlayer()
@@ -204,10 +451,14 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
                 handler.post(heartbeatRunnable)
                 handler.postDelayed(playlistRefreshRunnable, PLAYLIST_REFRESH_INTERVAL)
+                handler.post(scheduleCheckRunnable)
 
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading screen: ${e.message}", e)
-                showWaitingOverlay()
+                logPlaybackError(0, "unknown", PlaybackError.TYPE_PLAYLIST_FAILED, e.message ?: "Unknown error")
+                if (!tryFallbackToDefaultAsset()) {
+                    showWaitingOverlay()
+                }
                 handler.postDelayed({ loadScreenAndStartPlayback() }, 5000)
             }
         }
@@ -261,19 +512,108 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         exoPlayer = ExoPlayer.Builder(this).build().apply {
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) {
-                        advanceToNextItem()
+                    when (playbackState) {
+                        Player.STATE_READY -> {
+                            cancelVideoStartTimeout()
+                            isVideoStarted = true
+                            consecutiveFailures = 0
+                            Log.d(TAG, "Video playback started successfully")
+                        }
+                        Player.STATE_ENDED -> {
+                            cancelVideoStartTimeout()
+                            advanceToNextItem()
+                        }
+                        Player.STATE_BUFFERING -> {
+                            Log.d(TAG, "Video buffering...")
+                        }
+                        Player.STATE_IDLE -> {
+                            Log.d(TAG, "Player idle")
+                        }
                     }
                 }
 
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    Log.e(TAG, "ExoPlayer error: ${error.message}")
-                    advanceToNextItem()
+                override fun onPlayerError(error: PlaybackException) {
+                    cancelVideoStartTimeout()
+                    handlePlaybackError(error)
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying && !isVideoStarted) {
+                        cancelVideoStartTimeout()
+                        isVideoStarted = true
+                        consecutiveFailures = 0
+                    }
                 }
             })
         }
 
         playerView?.player = exoPlayer
+    }
+
+    private fun handlePlaybackError(error: PlaybackException) {
+        val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+        val mediaRemoteId = currentMedia?.remoteId ?: 0
+        val filename = currentMedia?.filenameOriginal ?: "unknown"
+        
+        Log.e(TAG, "ExoPlayer error for $filename: ${error.message} (code: ${error.errorCode})")
+        
+        val errorMessage = when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "File not found"
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "Network error"
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "Decoder init failed"
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED -> "Decoder query failed"
+            PlaybackException.ERROR_CODE_DECODING_FAILED -> "Decoding failed"
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED -> "Audio track init failed"
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> "Unsupported format"
+            else -> error.message ?: "Unknown playback error"
+        }
+        
+        logPlaybackError(mediaRemoteId, filename, PlaybackError.TYPE_EXOPLAYER_ERROR, errorMessage)
+        
+        consecutiveFailures++
+        Log.d(TAG, "Consecutive failures: $consecutiveFailures/$MAX_CONSECUTIVE_FAILURES")
+        
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && !isPlayingDefaultAsset) {
+            Log.w(TAG, "Too many consecutive failures, falling back to default asset")
+            logPlaybackError(0, "playlist", PlaybackError.TYPE_PLAYLIST_FAILED, 
+                "Playlist failed after $MAX_CONSECUTIVE_FAILURES consecutive errors")
+            tryFallbackToDefaultAsset()
+        } else {
+            advanceToNextItem()
+        }
+    }
+
+    private fun startVideoStartTimeout() {
+        cancelVideoStartTimeout()
+        isVideoStarted = false
+        
+        videoStartTimeout = Runnable {
+            if (!isVideoStarted && !isActivityDestroyed) {
+                val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                Log.w(TAG, "Video start timeout for: ${currentMedia?.filenameOriginal}")
+                
+                logPlaybackError(
+                    currentMedia?.remoteId ?: 0,
+                    currentMedia?.filenameOriginal ?: "unknown",
+                    PlaybackError.TYPE_TIMEOUT,
+                    "Video did not start within ${VIDEO_START_TIMEOUT_MS / 1000} seconds"
+                )
+                
+                consecutiveFailures++
+                if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && !isPlayingDefaultAsset) {
+                    tryFallbackToDefaultAsset()
+                } else {
+                    advanceToNextItem()
+                }
+            }
+        }
+        
+        handler.postDelayed(videoStartTimeout!!, VIDEO_START_TIMEOUT_MS)
+    }
+
+    private fun cancelVideoStartTimeout() {
+        videoStartTimeout?.let { handler.removeCallbacks(it) }
+        videoStartTimeout = null
     }
 
     private fun playCurrentItem() {
@@ -296,9 +636,14 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         val localFile = media.localPath?.let { File(it) }
         if (localFile == null || !localFile.exists()) {
             Log.w(TAG, "Media file missing: ${media.localPath}")
+            logPlaybackError(media.remoteId, media.filenameOriginal, 
+                PlaybackError.TYPE_FILE_MISSING, "File not found: ${media.localPath}")
+            consecutiveFailures++
             advanceToNextItem()
             return
         }
+
+        isPlayingDefaultAsset = media.isDefaultAsset
 
         if (media.isVideo) {
             playVideo(localFile, playlistItem.displayDuration)
@@ -306,6 +651,9 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             showImage(localFile, playlistItem.displayDuration)
         } else {
             Log.w(TAG, "Unsupported media type: ${media.mimeType}")
+            logPlaybackError(media.remoteId, media.filenameOriginal, 
+                PlaybackError.TYPE_UNSUPPORTED_FORMAT, "Unsupported mime type: ${media.mimeType}")
+            consecutiveFailures++
             advanceToNextItem()
         }
 
@@ -313,18 +661,37 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     }
 
     private fun playVideo(file: File, displayDuration: Int) {
+        cancelVideoStartTimeout()
+        
         imageView?.visibility = View.GONE
         playerView?.visibility = View.VISIBLE
 
         exoPlayer?.let { player ->
-            val mediaItem = MediaItem.fromUri(file.toURI().toString())
-            player.setMediaItem(mediaItem)
-            player.prepare()
-            player.play()
+            try {
+                val mediaItem = MediaItem.fromUri(file.toURI().toString())
+                player.setMediaItem(mediaItem)
+                player.prepare()
+                player.play()
+                
+                startVideoStartTimeout()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error starting video playback: ${e.message}")
+                val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                logPlaybackError(
+                    currentMedia?.remoteId ?: 0,
+                    currentMedia?.filenameOriginal ?: "unknown",
+                    PlaybackError.TYPE_EXOPLAYER_ERROR,
+                    "Failed to start video: ${e.message}"
+                )
+                consecutiveFailures++
+                advanceToNextItem()
+            }
         }
     }
 
     private fun showImage(file: File, displayDuration: Int) {
+        cancelVideoStartTimeout()
+        
         playerView?.visibility = View.GONE
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
@@ -334,6 +701,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             if (bitmap != null) {
                 imageView?.setImageBitmap(bitmap)
                 imageView?.visibility = View.VISIBLE
+                consecutiveFailures = 0
 
                 handler.postDelayed({
                     if (!isActivityDestroyed) {
@@ -342,16 +710,78 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 }, displayDuration * 1000L)
             } else {
                 Log.e(TAG, "Failed to decode image: ${file.absolutePath}")
+                val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                logPlaybackError(
+                    currentMedia?.remoteId ?: 0,
+                    currentMedia?.filenameOriginal ?: "unknown",
+                    PlaybackError.TYPE_DECODE_ERROR,
+                    "Failed to decode image bitmap"
+                )
+                consecutiveFailures++
                 advanceToNextItem()
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error loading image: ${e.message}")
+            val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+            logPlaybackError(
+                currentMedia?.remoteId ?: 0,
+                currentMedia?.filenameOriginal ?: "unknown",
+                PlaybackError.TYPE_DECODE_ERROR,
+                "Image load exception: ${e.message}"
+            )
+            consecutiveFailures++
             advanceToNextItem()
         }
     }
 
+    private fun tryFallbackToDefaultAsset(): Boolean {
+        scope.launch {
+            try {
+                val defaultAsset = withContext(Dispatchers.IO) {
+                    storageCleanup.getDefaultAsset()
+                }
+                
+                if (defaultAsset != null && defaultAsset.localPath != null) {
+                    val file = File(defaultAsset.localPath)
+                    if (file.exists()) {
+                        Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
+                        isPlayingDefaultAsset = true
+                        hideWaitingOverlay()
+                        
+                        withContext(Dispatchers.Main) {
+                            playerView?.visibility = View.GONE
+                            exoPlayer?.stop()
+                            exoPlayer?.clearMediaItems()
+                            
+                            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                            if (bitmap != null) {
+                                imageView?.setImageBitmap(bitmap)
+                                imageView?.visibility = View.VISIBLE
+                            }
+                        }
+                        return@launch
+                    }
+                }
+                
+                Log.w(TAG, "Default asset not available")
+                showWaitingOverlay()
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Error showing default asset: ${e.message}")
+                showWaitingOverlay()
+            }
+        }
+        return true
+    }
+
     private fun advanceToNextItem() {
         if (isActivityDestroyed) return
+
+        cancelVideoStartTimeout()
+
+        if (isPlayingDefaultAsset) {
+            return
+        }
 
         currentIndex++
         if (currentIndex >= currentPlaylist.size) {
@@ -380,13 +810,25 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
                 val filteredPlaylist = filterBySchedule(playlist)
 
-                if (filteredPlaylist.isEmpty() && currentPlaylist.isEmpty()) {
-                    showWaitingOverlay()
+                if (filteredPlaylist.isEmpty() && currentPlaylist.isEmpty() && !isPlayingDefaultAsset) {
+                    if (!tryFallbackToDefaultAsset()) {
+                        showWaitingOverlay()
+                    }
                     return@launch
                 }
 
                 if (filteredPlaylist.isNotEmpty()) {
                     hideWaitingOverlay()
+                    
+                    if (isPlayingDefaultAsset && filteredPlaylist.isNotEmpty()) {
+                        Log.d(TAG, "New content available, switching from default asset")
+                        isPlayingDefaultAsset = false
+                        consecutiveFailures = 0
+                        currentPlaylist = filteredPlaylist
+                        currentIndex = 0
+                        playCurrentItem()
+                        return@launch
+                    }
 
                     if (filteredPlaylist != currentPlaylist) {
                         Log.d(TAG, "Playlist updated: ${filteredPlaylist.size} items")
@@ -415,6 +857,33 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         waitingSyncOverlay?.visibility = View.GONE
     }
 
+    private fun logPlaybackError(mediaRemoteId: Int, filename: String, errorType: String, message: String) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val error = PlaybackError(
+                    mediaRemoteId = mediaRemoteId,
+                    mediaFilename = filename,
+                    errorType = errorType,
+                    errorMessage = message
+                )
+                db.playbackErrorDao().insert(error)
+                Log.d(TAG, "Logged playback error: $errorType - $message")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to log playback error: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun cleanupOldErrors() {
+        try {
+            val cutoffTime = System.currentTimeMillis() - (ERROR_RETENTION_HOURS * 60 * 60 * 1000L)
+            db.playbackErrorDao().deleteOlderThan(cutoffTime)
+            Log.d(TAG, "Cleaned up old playback errors")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error cleaning up old errors: ${e.message}")
+        }
+    }
+
     private fun sendHeartbeat() {
         scope.launch(Dispatchers.IO) {
             try {
@@ -422,6 +891,12 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 val storageTotal = filesDir.totalSpace
 
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                
+                val unreportedCount = db.playbackErrorDao().getUnreportedCount()
+                val unreportedErrors = db.playbackErrorDao().getUnreported()
+                val errorMessages = unreportedErrors.take(10).map { 
+                    "${it.errorType}: ${it.mediaFilename} - ${it.errorMessage}" 
+                }
 
                 val request = HeartbeatRequest(
                     screenId = screenToken,
@@ -429,9 +904,15 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     storageUsedBytes = storageUsed,
                     storageTotalBytes = storageTotal,
                     lastSyncAt = System.currentTimeMillis(),
-                    playbackStatus = if (currentMedia != null) "playing" else "idle",
+                    playbackStatus = when {
+                        isPlayingDefaultAsset -> "fallback"
+                        currentMedia != null -> "playing"
+                        else -> "idle"
+                    },
                     currentMediaId = currentMedia?.remoteId,
-                    errors = emptyList()
+                    errors = errorMessages,
+                    failureCount = consecutiveFailures,
+                    unreportedErrorCount = unreportedCount
                 )
 
                 val result = syncRepository.sendHeartbeat(request)
@@ -440,6 +921,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     if (response?.forceSync == true) {
                         Log.d(TAG, "Force sync requested")
                         MediaSyncWorker.enqueueOneTimeSync(this@OfflinePlayerActivity)
+                    }
+                    
+                    if (unreportedErrors.isNotEmpty()) {
+                        db.playbackErrorDao().markAsReported(unreportedErrors.map { it.id })
+                        Log.d(TAG, "Marked ${unreportedErrors.size} errors as reported")
                     }
                 }
             } catch (e: Exception) {
@@ -465,26 +951,82 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 val lastSync = withContext(Dispatchers.IO) {
                     db.syncMetadataDao().getValue(SyncMetadata.KEY_LAST_SYNC)
                 }
+                
+                val syncError = withContext(Dispatchers.IO) {
+                    db.syncMetadataDao().getValue(SyncMetadata.KEY_SYNC_ERROR)
+                }
 
                 val storageUsed = withContext(Dispatchers.IO) {
                     db.mediaDao().getTotalDownloadedSize() ?: 0L
                 }
+                
+                val errorCount = withContext(Dispatchers.IO) {
+                    db.playbackErrorDao().getUnreportedCount()
+                }
+                
+                val recentErrors = withContext(Dispatchers.IO) {
+                    db.playbackErrorDao().getUnreported().take(5)
+                }
+                
+                val pendingUpdate = withContext(Dispatchers.IO) {
+                    db.otaUpdateInfoDao().get()
+                }
+                
+                val scheduleRulesLocal = withContext(Dispatchers.IO) {
+                    db.scheduleRuleDao().getActiveByScreenId(screenId)
+                }
 
                 diagnosticsScreenInfo?.text = "Screen: ${screen?.name ?: "Unknown"} (ID: $screenId)"
-                diagnosticsPlaylistInfo?.text = "Playlist: ${currentPlaylist.size} items, index: $currentIndex"
+                diagnosticsPlaylistInfo?.text = "Playlist: ${currentPlaylist.size} items, index: $currentIndex, failures: $consecutiveFailures"
 
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
-                diagnosticsCurrentMedia?.text = "Current: ${currentMedia?.filenameOriginal ?: "None"}"
+                val mediaInfo = if (isPlayingDefaultAsset) "Default Asset (fallback)" 
+                    else currentMedia?.filenameOriginal ?: "None"
+                diagnosticsCurrentMedia?.text = "Current: $mediaInfo"
 
                 val lastSyncFormatted = lastSync?.let {
                     SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it.toLongOrNull() ?: 0))
                 } ?: "Never"
                 diagnosticsSyncStatus?.text = "Sync: $syncStatus, Last: $lastSyncFormatted"
+                
+                val syncResultText = when {
+                    syncError != null && syncError.isNotEmpty() -> "Last Error: $syncError"
+                    syncStatus == SyncMetadata.STATUS_SUCCESS -> "Last Result: Success"
+                    syncStatus == SyncMetadata.STATUS_FAILED -> "Last Result: Failed"
+                    else -> "Last Result: --"
+                }
+                diagnosticsLastSyncResult?.text = syncResultText
 
                 val storageMB = storageUsed / (1024 * 1024)
-                diagnosticsStorageInfo?.text = "Storage: ${storageMB}MB used"
+                val storageTotal = filesDir.totalSpace / (1024 * 1024)
+                diagnosticsStorageInfo?.text = "Storage: ${storageMB}MB / ${storageTotal}MB used"
 
                 diagnosticsVersionInfo?.text = "Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                
+                val updateText = if (pendingUpdate != null) {
+                    "Update: v${pendingUpdate.latestVersion} (${pendingUpdate.downloadStatus})" +
+                        if (pendingUpdate.isMandatory) " [MANDATORY]" else ""
+                } else {
+                    "Update: Up to date"
+                }
+                diagnosticsUpdateInfo?.text = updateText
+                
+                val scheduleText = if (scheduleRulesLocal.isEmpty()) {
+                    "Schedule: Always on (no rules)"
+                } else {
+                    val withinSchedule = isCurrentlyWithinSchedule(scheduleRulesLocal)
+                    "Schedule: ${scheduleRulesLocal.size} rules, Currently: ${if (withinSchedule) "ACTIVE" else "INACTIVE"}"
+                }
+                diagnosticsScheduleInfo?.text = scheduleText
+                
+                val failedMediaText = if (recentErrors.isEmpty()) {
+                    "None"
+                } else {
+                    recentErrors.joinToString("\n") { 
+                        "${it.mediaFilename}: ${it.errorType}" 
+                    }
+                }
+                diagnosticsFailedMediaList?.text = failedMediaText
 
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating diagnostics: ${e.message}")
@@ -534,15 +1076,15 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         isActivityDestroyed = true
         handler.removeCallbacks(heartbeatRunnable)
         handler.removeCallbacks(playlistRefreshRunnable)
+        handler.removeCallbacks(scheduleCheckRunnable)
+        cancelVideoStartTimeout()
 
         exoPlayer?.release()
         exoPlayer = null
 
         scope.cancel()
 
-        wakeLock?.let {
-            if (it.isHeld) it.release()
-        }
+        releaseWakeLock()
 
         super.onDestroy()
         Log.d(TAG, "OfflinePlayerActivity destroyed")
