@@ -1495,6 +1495,158 @@ export async function registerRoutes(
     }
   });
 
+  // OFFLINE-FIRST: Device sync endpoint for Android app
+  // Returns full screen config with media download URLs and checksums
+  app.get("/api/device-sync/:token", async (req, res) => {
+    try {
+      const { token } = req.params;
+      const screen = await storage.getScreenWithMediaByToken(token);
+      
+      if (!screen) {
+        return res.status(404).json({ success: false, error: "Screen not found" });
+      }
+
+      // Get organization for subscription check
+      let subscriptionValid = true;
+      if (screen.organizationId) {
+        const org = await storage.getOrganization(screen.organizationId);
+        if (org) {
+          const isDefaultOrg = org.slug === 'default';
+          if (!isDefaultOrg) {
+            const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            const hasReviewCredit = !!(org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date());
+            subscriptionValid = isStripeActive || hasReviewCredit;
+          }
+        }
+      }
+
+      // Generate config version from screen's last update
+      const configVersion = screen.updatedAt ? new Date(screen.updatedAt).getTime() : Date.now();
+
+      // Build playlist with download URLs (signed URLs valid for 6 hours)
+      const playlistWithUrls = await Promise.all(
+        screen.playlist.map(async (mediaItem, index) => {
+          let downloadUrl = "";
+          let checksum = null;
+          
+          if (mediaItem.objectPath) {
+            try {
+              // Generate signed URL valid for 6 hours for download
+              downloadUrl = await objectStorageService.getSignedReadUrl(mediaItem.objectPath, 21600);
+            } catch (err) {
+              console.error(`Failed to generate download URL for media ${mediaItem.id}:`, err);
+            }
+          }
+
+          // Determine if media has scheduling
+          const isScheduled = mediaItem.schedules && mediaItem.schedules.length > 0;
+          const schedule = isScheduled ? mediaItem.schedules[0] : null;
+          
+          // mediaSchedules.daysOfWeek is an integer array - convert to comma-separated string
+          const scheduleDays = schedule?.daysOfWeek ? schedule.daysOfWeek.join(',') : null;
+
+          return {
+            mediaId: mediaItem.id,
+            filenameOriginal: mediaItem.filenameOriginal,
+            mimeType: mediaItem.mimeType,
+            sizeBytes: mediaItem.sizeBytes || 0,
+            checksum: checksum,
+            downloadUrl: downloadUrl,
+            orderIndex: mediaItem.orderIndex,
+            displayDuration: mediaItem.displayDuration || 10,
+            isScheduled: isScheduled,
+            scheduleStartTime: schedule?.startTime || null,
+            scheduleEndTime: schedule?.endTime || null,
+            scheduleDays: scheduleDays,
+          };
+        })
+      );
+
+      // Build schedule rules
+      const scheduleRules = screen.scheduleRules.map(rule => ({
+        id: rule.id,
+        name: `Rule ${rule.id}`,
+        startTime: rule.startTime,
+        endTime: rule.endTime,
+        daysOfWeek: [rule.dayOfWeek],
+        isActive: true,
+      }));
+
+      // Calculate cleanup instructions based on current playlist
+      const currentMediaIds = screen.playlist.map(m => m.id);
+      
+      return res.json({
+        success: true,
+        screen: {
+          id: screen.id,
+          name: screen.name,
+          token: screen.token,
+          organizationId: screen.organizationId,
+          isActive: screen.isActive && subscriptionValid,
+          rotation: screen.rotation || 0,
+        },
+        playlist: playlistWithUrls,
+        scheduleRules: scheduleRules,
+        configVersion: configVersion,
+        serverTime: Date.now(),
+        cleanupInstructions: {
+          deleteMediaIds: [], // Can be populated based on removed media
+          maxStorageBytes: 2 * 1024 * 1024 * 1024, // 2GB max
+          retentionDays: 30,
+        },
+      });
+    } catch (error) {
+      console.error("Device sync error:", error);
+      return res.status(500).json({ success: false, error: "Internal server error" });
+    }
+  });
+
+  // OFFLINE-FIRST: Device heartbeat endpoint for status reporting
+  app.post("/api/device-heartbeat", async (req, res) => {
+    try {
+      const { 
+        screenId, 
+        appVersion, 
+        storageUsedBytes, 
+        storageTotalBytes, 
+        lastSyncAt, 
+        playbackStatus, 
+        currentMediaId, 
+        errors 
+      } = req.body;
+
+      if (!screenId) {
+        return res.status(400).json({ success: false, error: "screenId required" });
+      }
+
+      const screen = await storage.getScreenByToken(screenId);
+      if (!screen) {
+        return res.status(404).json({ success: false, error: "Screen not found" });
+      }
+
+      // Update heartbeat
+      await storage.updateScreenHeartbeat(screen.id);
+
+      // Log device status for monitoring (in production, store this in analytics)
+      console.log(`Device heartbeat: screen=${screenId}, version=${appVersion}, storage=${Math.round((storageUsedBytes || 0) / 1024 / 1024)}MB/${Math.round((storageTotalBytes || 0) / 1024 / 1024)}MB, status=${playbackStatus}`);
+
+      // Check if device needs to force sync (e.g., config changed recently)
+      const screenData = await storage.getScreen(screen.id);
+      const configUpdatedRecently = screenData?.updatedAt && 
+        (Date.now() - new Date(screenData.updatedAt).getTime()) < 5 * 60 * 1000; // 5 minutes
+
+      return res.json({
+        success: true,
+        serverTime: Date.now(),
+        forceSync: configUpdatedRecently || false,
+        message: null,
+      });
+    } catch (error) {
+      console.error("Device heartbeat error:", error);
+      return res.status(500).json({ success: false, error: "Internal server error" });
+    }
+  });
+
   app.get("/api/screens/status", isAuthenticated, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;

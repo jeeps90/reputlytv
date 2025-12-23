@@ -24,6 +24,16 @@ import android.widget.Toast
  */
 class KioskManager(private val activity: Activity) {
 
+    interface DiagnosticsCallback {
+        fun showDiagnostics()
+    }
+
+    private var diagnosticsCallback: DiagnosticsCallback? = null
+
+    fun setDiagnosticsCallback(callback: DiagnosticsCallback) {
+        diagnosticsCallback = callback
+    }
+
     companion object {
         private const val TAG = "KioskManager"
         private const val PIN_PREFS_NAME = "kiosk_prefs"
@@ -179,6 +189,7 @@ class KioskManager(private val activity: Activity) {
         val versionInfo = "Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         
         val options = arrayOf(
+            "Show Diagnostics",
             "Reset Pairing",
             "Exit Kiosk Mode",
             "Check for Updates",
@@ -190,11 +201,12 @@ class KioskManager(private val activity: Activity) {
             .setTitle("Admin Menu\n$versionInfo\nScreen: $screenId")
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> resetPairing()
-                    1 -> exitKioskMode()
-                    2 -> checkForUpdates()
-                    3 -> closeApp()
-                    // 4 = Cancel, do nothing
+                    0 -> diagnosticsCallback?.showDiagnostics()
+                    1 -> resetPairing()
+                    2 -> exitKioskMode()
+                    3 -> checkForUpdates()
+                    4 -> closeApp()
+                    // 5 = Cancel, do nothing
                 }
             }
             .show()

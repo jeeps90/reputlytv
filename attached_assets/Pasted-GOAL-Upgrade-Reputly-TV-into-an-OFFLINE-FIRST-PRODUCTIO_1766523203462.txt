@@ -1,0 +1,199 @@
+GOAL:
+Upgrade Reputly TV into an OFFLINE-FIRST, PRODUCTION-GRADE digital signage system
+designed for our own Android stick (HK1 RBOX), NOT Fire TV.
+
+The system must:
+- Play content even with NO internet
+- Automatically sync when internet is available
+- Never get bloated, slow, or unstable over time
+- Reliably play videos on Android TV hardware
+- Be safe to deploy at scale to paying customers
+
+====================================================
+PART 1 — OFFLINE-FIRST ARCHITECTURE (CRITICAL)
+====================================================
+
+Implement an OFFLINE-FIRST playback model.
+
+1) LOCAL STATE SNAPSHOT
+When internet is available, the Android app must download and store locally:
+- Screen configuration
+- Playlist order
+- Schedules & timetables
+- Media metadata (IDs, durations, hashes, expiry)
+- Media files (images + videos)
+
+Store this in:
+- SQLite (metadata, schedules)
+- App-private storage (media files)
+
+The app must NEVER depend on live CMS calls during playback.
+
+2) PLAYBACK LOGIC
+Playback priority order:
+- Use LOCAL DATA ONLY for playback
+- Do NOT require internet to play
+- If internet is lost mid-playback → continue seamlessly
+
+If no local data exists (first boot, never synced):
+- Show a clear “Waiting for first sync” screen
+
+3) SYNC STRATEGY
+Implement a background sync worker that:
+- Runs on app launch
+- Runs every X minutes when internet is available
+- Runs when connectivity is restored
+
+Sync steps:
+1. Fetch latest screen config & schedule
+2. Compare media using checksums / file hashes
+3. Download ONLY missing or changed media
+4. Update local database atomically
+5. Mark sync timestamp
+
+Playback must NEVER block on sync.
+
+====================================================
+PART 2 — STORAGE HYGIENE & DEVICE HEALTH
+====================================================
+
+We MUST prevent device slowdown over time.
+
+1) MEDIA LIFECYCLE MANAGEMENT
+Each media file must have:
+- media_id
+- screen_id
+- last_used_at
+- file_size
+- checksum
+
+2) AUTO CLEANUP RULES
+Implement automatic cleanup logic:
+- Delete media NOT used by any active screen
+- Delete media NOT referenced in latest schedule
+- Delete orphaned / failed conversion files
+- Delete files older than X days AND not active
+- Maintain a MAX storage cap (e.g. 70% of available space)
+
+Cleanup must:
+- Run after every successful sync
+- Run on app startup (lightweight scan)
+- NEVER delete currently playing media
+
+3) STORAGE SAFETY
+If storage drops below safe threshold:
+- Pause downloads
+- Trigger cleanup immediately
+- Log warning to server
+- Continue playback from remaining files
+
+====================================================
+PART 3 — VIDEO PLAYBACK (ANDROID SAFE)
+====================================================
+
+Fix video playback once and for all for Android sticks.
+
+1) STANDARD VIDEO FORMAT (ENFORCED)
+All videos used by the player must be:
+- Container: MP4
+- Video: H.264 (Baseline or Main)
+- Pixel format: yuv420p
+- Audio: AAC or NO audio
+- No HEVC / H.265
+- No HDR / 10-bit
+- No exotic color spaces
+
+2) SERVER-SIDE VALIDATION
+On upload:
+- Run ffprobe
+- Reject incompatible videos OR auto-convert
+- Store converted version as canonical asset
+
+3) ANDROID PLAYER STRATEGY
+DO NOT rely solely on WebView video playback.
+
+Implement:
+- Native ExoPlayer for video playback
+- WebView ONLY for images, layout, and UI overlays
+- Video rendered in native SurfaceView / TextureView
+- Images rendered via WebView or native ImageView
+
+This avoids black screen issues entirely.
+
+====================================================
+PART 4 — OFFLINE MEDIA PLAYER FLOW
+====================================================
+
+Playback loop:
+- Read playlist from SQLite
+- Resolve media paths locally
+- Render media WITHOUT network calls
+- Preload next media file
+- Gracefully skip missing or corrupted media
+
+If video fails:
+- Log error
+- Skip to next item
+- NEVER block playback
+
+====================================================
+PART 5 — CMS & BACKEND UPDATES
+====================================================
+
+Backend must support offline devices.
+
+1) DEVICE SYNC ENDPOINT
+Create endpoint that returns:
+- Full screen config
+- Playlist
+- Schedule
+- Media hashes
+- Cleanup instructions (what can be deleted)
+
+2) DEVICE HEARTBEAT
+Device periodically reports:
+- Storage usage
+- Last sync time
+- Playback status
+- Errors
+
+3) VERSIONED CONFIG
+All screen configs must be versioned so devices can:
+- Detect changes efficiently
+- Avoid full re-downloads
+
+====================================================
+PART 6 — SAFETY & UX
+====================================================
+
+1) APP MUST NEVER:
+- Force restart loops
+- Auto-launch settings
+- Lock user out unintentionally
+
+2) ADD DIAGNOSTICS MODE
+Hidden admin menu:
+- Storage usage
+- Last sync
+- Media count
+- Offline status
+- Force re-sync
+- Clear cache (safe)
+
+====================================================
+DELIVERABLES
+====================================================
+
+- Updated Android app with offline-first playback
+- SQLite schema for media + schedules
+- Media sync worker
+- Storage cleanup service
+- ExoPlayer-based video playback
+- Clear logging for debugging
+- NO Fire TV dependencies
+- Optimized for HK1 RBOX hardware
+
+IMPLEMENT STEP-BY-STEP.
+DO NOT SKIP PARTS.
+DO NOT REFACTOR RANDOMLY.
+PRIORITISE STABILITY OVER CLEVERNESS.

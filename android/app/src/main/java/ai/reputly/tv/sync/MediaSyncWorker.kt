@@ -1,0 +1,161 @@
+package ai.reputly.tv.sync
+
+import android.content.Context
+import android.util.Log
+import androidx.work.*
+import ai.reputly.tv.BuildConfig
+import ai.reputly.tv.ScreenPreferences
+import ai.reputly.tv.data.AppDatabase
+import ai.reputly.tv.data.SyncMetadata
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+
+class MediaSyncWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+    
+    companion object {
+        private const val TAG = "MediaSyncWorker"
+        const val WORK_NAME = "media_sync_worker"
+        const val WORK_NAME_PERIODIC = "media_sync_periodic"
+        private const val SYNC_INTERVAL_MINUTES = 15L
+        
+        fun enqueueOneTimeSync(context: Context) {
+            Log.d(TAG, "Enqueueing one-time sync")
+            
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            
+            val workRequest = OneTimeWorkRequestBuilder<MediaSyncWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    30,
+                    TimeUnit.SECONDS
+                )
+                .build()
+            
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(
+                    WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    workRequest
+                )
+        }
+        
+        fun enqueuePeriodicSync(context: Context) {
+            Log.d(TAG, "Enqueueing periodic sync every $SYNC_INTERVAL_MINUTES minutes")
+            
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            
+            val workRequest = PeriodicWorkRequestBuilder<MediaSyncWorker>(
+                SYNC_INTERVAL_MINUTES, TimeUnit.MINUTES
+            )
+                .setConstraints(constraints)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    30,
+                    TimeUnit.SECONDS
+                )
+                .build()
+            
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(
+                    WORK_NAME_PERIODIC,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    workRequest
+                )
+        }
+        
+        fun cancelAllSync(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME_PERIODIC)
+        }
+    }
+    
+    private val repository = DeviceSyncRepository(applicationContext)
+    private val db = AppDatabase.getInstance(applicationContext)
+    private val storageCleanup = StorageCleanup(applicationContext)
+    
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        Log.d(TAG, "Starting sync work")
+        
+        try {
+            db.syncMetadataDao().upsert(
+                SyncMetadata(SyncMetadata.KEY_SYNC_STATUS, SyncMetadata.STATUS_SYNCING)
+            )
+            
+            val screenToken = ScreenPreferences.getScreenId(applicationContext)
+            if (screenToken.isNullOrEmpty()) {
+                Log.w(TAG, "No screen token, skipping sync")
+                return@withContext Result.success()
+            }
+            
+            val storageStats = storageCleanup.getStorageStats()
+            if (storageStats.usagePercent > 85) {
+                Log.w(TAG, "Storage usage high (${storageStats.usagePercent}%), running cleanup first")
+                storageCleanup.performCleanup()
+            }
+            
+            val syncResponse = repository.fetchDeviceSync(screenToken)
+            if (syncResponse.isFailure) {
+                Log.e(TAG, "Failed to fetch sync data: ${syncResponse.exceptionOrNull()?.message}")
+                db.syncMetadataDao().upsert(
+                    SyncMetadata(SyncMetadata.KEY_SYNC_STATUS, SyncMetadata.STATUS_FAILED)
+                )
+                return@withContext Result.retry()
+            }
+            
+            val syncData = syncResponse.getOrNull()!!
+            val syncResult = repository.syncScreen(syncData)
+            
+            if (!syncResult.success) {
+                Log.e(TAG, "Sync failed: ${syncResult.errors}")
+                return@withContext if (runAttemptCount < 3) Result.retry() else Result.failure()
+            }
+            
+            sendHeartbeat(screenToken)
+            
+            Log.d(TAG, "Sync completed successfully")
+            Result.success()
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Sync worker error: ${e.message}", e)
+            db.syncMetadataDao().upsert(
+                SyncMetadata(SyncMetadata.KEY_SYNC_STATUS, SyncMetadata.STATUS_FAILED)
+            )
+            db.syncMetadataDao().upsert(
+                SyncMetadata(SyncMetadata.KEY_SYNC_ERROR, e.message ?: "Unknown error")
+            )
+            
+            if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
+    }
+    
+    private suspend fun sendHeartbeat(screenToken: String) {
+        try {
+            val storageStats = storageCleanup.getStorageStats()
+            val lastSync = repository.getLastSyncTime() ?: 0L
+            
+            val heartbeat = HeartbeatRequest(
+                screenId = screenToken,
+                appVersion = BuildConfig.VERSION_NAME,
+                storageUsedBytes = storageStats.usedBytes,
+                storageTotalBytes = storageStats.totalBytes,
+                lastSyncAt = lastSync,
+                playbackStatus = "syncing",
+                currentMediaId = null,
+                errors = emptyList()
+            )
+            
+            repository.sendHeartbeat(heartbeat)
+        } catch (e: Exception) {
+            Log.e(TAG, "Heartbeat error: ${e.message}")
+        }
+    }
+}

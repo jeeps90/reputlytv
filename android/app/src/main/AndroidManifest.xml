@@ -59,6 +59,17 @@
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.ReputlyTV.Fullscreen" />
 
+        <!-- Offline Player activity - Native ExoPlayer-based playback (no WebView) -->
+        <!-- Uses local SQLite database for playlist and media -->
+        <activity
+            android:name=".OfflinePlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:hardwareAccelerated="true"
+            android:theme="@style/Theme.ReputlyTV.Fullscreen" />
+
         <!-- 
             BOOT RECEIVER DISABLED for Fire TV compatibility
             Fire TV triggers parental control PIN when apps auto-start on boot

@@ -319,12 +319,14 @@ class PairingActivity : Activity() {
     private fun launchPlayerActivity() {
         Log.d(TAG, "=== launchPlayerActivity() ENTERED ===")
         try {
-            val intent = Intent(this, PlayerActivity::class.java)
-            // FIRE TV SAFE: Use NEW_TASK + CLEAR_TOP (not CLEAR_TASK which can cause issues)
+            // OFFLINE-FIRST: Launch OfflinePlayerActivity (native ExoPlayer-based player)
+            // instead of the WebView-based PlayerActivity for HK1 RBOX compatibility
+            val intent = Intent(this, OfflinePlayerActivity::class.java)
+            // Use NEW_TASK + CLEAR_TOP for clean navigation
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             
             Log.d(TAG, "Intent created with flags: NEW_TASK | CLEAR_TOP")
-            Log.d(TAG, "Calling startActivity()...")
+            Log.d(TAG, "Launching OfflinePlayerActivity...")
             
             startActivity(intent)
             
@@ -333,7 +335,7 @@ class PairingActivity : Activity() {
             
             finish()
             
-            Log.d(TAG, "=== PlayerActivity launch SUCCESS ===")
+            Log.d(TAG, "=== OfflinePlayerActivity launch SUCCESS ===")
         } catch (e: Exception) {
             Log.e(TAG, "=== CRITICAL: launchPlayerActivity() FAILED ===")
             Log.e(TAG, "Exception: ${e.message}", e)

@@ -27,12 +27,16 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
 - **Multi-Tenancy:** Organization-based isolation for data and user access, with role-based access control (Admin, Editor, Viewer).
 - **Analytics:** Tracks playback events (start, complete, duration) and screen status, providing dashboard metrics like total screens, media library size, playback events, and top-performing content.
 - **Email System:** Integration with SendGrid for transactional emails (welcome, password reset, subscription notifications) with Reputly branding.
-- **Android TV App (v1.7.3):** A Kotlin-based WebView wrapper for Android TV, Fire TV, and tablets. Fire TV Parental Control compliant - kiosk mode, fullscreen, and software rendering are delayed until AFTER page loads to avoid PIN triggers. Features include:
-  - **Two-phase kiosk**: PairingActivity allows normal navigation (BACK exits normally), PlayerActivity enforces kiosk mode after page load
-  - **Delayed restrictions**: Kiosk mode, software layer, and immersive fullscreen only activate in onPageFinished callback
+- **Android TV App (v2.0.0 - Offline-First):** A Kotlin-based native media player for Android TV and HK1 RBOX devices. Features an offline-first architecture that downloads and stores content locally for reliable playback without internet dependency. Key features include:
+  - **Offline-First Playback**: All media downloaded and played from local storage using ExoPlayer (native video) and ImageView (images)
+  - **SQLite Local Database**: Room database stores screen config, playlist, media metadata, schedules, and sync status
+  - **Background Sync**: WorkManager-based sync worker runs on launch, periodically, and when connectivity is restored
+  - **Storage Hygiene**: Automatic cleanup of orphaned/expired media, 70% storage cap enforcement, media lifecycle tracking (last_used_at, checksums)
+  - **Device Heartbeat**: Periodic status reporting (storage usage, playback status, sync status) to CMS
+  - **Diagnostics Mode**: Hidden admin menu shows storage usage, sync status, media count, app version
   - **OTA updates**: Over-the-air APK updates with version tracking and rollback safety
   - **Admin access**: PIN-protected admin menu via 5-second BACK long-press or secret key sequence
-  - **Video compatibility**: Hardware acceleration enabled in manifest, software layer on WebView for Fire TV video decoding
+  - **HK1 RBOX Optimized**: Hardware acceleration enabled, boot receiver active, no Fire TV-specific workarounds
 
 ### System Design Choices
 
