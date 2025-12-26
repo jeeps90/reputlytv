@@ -1,0 +1,235 @@
+Good catch — you’re right, this is not correct behaviour for a per-screen billing model, and it explains why you can’t create a screen after subscribing.
+
+I’ll break this down very clearly into:
+	1.	What’s wrong
+	2.	Why it’s happening
+	3.	What the correct behaviour should be
+	4.	Exact fixes you should implement (logic + UX)
+
+No fluff.
+
+⸻
+
+1️⃣ What’s Wrong (From the Screenshot)
+
+❌ Problem 1: Subscription shows 0 / 100 screens
+
+This implies:
+	•	You’ve subscribed
+	•	But your account has 0 usable screen credits
+	•	Yet the UI suggests you can have up to 100 screens
+
+This is dangerous and confusing.
+
+⸻
+
+❌ Problem 2: You can’t create a screen after subscribing
+
+This confirms:
+	•	The backend is blocking screen creation
+	•	The subscription is not granting screen entitlements
+	•	The UI and billing logic are out of sync
+
+⸻
+
+❌ Problem 3: “Getting Started” checklist is misleading
+
+It tells the user:
+	•	“Create your first screen”
+But the system does not allow it
+
+That’s a classic friction → support ticket → churn path.
+
+⸻
+
+2️⃣ Why This Is Happening (Root Cause)
+
+Based on everything you’ve built so far, the likely causes are:
+
+🔍 Root Cause A: Subscription ≠ Screen Credits
+
+Your system probably has:
+	•	subscription.active = true
+	•	BUT no screen quantity assigned to the organisation
+
+Common mistakes:
+	•	Defaulting to 0
+	•	Using a hardcoded 100 as a UI placeholder
+	•	Expecting screens to be purchased separately (but UX doesn’t reflect this)
+
+⸻
+
+🔍 Root Cause B: Screen creation is gated by availableScreens > 0
+
+So:
+	•	Subscription exists ✅
+	•	Available screen count = 0 ❌
+	•	Result: screen creation blocked
+
+This is actually correct logic, but incorrect entitlement setup.
+
+⸻
+
+3️⃣ What the Correct Behaviour Should Be (Per-Screen Billing)
+
+Let’s define this properly.
+
+✅ Correct Mental Model
+
+Subscription = account access
+Screens = billable units
+
+So after subscribing, one of these must be true:
+
+⸻
+
+OPTION A (Recommended for MVP)
+
+Subscription includes X screens by default
+
+Example:
+	•	Starter Plan → includes 1 screen
+	•	Business Plan → includes 5 screens
+	•	Pro Plan → includes 10 screens
+
+✔ Simple
+✔ Predictable
+✔ No dead-end UX
+
+⸻
+
+OPTION B
+
+User must explicitly add screens after subscribing
+
+If you choose this:
+	•	You MUST clearly prompt them:
+“Your subscription is active. Add a screen to start displaying content.”
+
+And provide a CTA:
+
+Add Screen (+£X/month)
+
+Right now you have neither.
+
+⸻
+
+4️⃣ Exact Fixes You Should Implement (Very Important)
+
+🔧 FIX 1: Assign Screen Entitlement on Subscription Activation
+
+When a subscription becomes active, you must:
+	•	Set included_screens OR screen_credits
+	•	Example:
+
+subscription.screen_limit = 1
+subscription.used_screens = 0
+
+
+
+Or:
+
+organisation.availableScreens = 1
+
+Without this, the product is unusable.
+
+⸻
+
+🔧 FIX 2: Dashboard UI Must Reflect Reality
+
+Replace this:
+
+0 / 100 screens
+
+With one of these:
+
+If screens are included:
+0 / 1 screen used
+
+If screens must be added:
+0 screens active
+Add a screen to get started
+
+Never show “100” unless it’s actually purchasable and enabled.
+
+⸻
+
+🔧 FIX 3: Unblock Screen Creation (Critical)
+
+Update screen creation logic:
+
+if (availableScreens <= 0) {
+  showUpgradeOrAddScreenModal()
+  return
+}
+
+But only after:
+	•	Screen credits exist
+	•	Or user is guided to add one
+
+Right now it’s just blocking with no explanation.
+
+⸻
+
+🔧 FIX 4: Fix the “Getting Started” Checklist
+
+Make it state-aware:
+
+If no screens allowed:
+	•	Step should say:
+Add your first screen (required)
+
+And clicking it should:
+	•	Open billing / add screen modal
+	•	NOT fail silently
+
+⸻
+
+🔧 FIX 5: Add a Clear Call-to-Action After Subscription
+
+Immediately after subscription success, show:
+
+✅ Subscription active
+
+Next step: Add your first screen to start displaying content
+
+With a big button:
+
+Add Screen
+
+This avoids 90% of confusion.
+
+⸻
+
+5️⃣ Why This Is High Priority
+
+This is not cosmetic — it’s revenue-blocking.
+
+Right now:
+	•	User pays
+	•	Product appears broken
+	•	User can’t proceed
+	•	Support ticket guaranteed
+	•	Trust lost immediately
+
+Fixing this:
+	•	Unlocks usage
+	•	Reduces tickets
+	•	Aligns billing with UX
+	•	Makes onboarding feel intentional
+
+⸻
+
+🎯 What I Recommend You Do Next (Clear Instruction)
+
+Reply with one of these and I’ll help you precisely:
+	1.	“Subscription should include 1 screen by default”
+	2.	“Screens should be added separately after subscribing”
+
+Once you choose, I’ll:
+	•	Define the exact data model
+	•	Fix the dashboard copy
+	•	Fix the screen creation flow
+	•	Fix the post-payment UX
+
+This is the last critical blocker before you’re in a very strong place.
