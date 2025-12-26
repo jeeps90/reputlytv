@@ -231,7 +231,8 @@ export default function MediaPage() {
   const { user } = useAuth();
   const [filter, setFilter] = useState<"all" | "images" | "videos">("all");
   
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  // Allow admin, editor, and customer (org owner) to manage media
+  const canEdit = user?.role === "admin" || user?.role === "editor" || user?.role === "customer";
 
   const { data: media, isLoading } = useQuery<Media[]>({
     queryKey: ["/api/media"],

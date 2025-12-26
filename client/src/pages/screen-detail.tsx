@@ -824,7 +824,8 @@ export default function ScreenDetailPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  // Allow admin, editor, and customer (org owner) to manage screen details
+  const canEdit = user?.role === "admin" || user?.role === "editor" || user?.role === "customer";
   
   const [showAddMediaDialog, setShowAddMediaDialog] = useState(false);
   const [showAddScheduleDialog, setShowAddScheduleDialog] = useState(false);

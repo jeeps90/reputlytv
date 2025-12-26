@@ -1,0 +1,212 @@
+Good — thank you for the screenshots and the execution log. This makes the issue 100% clear now, and I’m going to be very precise.
+
+You’ve implemented the logic, but the UI is still not exposing the actions. Right now, from a user’s perspective, the system still feels read-only.
+
+I’ll break this into what is still wrong, why it’s happening, and exactly what to change (no theory).
+
+⸻
+
+🔴 CURRENT STATE (FROM THE ATTACHED SCREENS)
+
+1️⃣ Screens page
+
+What the user sees:
+	•	“No screens yet”
+	•	❌ NO “Create Screen” button
+	•	❌ No hint that screens cost money
+	•	❌ No way to act
+
+Even though:
+	•	Subscription is active
+	•	1 screen is available
+	•	Backend allows creation
+
+👉 This is the biggest blocker right now.
+
+⸻
+
+2️⃣ Media Library page
+
+What the user sees:
+	•	“No media yet”
+	•	❌ NO “Upload Media” button
+	•	❌ No call-to-action
+
+So the user thinks:
+
+“Okay… but how do I upload?”
+
+⸻
+
+3️⃣ Dashboard
+
+What’s good:
+	•	“Add more screens for $5/month each” ✅ (nice)
+
+What’s missing:
+	•	That text is passive
+	•	No direct action
+	•	No flow from “I want another screen” → “Pay” → “Create screen”
+
+⸻
+
+🧠 WHY THIS IS STILL HAPPENING (IMPORTANT)
+
+Your UI components are behaving like:
+	•	enterprise software
+	•	where actions live in toolbars or hidden menus
+
+But your users are:
+	•	SMB owners
+	•	non-technical
+	•	action-driven
+
+Empty states must contain buttons.
+Text alone is not enough.
+
+⸻
+
+✅ EXACT FIXES YOU NEED (DO THESE VERBATIM)
+
+⸻
+
+🛠️ FIX 1 — SCREENS PAGE (NON-NEGOTIABLE)
+
+Current empty state (wrong)
+
+No screens yet
+Create your first screen to start displaying content on your TV or display.
+
+Replace with THIS (exact structure)
+
+Title
+No screens yet
+
+Description
+Create your first screen to start displaying content on your TV or display.
+
+PRIMARY BUTTON (large, green)
+➕ Create Screen
+
+Secondary text (small, grey)
+Each screen represents one TV or display.
+Add more screens anytime for $5/month per screen.
+
+⸻
+
+🔧 Behaviour rules
+	•	If availableScreens > 0 → Create Screen button opens create flow
+	•	If availableScreens === 0 → Open upgrade modal
+
+Right now, the button simply does not exist — that’s the bug.
+
+⸻
+
+🛠️ FIX 2 — MEDIA LIBRARY PAGE (EQUALLY IMPORTANT)
+
+Current empty state (wrong)
+
+No media yet
+Upload images and videos to display on your screens.
+
+Replace with THIS
+
+Title
+No media yet
+
+Description
+Upload images or videos to display on your screens.
+
+PRIMARY BUTTON
+⬆️ Upload Media
+
+Secondary text
+Supported formats: JPG, PNG, MP4
+
+⸻
+
+🔧 Behaviour rules
+	•	Upload button must be visible:
+	•	when empty
+	•	when media exists (top-right toolbar)
+
+Never hide the upload button. Ever.
+
+⸻
+
+🛠️ FIX 3 — GLOBAL PRIMARY ACTION (THIS SOLVES 80% OF CONFUSION)
+
+Add ONE global button that is always visible for subscribed users.
+
+Location
+	•	Top-right of dashboard OR
+	•	Screens page header
+
+Button
+
+➕ Create Screen
+
+Behaviour
+	•	If under limit → create
+	•	If at limit → upsell modal:
+Add another screen for $5/month
+
+This removes all “what do I do now?” thinking.
+
+⸻
+
+🛠️ FIX 4 — UPGRADE FLOW (YOU’RE HALF WAY THERE)
+
+You already show:
+
+Add more screens for $5/month each
+
+Now make it clickable.
+
+Clicking “Manage Screens” should:
+	•	Open a modal or page that shows:
+	•	Current screens: 1
+	•	Price per extra screen: $5/month
+	•	[+] Add screen button
+
+No user should have to guess where to pay.
+
+⸻
+
+🧪 FINAL TEST (VERY IMPORTANT)
+
+Once you implement the above, do this exact test:
+	1.	New user
+	2.	Subscribe
+	3.	Land on dashboard
+	4.	Click Create Screen
+	5.	Create screen successfully
+	6.	Go to Media
+	7.	Click Upload Media
+	8.	Upload file
+
+If any step lacks a visible button, it’s still broken.
+
+⸻
+
+🎯 THE CORE RULE TO REMEMBER
+
+Every empty state must answer one question:
+“What can I do next?”
+
+Right now, your empty states answer:
+
+“Nothing.”
+
+That’s why this feels stuck.
+
+⸻
+
+WHAT I RECOMMEND YOU DO NEXT
+
+Reply with one of these and I’ll give you exact copy / logic / component structure:
+	1.	“Give me exact empty-state JSX / component structure”
+	2.	“Give me the upgrade modal copy & logic”
+	3.	“Audit the entire app for hidden actions”
+
+You’re extremely close now — this is the last UX unlock before the product feels genuinely usable.

@@ -506,7 +506,8 @@ export default function ScreensPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  // Allow admin, editor, and customer (org owner) to manage screens
+  const canEdit = user?.role === "admin" || user?.role === "editor" || user?.role === "customer";
 
   const { data: screens, isLoading } = useQuery<Screen[]>({
     queryKey: ["/api/screens"],
