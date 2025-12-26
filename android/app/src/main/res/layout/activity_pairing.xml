@@ -303,10 +303,11 @@
             android:id="@+id/finishSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Content will update automatically from your CMS."
+            android:text="Your screen is live and will automatically update from your CMS.\n\n(You can safely close this screen.)"
             android:textSize="22sp"
             android:textColor="#888888"
             android:gravity="center"
+            android:lineSpacingExtra="6dp"
             android:layout_marginBottom="60dp" />
 
         <Button
