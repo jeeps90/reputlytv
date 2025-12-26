@@ -85,7 +85,10 @@ export async function sendPasswordResetEmail(to: string, resetToken: string): Pr
     const { client, fromEmail } = await getUncachableSendGridClient();
     const resetUrl = `${APP_URL}/reset-password/${resetToken}`;
     
-    await client.send({
+    console.log(`Attempting to send password reset email to ${to} from ${fromEmail}`);
+    console.log(`Reset URL: ${resetUrl}`);
+    
+    const response = await client.send({
       to,
       from: { email: fromEmail, name: APP_NAME },
       subject: `Reset your ${APP_NAME} password`,
@@ -104,9 +107,12 @@ export async function sendPasswordResetEmail(to: string, resetToken: string): Pr
         </div>
       `,
     });
-    console.log(`Password reset email sent to ${to}`);
-  } catch (error) {
+    console.log(`Password reset email sent to ${to}`, response);
+  } catch (error: any) {
     console.error('Failed to send password reset email:', error);
+    if (error.response) {
+      console.error('SendGrid response body:', error.response.body);
+    }
   }
 }
 
