@@ -2247,6 +2247,73 @@ export async function registerRoutes(
     }
   });
 
+  // Add multiple screens with optional billing interval change (wizard endpoint)
+  app.post("/api/subscription/add-screens", canManageContent, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      const { quantity, newPriceId } = req.body;
+      
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      if (!quantity || typeof quantity !== "number" || quantity < 1 || quantity > 50) {
+        return res.status(400).json({ message: "Invalid quantity. Must be between 1 and 50." });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org?.stripeSubscriptionId) {
+        return res.status(400).json({ message: "No active subscription found" });
+      }
+
+      const { getUncachableStripeClient } = await import("stripe-replit-sync");
+      const stripe = await getUncachableStripeClient();
+      
+      // Get current subscription
+      const subscription = await stripe.subscriptions.retrieve(org.stripeSubscriptionId);
+      const currentQuantity = subscription.items.data[0]?.quantity || 1;
+      const newQuantity = currentQuantity + quantity;
+
+      // Build update params
+      const updateParams: any = {
+        proration_behavior: 'create_prorations',
+      };
+
+      if (newPriceId) {
+        // Both quantity and billing interval change
+        updateParams.items = [{
+          id: subscription.items.data[0].id,
+          price: newPriceId,
+          quantity: newQuantity,
+        }];
+      } else {
+        // Just quantity change
+        updateParams.items = [{
+          id: subscription.items.data[0].id,
+          quantity: newQuantity,
+        }];
+      }
+
+      // Update subscription
+      await stripe.subscriptions.update(org.stripeSubscriptionId, updateParams);
+
+      // Update local database
+      await storage.updateOrganization(organizationId, {
+        screenLimit: newQuantity,
+      });
+
+      res.json({ 
+        success: true, 
+        screenLimit: newQuantity,
+        screensAdded: quantity,
+        message: `Your subscription has been updated. You now have ${newQuantity} screen${newQuantity > 1 ? 's' : ''}.`
+      });
+    } catch (error: any) {
+      console.error("Add screens error:", error?.message || error);
+      res.status(500).json({ message: "Failed to add screens", error: error?.message });
+    }
+  });
+
   app.get("/api/subscription/verify-session", isAuthenticated, async (req, res) => {
     try {
       const sessionId = req.query.session_id as string;

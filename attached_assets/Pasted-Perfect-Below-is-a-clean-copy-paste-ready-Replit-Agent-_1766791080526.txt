@@ -1,0 +1,198 @@
+Perfect. Below is a clean, copy-paste–ready Replit Agent command that tells the agent exactly what to build, with guardrails, UX behaviour, and billing safety baked in.
+
+This command assumes:
+	•	Stripe is already integrated
+	•	Screens are billed as subscription quantity
+	•	Monthly + Annual pricing already exist in Stripe (or will)
+
+⸻
+
+✅ REPLIT AGENT COMMAND
+
+Feature: Interactive Billing Toggle + Safe Add-Screens Wizard
+
+⸻
+
+🎯 Objective
+
+Implement a safe, transparent per-screen billing experience that:
+	•	Allows users to toggle between Monthly and Annual pricing
+	•	Displays pricing dynamically in a single pricing table
+	•	Prevents accidental charges by using a multi-step Add Screens wizard
+	•	Requires explicit confirmation before any billing change
+	•	Encourages annual billing without forcing it
+
+⸻
+
+🧱 PART 1 — Billing Toggle + Dynamic Pricing Table
+
+Implement an interactive billing toggle and pricing table on the Subscription page with the following behaviour:
+
+1. Billing Toggle UI
+- Add a toggle control above the pricing table:
+  [ Monthly ]  <toggle>  [ Annual (Save 17%) ]
+- Default state: Monthly
+- Switching toggle must NOT trigger any billing change.
+- Toggle only affects displayed prices and default wizard selection.
+
+2. Pricing Rules
+- Monthly price: $7.99 per screen / month
+- Annual price: $67.12 per screen / year (17% discount)
+- Show equivalent monthly price for annual ($5.59/month).
+
+3. Dynamic Pricing Table
+- Use ONE pricing table that updates based on toggle state.
+
+When Monthly is selected:
+  - Show:
+    • $7.99 / screen / month
+    • Billed monthly, cancel anytime
+
+When Annual is selected:
+  - Show:
+    • $67.12 / screen / year
+    • Save 17% (equivalent to $5.59/month)
+    • Badge: "Best value"
+
+4. Copy Consistency
+- Use the term "screen" everywhere.
+- Add tooltip:
+  "A screen represents one TV or display device running Reputly Display."
+
+
+⸻
+
+🧭 PART 2 — Replace One-Click Add Screen with Wizard
+
+Replace the existing one-click "Add Screen" button with a multi-step Add Screens wizard.
+
+The wizard must be REQUIRED for any screen increase.
+No billing changes should happen without completing the wizard.
+
+
+⸻
+
+🧩 Wizard Step Breakdown
+
+STEP 1 — Choose number of screens
+
+UI:
+- Stepper input (+ / -)
+- Minimum: 1
+- Maximum: 50 (configurable)
+
+Live summary:
+- Monthly: quantity × $7.99
+- Annual: quantity × $67.12
+
+Display total clearly:
+"You are adding X screens."
+
+
+⸻
+
+STEP 2 — Choose billing frequency
+
+- Default selection should match the billing toggle on the main page.
+- Options:
+  ○ Monthly
+  ○ Annual (Save 17%)
+
+Display side-by-side comparison:
+- Monthly total
+- Annual total
+- Highlight savings for annual
+
+
+⸻
+
+STEP 3 — Confirmation (MANDATORY SAFETY STEP)
+
+Title: Confirm screen upgrade
+
+Summary box:
+- Current screens: N
+- Screens to add: X
+- New total screens: N + X
+
+Billing summary:
+- Billing type: Monthly or Annual
+- Total charge (monthly or yearly)
+- Savings (if annual)
+
+Require checkbox:
+☐ I understand this will increase my subscription cost.
+
+Buttons:
+- Confirm & Add Screens (disabled until checkbox is checked)
+- Cancel
+
+
+⸻
+
+🔒 PART 3 — Billing & Stripe Logic
+
+On confirmation:
+- Update Stripe subscription quantity to new total screen count.
+- If billing frequency changed:
+  - Switch subscription interval (monthly ↔ annual).
+- Apply correct Stripe price ID based on billing choice.
+- Prorate charges according to Stripe default behaviour.
+
+After success:
+- Show success toast:
+  "Your subscription has been updated. You now have X screens."
+
+
+⸻
+
+🛑 PART 4 — Safety & Guardrails
+
+Add the following protections:
+
+1. Prevent rapid repeat submissions
+- Disable confirm button after click
+- Show loading state
+
+2. Large change warning
+- If screens added > 5 in one action:
+  - Show warning message:
+    "This is a large change. Please review carefully."
+
+3. No silent upgrades
+- Never change billing or quantity without wizard confirmation.
+
+
+⸻
+
+🧪 PART 5 — QA Acceptance Criteria
+
+The feature is complete only if:
+
+- Users can freely toggle Monthly ↔ Annual without being charged.
+- Prices update instantly when toggling.
+- No screen can be added without wizard confirmation.
+- Users must explicitly confirm billing changes.
+- Stripe quantity and billing interval update correctly.
+- Users cannot accidentally add multiple screens with rapid clicks.
+
+
+⸻
+
+✅ END RESULT
+
+After implementation, users will:
+	•	Clearly understand per-screen pricing
+	•	Safely explore Monthly vs Annual pricing
+	•	Intentionally add screens
+	•	Trust the billing system
+
+⸻
+
+If you want next, I can give you:
+	•	Stripe price ID structure
+	•	Wizard UI wireframe
+	•	Exact UI copy for every step
+	•	Edge-case handling (downgrade, remove screens)
+
+Just say the word.
