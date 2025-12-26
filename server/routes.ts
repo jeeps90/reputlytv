@@ -16,7 +16,10 @@ import {
   sendAccountClosedEmail,
   sendReviewClaimSubmittedEmail,
   sendReviewClaimApprovedEmail,
-  sendReviewClaimRejectedEmail
+  sendReviewClaimRejectedEmail,
+  sendTicketCreatedEmail,
+  sendTicketReplyEmail,
+  sendTicketStatusUpdateEmail
 } from "./emailService";
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
@@ -2679,6 +2682,18 @@ export async function registerRoutes(
             content: msg.content,
             isInternal: false,
           });
+        }
+      }
+      
+      // Send email notification (non-blocking)
+      if (userId) {
+        const user = await storage.getUser(userId);
+        if (user?.email) {
+          sendTicketCreatedEmail(user.email, user.name || "there", {
+            ticketNumber: ticket.ticketNumber,
+            subject: ticket.subject,
+            summary: ticket.summary,
+          }).catch(err => console.error("Failed to send ticket created email:", err));
         }
       }
       

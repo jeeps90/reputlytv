@@ -375,3 +375,133 @@ export async function sendReviewClaimRejectedEmail(
     console.error('Failed to send review claim rejected email:', error);
   }
 }
+
+// ==========================================
+// Support Ticket Emails
+// ==========================================
+
+export async function sendTicketCreatedEmail(
+  to: string,
+  name: string,
+  ticket: { ticketNumber: string; subject: string; summary?: string | null }
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `[${ticket.ticketNumber}] Ticket Created: ${ticket.subject}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">Support Ticket Created</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Your support ticket has been created. Our team will respond within 24 hours.</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0;">
+            <p style="margin: 8px 0;"><strong>Ticket #:</strong> ${ticket.ticketNumber}</p>
+            <p style="margin: 8px 0;"><strong>Subject:</strong> ${ticket.subject}</p>
+            ${ticket.summary ? `<p style="margin: 8px 0;"><strong>Summary:</strong> ${ticket.summary}</p>` : ''}
+          </div>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/support" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">View Ticket</a>
+          </div>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            You can reply to this ticket from your support dashboard.
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Ticket created email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send ticket created email:', error);
+  }
+}
+
+export async function sendTicketReplyEmail(
+  to: string,
+  name: string,
+  ticket: { ticketNumber: string; subject: string },
+  replyContent: string
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `[${ticket.ticketNumber}] New Reply: ${ticket.subject}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #00C46B; margin-bottom: 24px;">New Reply to Your Ticket</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Our support team has replied to your ticket.</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0; border-left: 4px solid #00C46B;">
+            <p style="margin: 0; white-space: pre-wrap;">${replyContent}</p>
+          </div>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/support" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">View & Reply</a>
+          </div>
+          <p style="margin-top: 24px; color: #666; font-size: 14px;">
+            Ticket #: ${ticket.ticketNumber}
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Ticket reply email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send ticket reply email:', error);
+  }
+}
+
+export async function sendTicketStatusUpdateEmail(
+  to: string,
+  name: string,
+  ticket: { ticketNumber: string; subject: string; status: string }
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    const statusColors: Record<string, string> = {
+      open: '#00C46B',
+      in_progress: '#f59e0b',
+      resolved: '#10b981',
+      closed: '#6b7280'
+    };
+    
+    const statusLabels: Record<string, string> = {
+      open: 'Open',
+      in_progress: 'In Progress',
+      resolved: 'Resolved',
+      closed: 'Closed'
+    };
+    
+    await client.send({
+      to,
+      from: { email: fromEmail, name: APP_NAME },
+      subject: `[${ticket.ticketNumber}] Status Updated: ${statusLabels[ticket.status] || ticket.status}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h1 style="color: #333; margin-bottom: 24px;">Ticket Status Update</h1>
+          <p>Hi ${name || 'there'},</p>
+          <p>Your support ticket status has been updated.</p>
+          <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 24px 0;">
+            <p style="margin: 8px 0;"><strong>Ticket #:</strong> ${ticket.ticketNumber}</p>
+            <p style="margin: 8px 0;"><strong>Subject:</strong> ${ticket.subject}</p>
+            <p style="margin: 8px 0;">
+              <strong>Status:</strong> 
+              <span style="background: ${statusColors[ticket.status] || '#666'}; color: white; padding: 4px 12px; border-radius: 16px; font-size: 14px;">
+                ${statusLabels[ticket.status] || ticket.status}
+              </span>
+            </p>
+          </div>
+          <div style="margin-top: 32px;">
+            <a href="${APP_URL}/support" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">View Ticket</a>
+          </div>
+        </div>
+      `,
+    });
+    console.log(`Ticket status update email sent to ${to}`);
+  } catch (error) {
+    console.error('Failed to send ticket status update email:', error);
+  }
+}
