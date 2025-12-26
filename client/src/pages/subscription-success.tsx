@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { CheckCircle2, Loader2, ArrowRight } from "lucide-react";
+import { CheckCircle2, Loader2, ArrowRight, Monitor } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -84,13 +84,24 @@ export default function SubscriptionSuccessPage() {
             {isVerifying
               ? "Please wait while we confirm your payment."
               : verified
-              ? "Your subscription is now active. You're all set to manage your digital signage."
+              ? "Your subscription is now active. Create your first screen to start displaying content."
               : "Your subscription may take a moment to activate. Check your subscription page for status."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {!isVerifying && verified && (
+            <Button
+              onClick={() => setLocation("/screens")}
+              className="w-full"
+              data-testid="button-create-first-screen"
+            >
+              <Monitor className="mr-2 h-4 w-4" />
+              Create Your First Screen
+            </Button>
+          )}
           {!isVerifying && (
             <Button
+              variant={verified ? "outline" : "default"}
               onClick={() => setLocation("/dashboard")}
               className="w-full"
               data-testid="button-go-to-dashboard"

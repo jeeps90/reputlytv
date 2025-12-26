@@ -2182,11 +2182,13 @@ export async function registerRoutes(
         const subscription = await stripeService.getSubscription(checkoutSession.subscription as string) as { status: string } | null;
         const subscriptionStatus = subscription?.status || "active";
         
+        // Grant 1 screen per subscription (per-screen billing model)
+        // Users can add more screens through the dashboard
         await storage.updateOrganization(organizationId, {
           stripeCustomerId: checkoutSession.customer as string,
           stripeSubscriptionId: checkoutSession.subscription as string,
           subscriptionStatus: subscriptionStatus,
-          screenLimit: 100,
+          screenLimit: 1,
         });
 
         return res.json({ 
