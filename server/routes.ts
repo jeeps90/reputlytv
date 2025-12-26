@@ -2247,23 +2247,33 @@ export async function registerRoutes(
     }
   });
 
-  // Add multiple screens with optional billing interval change (wizard endpoint)
-  app.post("/api/subscription/add-screens", canManageContent, async (req, res) => {
+  // Unified subscription update endpoint - handles add/reduce screens and billing changes
+  app.post("/api/subscription/update", canManageContent, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
-      const { quantity, newPriceId } = req.body;
+      const { targetQuantity, newPriceId } = req.body;
       
       if (!organizationId) {
         return res.status(400).json({ message: "No organization found" });
       }
 
-      if (!quantity || typeof quantity !== "number" || quantity < 1 || quantity > 50) {
-        return res.status(400).json({ message: "Invalid quantity. Must be between 1 and 50." });
+      if (targetQuantity !== undefined && (typeof targetQuantity !== "number" || targetQuantity < 1 || targetQuantity > 50)) {
+        return res.status(400).json({ message: "Invalid target quantity. Must be between 1 and 50." });
       }
 
       const org = await storage.getOrganization(organizationId);
       if (!org?.stripeSubscriptionId) {
         return res.status(400).json({ message: "No active subscription found" });
+      }
+
+      // Get screens in use to validate reduction
+      const screens = await storage.getScreensByOrganization(organizationId);
+      const screensInUse = screens.length;
+
+      if (targetQuantity !== undefined && targetQuantity < screensInUse) {
+        return res.status(400).json({ 
+          message: `Cannot reduce below ${screensInUse} screens. You currently have ${screensInUse} screen${screensInUse > 1 ? 's' : ''} in use.` 
+        });
       }
 
       const { getUncachableStripeClient } = await import("./stripeClient");
@@ -2272,26 +2282,36 @@ export async function registerRoutes(
       // Get current subscription
       const subscription = await stripe.subscriptions.retrieve(org.stripeSubscriptionId);
       const currentQuantity = subscription.items.data[0]?.quantity || 1;
-      const newQuantity = currentQuantity + quantity;
+      const newQuantity = targetQuantity ?? currentQuantity;
+      const delta = newQuantity - currentQuantity;
 
       // Build update params
       const updateParams: any = {
         proration_behavior: 'create_prorations',
       };
 
-      if (newPriceId) {
+      if (newPriceId && targetQuantity !== undefined) {
         // Both quantity and billing interval change
         updateParams.items = [{
           id: subscription.items.data[0].id,
           price: newPriceId,
           quantity: newQuantity,
         }];
-      } else {
-        // Just quantity change
+      } else if (newPriceId) {
+        // Billing interval change only
+        updateParams.items = [{
+          id: subscription.items.data[0].id,
+          price: newPriceId,
+          quantity: currentQuantity,
+        }];
+      } else if (targetQuantity !== undefined) {
+        // Quantity change only
         updateParams.items = [{
           id: subscription.items.data[0].id,
           quantity: newQuantity,
         }];
+      } else {
+        return res.status(400).json({ message: "No changes specified" });
       }
 
       // Update subscription
@@ -2302,11 +2322,87 @@ export async function registerRoutes(
         screenLimit: newQuantity,
       });
 
+      // Build response message
+      let message = "Your subscription has been updated.";
+      if (delta > 0) {
+        message = `${delta} screen${delta > 1 ? 's' : ''} added. You now have ${newQuantity} screen${newQuantity > 1 ? 's' : ''}.`;
+      } else if (delta < 0) {
+        message = `${Math.abs(delta)} screen${Math.abs(delta) > 1 ? 's' : ''} removed. You now have ${newQuantity} screen${newQuantity > 1 ? 's' : ''}.`;
+      } else if (newPriceId) {
+        message = `Billing updated. You have ${newQuantity} screen${newQuantity > 1 ? 's' : ''}.`;
+      }
+
       res.json({ 
         success: true, 
         screenLimit: newQuantity,
+        previousLimit: currentQuantity,
+        delta,
+        message
+      });
+    } catch (error: any) {
+      console.error("Update subscription error:", error?.message || error);
+      res.status(500).json({ message: "Failed to update subscription", error: error?.message });
+    }
+  });
+
+  // Legacy endpoint - includes same validation as unified endpoint
+  app.post("/api/subscription/add-screens", canManageContent, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      const { quantity, newPriceId } = req.body;
+      
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org?.stripeSubscriptionId) {
+        return res.status(400).json({ message: "No active subscription found" });
+      }
+
+      // Convert quantity delta to target quantity
+      const currentLimit = org.screenLimit || 1;
+      const targetQuantity = currentLimit + (quantity || 0);
+
+      // Validate target quantity range
+      if (targetQuantity < 1 || targetQuantity > 50) {
+        return res.status(400).json({ message: "Invalid target quantity. Must be between 1 and 50." });
+      }
+
+      // Validate against screens in use (same as unified endpoint)
+      const screens = await storage.getScreensByOrganization(organizationId);
+      const screensInUse = screens.length;
+      if (targetQuantity < screensInUse) {
+        return res.status(400).json({ 
+          message: `Cannot reduce below ${screensInUse} screens. You currently have ${screensInUse} screen${screensInUse > 1 ? 's' : ''} in use.` 
+        });
+      }
+
+      const { getUncachableStripeClient } = await import("./stripeClient");
+      const stripe = await getUncachableStripeClient();
+      
+      const subscription = await stripe.subscriptions.retrieve(org.stripeSubscriptionId);
+      
+      const updateParams: any = {
+        proration_behavior: 'create_prorations',
+        items: [{
+          id: subscription.items.data[0].id,
+          quantity: targetQuantity,
+          ...(newPriceId ? { price: newPriceId } : {}),
+        }],
+      };
+
+      await stripe.subscriptions.update(org.stripeSubscriptionId, updateParams);
+
+      await storage.updateOrganization(organizationId, {
+        screenLimit: targetQuantity,
+      });
+
+      res.json({ 
+        success: true, 
+        screenLimit: targetQuantity,
         screensAdded: quantity,
-        message: `Your subscription has been updated. You now have ${newQuantity} screen${newQuantity > 1 ? 's' : ''}.`
+        message: `Your subscription has been updated. You now have ${targetQuantity} screen${targetQuantity > 1 ? 's' : ''}.`
       });
     } catch (error: any) {
       console.error("Add screens error:", error?.message || error);

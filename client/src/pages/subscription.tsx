@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { CreditCard, Check, ExternalLink, Loader2, Plus, Info, Sparkles, Monitor, Minus, AlertTriangle } from "lucide-react";
+import { CreditCard, Check, ExternalLink, Loader2, Plus, Info, Monitor, Minus, AlertTriangle, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
 
 interface SubscriptionStatus {
   status: string;
@@ -44,7 +45,7 @@ interface Product {
   }[];
 }
 
-type WizardStep = "quantity" | "billing" | "confirm";
+type WizardStep = "screens" | "billing" | "confirm";
 
 export default function SubscriptionPage() {
   const { toast } = useToast();
@@ -52,8 +53,8 @@ export default function SubscriptionPage() {
   const [displayBilling, setDisplayBilling] = useState<"monthly" | "yearly">("monthly");
   
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [wizardStep, setWizardStep] = useState<WizardStep>("quantity");
-  const [screensToAdd, setScreensToAdd] = useState(1);
+  const [wizardStep, setWizardStep] = useState<WizardStep>("screens");
+  const [targetScreens, setTargetScreens] = useState(1);
   const [wizardBilling, setWizardBilling] = useState<"monthly" | "yearly">("monthly");
   const [confirmChecked, setConfirmChecked] = useState(false);
 
@@ -110,17 +111,17 @@ export default function SubscriptionPage() {
     },
   });
 
-  const addScreensMutation = useMutation({
-    mutationFn: async ({ quantity, newPriceId }: { quantity: number; newPriceId?: string }) => {
-      const response = await apiRequest("POST", "/api/subscription/add-screens", {
-        quantity,
+  const updateSubscriptionMutation = useMutation({
+    mutationFn: async ({ targetQuantity, newPriceId }: { targetQuantity?: number; newPriceId?: string }) => {
+      const response = await apiRequest("POST", "/api/subscription/update", {
+        targetQuantity,
         newPriceId,
       });
       return response.json();
     },
     onSuccess: (data) => {
       toast({
-        title: "Screens Added",
+        title: "Subscription Updated",
         description: data.message,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/subscription/status"] });
@@ -129,7 +130,7 @@ export default function SubscriptionPage() {
     onError: () => {
       toast({
         title: "Error",
-        description: "Failed to add screens. Please try again.",
+        description: "Failed to update subscription. Please try again.",
         variant: "destructive",
       });
     },
@@ -137,16 +138,16 @@ export default function SubscriptionPage() {
 
   const resetWizard = () => {
     setWizardOpen(false);
-    setWizardStep("quantity");
-    setScreensToAdd(1);
+    setWizardStep("screens");
+    setTargetScreens(screenLimit || 1);
     setConfirmChecked(false);
   };
 
   const openWizard = () => {
     setWizardBilling(isAnnualBilling ? "yearly" : "monthly");
-    setScreensToAdd(1);
+    setTargetScreens(screenLimit || 1);
     setConfirmChecked(false);
-    setWizardStep("quantity");
+    setWizardStep("screens");
     setWizardOpen(true);
   };
 
@@ -185,6 +186,17 @@ export default function SubscriptionPage() {
   const currentInterval = subscriptionData?.subscription?._raw_data?.items?.data?.[0]?.price?.recurring?.interval;
   const isAnnualBilling = currentInterval === "year";
 
+  const screenDelta = targetScreens - screenLimit;
+  const isIncreasing = screenDelta > 0;
+  const isReducing = screenDelta < 0;
+  const isScreenChange = screenDelta !== 0;
+  const isBillingChange = (wizardBilling === "yearly" && !isAnnualBilling) || 
+                          (wizardBilling === "monthly" && isAnnualBilling);
+  const hasAnyChange = isScreenChange || isBillingChange;
+
+  const minScreens = Math.max(1, screensUsed);
+  const maxScreens = 50;
+
   const handleSubscribe = () => {
     const priceId = selectedBilling === "monthly" ? monthlyPrice?.id : yearlyPrice?.id;
     if (priceId) {
@@ -192,24 +204,41 @@ export default function SubscriptionPage() {
     }
   };
 
-  const handleConfirmAddScreens = () => {
+  const handleConfirmChanges = () => {
     if (!confirmChecked) return;
     
-    const needsBillingChange = (wizardBilling === "yearly" && !isAnnualBilling) || 
-                                (wizardBilling === "monthly" && isAnnualBilling);
-    const newPriceId = needsBillingChange 
+    const newPriceId = isBillingChange 
       ? (wizardBilling === "yearly" ? yearlyPrice?.id : monthlyPrice?.id)
       : undefined;
     
-    addScreensMutation.mutate({ quantity: screensToAdd, newPriceId });
+    // Always pass targetQuantity (current or new) so backend can process billing-only changes too
+    updateSubscriptionMutation.mutate({ 
+      targetQuantity: targetScreens, 
+      newPriceId 
+    });
   };
 
-  const wizardMonthlyTotal = screensToAdd * monthlyPriceAmount;
-  const wizardYearlyTotal = screensToAdd * yearlyPriceAmount;
-  const wizardYearlyMonthlyEquiv = wizardYearlyTotal / 12;
-  const wizardSavings = (wizardMonthlyTotal * 12) - wizardYearlyTotal;
+  const handleTargetScreensChange = (value: string) => {
+    const num = parseInt(value, 10);
+    if (!isNaN(num)) {
+      setTargetScreens(Math.min(maxScreens, Math.max(minScreens, num)));
+    }
+  };
 
-  const isLargeChange = screensToAdd > 5;
+  const newTotalMonthly = targetScreens * monthlyPriceAmount;
+  const newTotalYearly = targetScreens * yearlyPriceAmount;
+  const currentTotalMonthly = screenLimit * monthlyPriceAmount;
+  const currentTotalYearly = screenLimit * yearlyPriceAmount;
+
+  const getChangeAmount = () => {
+    if (wizardBilling === "monthly") {
+      return newTotalMonthly - (isAnnualBilling ? (currentTotalYearly / 12) : currentTotalMonthly);
+    } else {
+      return newTotalYearly - (isAnnualBilling ? currentTotalYearly : (currentTotalMonthly * 12));
+    }
+  };
+
+  const changeAmount = getChangeAmount();
 
   return (
     <div className="container max-w-4xl py-8 space-y-8">
@@ -342,19 +371,19 @@ export default function SubscriptionPage() {
                 )}
               </div>
 
-              {/* Add Screens Action */}
+              {/* Manage Subscription Action */}
               <div className="p-4 rounded-lg border border-dashed border-border space-y-3">
-                <div className="font-medium">Add more screens</div>
+                <div className="font-medium">Manage your subscription</div>
                 <p className="text-sm text-muted-foreground">
-                  Add as many screens as you need. You're charged per screen.
+                  Add or reduce screens, or change your billing frequency.
                 </p>
                 <Button
                   onClick={openWizard}
                   disabled={!hasPricingData}
-                  data-testid="button-add-screens"
+                  data-testid="button-manage-subscription-wizard"
                 >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Screens
+                  <Settings className="h-4 w-4 mr-2" />
+                  Manage Subscription
                 </Button>
               </div>
             </CardContent>
@@ -363,7 +392,7 @@ export default function SubscriptionPage() {
                 variant="outline"
                 onClick={() => portalMutation.mutate()}
                 disabled={portalMutation.isPending}
-                data-testid="button-manage-subscription"
+                data-testid="button-manage-billing"
               >
                 {portalMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -534,75 +563,119 @@ export default function SubscriptionPage() {
         </Card>
       )}
 
-      {/* Add Screens Wizard Dialog */}
+      {/* Manage Subscription Wizard Dialog */}
       <Dialog open={wizardOpen} onOpenChange={(open) => !open && resetWizard()}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {wizardStep === "quantity" && "Add Screens"}
-              {wizardStep === "billing" && "Choose Billing Frequency"}
-              {wizardStep === "confirm" && "Confirm Screen Upgrade"}
+              {wizardStep === "screens" && "Manage Screens"}
+              {wizardStep === "billing" && "Billing Frequency"}
+              {wizardStep === "confirm" && "Confirm Changes"}
             </DialogTitle>
             <DialogDescription>
-              {wizardStep === "quantity" && "How many screens do you want to add?"}
-              {wizardStep === "billing" && "Select your preferred billing cycle"}
-              {wizardStep === "confirm" && "Review and confirm your upgrade"}
+              {wizardStep === "screens" && "Set your desired number of screens"}
+              {wizardStep === "billing" && "Choose your billing cycle"}
+              {wizardStep === "confirm" && "Review and confirm your changes"}
             </DialogDescription>
           </DialogHeader>
 
-          {/* Step 1: Quantity */}
-          {wizardStep === "quantity" && (
+          {/* Step 1: Manage Screens */}
+          {wizardStep === "screens" && (
             <div className="space-y-6 py-4">
-              <div className="flex items-center justify-center gap-4">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setScreensToAdd(Math.max(1, screensToAdd - 1))}
-                  disabled={screensToAdd <= 1}
-                  data-testid="button-decrease-screens"
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <div className="text-center min-w-[100px]">
-                  <div className="text-4xl font-bold" data-testid="text-screens-to-add">{screensToAdd}</div>
-                  <div className="text-sm text-muted-foreground">screen{screensToAdd !== 1 ? 's' : ''}</div>
-                </div>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setScreensToAdd(Math.min(50, screensToAdd + 1))}
-                  disabled={screensToAdd >= 50}
-                  data-testid="button-increase-screens"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-
+              {/* Current status */}
               <div className="p-4 rounded-lg bg-muted/50 space-y-2">
-                <div className="text-sm font-medium">Live Summary</div>
-                {hasMonthlyPricing && (
-                  <div className="flex justify-between text-sm">
-                    <span>Monthly:</span>
-                    <span>{screensToAdd} x ${formatPrice(monthlyPriceAmount)} = <span className="font-medium">${formatPrice(wizardMonthlyTotal)}/month</span></span>
-                  </div>
-                )}
-                {hasAnnualPricing && (
-                  <div className="flex justify-between text-sm">
-                    <span>Annual:</span>
-                    <span>{screensToAdd} x ${formatPrice(yearlyPriceAmount)} = <span className="font-medium">${formatPrice(wizardYearlyTotal)}/year</span></span>
-                  </div>
-                )}
+                <div className="text-sm font-medium">Current Status</div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Screen limit:</span>
+                  <span className="font-medium">{screenLimit} screen{screenLimit !== 1 ? 's' : ''}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Screens in use:</span>
+                  <span className="font-medium">{screensUsed} screen{screensUsed !== 1 ? 's' : ''}</span>
+                </div>
               </div>
 
-              <div className="text-center text-sm text-muted-foreground">
-                You are adding <span className="font-medium text-foreground">{screensToAdd} screen{screensToAdd !== 1 ? 's' : ''}</span>.
+              {/* Target input */}
+              <div className="space-y-3">
+                <Label htmlFor="target-screens" className="text-sm font-medium">
+                  Target number of screens
+                </Label>
+                <div className="flex items-center justify-center gap-4">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setTargetScreens(Math.max(minScreens, targetScreens - 1))}
+                    disabled={targetScreens <= minScreens}
+                    data-testid="button-decrease-target"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                  <div className="text-center">
+                    <Input
+                      id="target-screens"
+                      type="number"
+                      min={minScreens}
+                      max={maxScreens}
+                      value={targetScreens}
+                      onChange={(e) => handleTargetScreensChange(e.target.value)}
+                      className="w-24 text-center text-2xl font-bold h-14"
+                      data-testid="input-target-screens"
+                    />
+                    <div className="text-xs text-muted-foreground mt-1">
+                      Min: {minScreens} / Max: {maxScreens}
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setTargetScreens(Math.min(maxScreens, targetScreens + 1))}
+                    disabled={targetScreens >= maxScreens}
+                    data-testid="button-increase-target"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
+
+              {/* Change indicator */}
+              {isScreenChange && (
+                <div className={`p-3 rounded-lg text-center ${
+                  isIncreasing 
+                    ? "bg-green-500/10 border border-green-500/20" 
+                    : "bg-orange-500/10 border border-orange-500/20"
+                }`}>
+                  <span className={`font-medium ${
+                    isIncreasing 
+                      ? "text-green-700 dark:text-green-400" 
+                      : "text-orange-700 dark:text-orange-400"
+                  }`}>
+                    {isIncreasing ? (
+                      <>Adding {screenDelta} screen{screenDelta !== 1 ? 's' : ''}</>
+                    ) : (
+                      <>Reducing by {Math.abs(screenDelta)} screen{Math.abs(screenDelta) !== 1 ? 's' : ''}</>
+                    )}
+                  </span>
+                </div>
+              )}
+
+              {/* Reduction warning */}
+              {isReducing && (
+                <div className="p-4 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-start gap-3">
+                  <AlertTriangle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-medium text-orange-700 dark:text-orange-400">Reducing screen limit</div>
+                    <div className="text-sm text-muted-foreground">
+                      You are reducing your screen limit. This cannot be undone immediately.
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end gap-3">
                 <Button variant="outline" onClick={resetWizard}>
                   Cancel
                 </Button>
-                <Button onClick={() => setWizardStep("billing")} data-testid="button-wizard-next-quantity">
+                <Button onClick={() => setWizardStep("billing")} data-testid="button-wizard-next-screens">
                   Next
                 </Button>
               </div>
@@ -610,24 +683,34 @@ export default function SubscriptionPage() {
           )}
 
           {/* Step 2: Billing Frequency */}
-          {wizardStep === "billing" && hasFullPricingData && (
+          {wizardStep === "billing" && (
             <div className="space-y-6 py-4">
+              {/* Current billing indicator */}
+              <div className="text-sm text-center text-muted-foreground">
+                Currently on <span className="font-medium text-foreground">{isAnnualBilling ? "annual" : "monthly"}</span> billing
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <button
                   type="button"
                   onClick={() => setWizardBilling("monthly")}
-                  className={`p-4 rounded-lg border-2 text-left transition-colors ${
+                  className={`p-4 rounded-lg border-2 text-left transition-colors relative ${
                     wizardBilling === "monthly" 
                       ? "border-primary bg-primary/5" 
                       : "border-border hover-elevate"
                   }`}
                   data-testid="button-wizard-monthly"
                 >
+                  {!isAnnualBilling && (
+                    <Badge variant="secondary" className="absolute -top-2 -right-2 text-xs">
+                      Current
+                    </Badge>
+                  )}
                   <div className="font-medium">Monthly</div>
-                  <div className="text-2xl font-bold mt-2">${formatPrice(wizardMonthlyTotal)}</div>
+                  <div className="text-2xl font-bold mt-2">${formatPrice(newTotalMonthly)}</div>
                   <div className="text-sm text-muted-foreground">per month</div>
                   <div className="text-xs text-muted-foreground mt-2">
-                    Total: ${formatPrice(wizardMonthlyTotal * 12)}/year
+                    {targetScreens} screen{targetScreens !== 1 ? 's' : ''} × ${formatPrice(monthlyPriceAmount)}
                   </div>
                 </button>
                 <button
@@ -640,32 +723,50 @@ export default function SubscriptionPage() {
                   }`}
                   data-testid="button-wizard-yearly"
                 >
-                  <Badge className="absolute -top-2 -right-2 bg-green-500 hover:bg-green-500 text-xs">
-                    Save {discountPercent}%
-                  </Badge>
+                  {isAnnualBilling ? (
+                    <Badge variant="secondary" className="absolute -top-2 -right-2 text-xs">
+                      Current
+                    </Badge>
+                  ) : (
+                    <Badge className="absolute -top-2 -right-2 bg-green-500 hover:bg-green-500 text-xs">
+                      Save {discountPercent}%
+                    </Badge>
+                  )}
                   <div className="font-medium">Annual</div>
-                  <div className="text-2xl font-bold mt-2">${formatPrice(wizardYearlyTotal)}</div>
+                  <div className="text-2xl font-bold mt-2">${formatPrice(newTotalYearly)}</div>
                   <div className="text-sm text-muted-foreground">per year</div>
                   <div className="text-xs text-green-600 dark:text-green-400 mt-2">
-                    (~${formatPrice(wizardYearlyMonthlyEquiv)}/month)
+                    (~${formatPrice(newTotalYearly / 12)}/month)
                   </div>
                 </button>
               </div>
 
-              {wizardBilling === "yearly" && wizardSavings > 0 && (
-                <div className="p-3 rounded-lg bg-green-500/10 border border-green-500/20 text-center">
-                  <span className="text-green-700 dark:text-green-400 font-medium">
-                    You save ${formatPrice(wizardSavings)} per year with annual billing!
+              {isBillingChange && (
+                <div className={`p-3 rounded-lg text-center ${
+                  wizardBilling === "yearly" 
+                    ? "bg-green-500/10 border border-green-500/20" 
+                    : "bg-muted/50 border"
+                }`}>
+                  <span className={`text-sm font-medium ${
+                    wizardBilling === "yearly" 
+                      ? "text-green-700 dark:text-green-400" 
+                      : "text-foreground"
+                  }`}>
+                    Switching to {wizardBilling} billing
                   </span>
                 </div>
               )}
 
               <div className="flex justify-between gap-3">
-                <Button variant="outline" onClick={() => setWizardStep("quantity")}>
+                <Button variant="outline" onClick={() => setWizardStep("screens")}>
                   Back
                 </Button>
-                <Button onClick={() => setWizardStep("confirm")} data-testid="button-wizard-next-billing">
-                  Next
+                <Button 
+                  onClick={() => setWizardStep("confirm")} 
+                  disabled={!hasAnyChange}
+                  data-testid="button-wizard-next-billing"
+                >
+                  {hasAnyChange ? "Next" : "No Changes"}
                 </Button>
               </div>
             </div>
@@ -674,14 +775,14 @@ export default function SubscriptionPage() {
           {/* Step 3: Confirmation */}
           {wizardStep === "confirm" && (
             <div className="space-y-6 py-4">
-              {/* Large change warning */}
-              {isLargeChange && (
-                <div className="p-4 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-start gap-3">
-                  <AlertTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              {/* Reduction warning - prominent */}
+              {isReducing && (
+                <div className="p-4 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-start gap-3">
+                  <AlertTriangle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-medium text-yellow-700 dark:text-yellow-400">Large change</div>
+                    <div className="font-medium text-orange-700 dark:text-orange-400">Reducing screen limit</div>
                     <div className="text-sm text-muted-foreground">
-                      This is a large change. Please review carefully.
+                      You are reducing your screen limit. This cannot be undone immediately.
                     </div>
                   </div>
                 </div>
@@ -689,19 +790,28 @@ export default function SubscriptionPage() {
 
               {/* Summary Box */}
               <div className="p-4 rounded-lg bg-muted/50 space-y-3">
-                <div className="text-sm font-medium">Summary</div>
+                <div className="text-sm font-medium">Changes Summary</div>
                 <div className="space-y-2 text-sm">
+                  {/* Screen changes */}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Current screens:</span>
                     <span className="font-medium">{screenLimit}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Screens to add:</span>
-                    <span className="font-medium">+{screensToAdd}</span>
-                  </div>
+                  {isScreenChange && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Change:</span>
+                      <span className={`font-medium ${
+                        isIncreasing 
+                          ? "text-green-600 dark:text-green-400" 
+                          : "text-orange-600 dark:text-orange-400"
+                      }`}>
+                        {isIncreasing ? "+" : ""}{screenDelta}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t pt-2">
                     <span className="text-muted-foreground">New total screens:</span>
-                    <span className="font-bold text-lg">{screenLimit + screensToAdd}</span>
+                    <span className="font-bold text-lg">{targetScreens}</span>
                   </div>
                 </div>
               </div>
@@ -711,20 +821,32 @@ export default function SubscriptionPage() {
                 <div className="text-sm font-medium">Billing Summary</div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Billing type:</span>
-                    <span className="font-medium capitalize">{wizardBilling}</span>
+                    <span className="text-muted-foreground">Billing frequency:</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium capitalize">{wizardBilling}</span>
+                      {isBillingChange && (
+                        <Badge variant="outline" className="text-xs">Changed</Badge>
+                      )}
+                    </div>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Additional charge:</span>
+                    <span className="text-muted-foreground">New {wizardBilling} total:</span>
                     <span className="font-medium">
-                      ${formatPrice(wizardBilling === "monthly" ? wizardMonthlyTotal : wizardYearlyTotal)}
+                      ${formatPrice(wizardBilling === "monthly" ? newTotalMonthly : newTotalYearly)}
                       /{wizardBilling === "monthly" ? "month" : "year"}
                     </span>
                   </div>
-                  {wizardBilling === "yearly" && wizardSavings > 0 && (
-                    <div className="flex justify-between text-green-600 dark:text-green-400">
-                      <span>Annual savings:</span>
-                      <span className="font-medium">${formatPrice(wizardSavings)}</span>
+                  {changeAmount !== 0 && (
+                    <div className={`flex justify-between ${
+                      changeAmount > 0 
+                        ? "text-foreground" 
+                        : "text-green-600 dark:text-green-400"
+                    }`}>
+                      <span>{changeAmount > 0 ? "Additional cost:" : "Savings:"}</span>
+                      <span className="font-medium">
+                        {changeAmount > 0 ? "+" : "-"}${formatPrice(Math.abs(changeAmount))}
+                        /{wizardBilling === "monthly" ? "month" : "year"}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -733,13 +855,15 @@ export default function SubscriptionPage() {
               {/* Confirmation Checkbox */}
               <div className="flex items-start gap-3 p-4 rounded-lg border">
                 <Checkbox
-                  id="confirm-upgrade"
+                  id="confirm-changes"
                   checked={confirmChecked}
                   onCheckedChange={(checked) => setConfirmChecked(checked === true)}
                   data-testid="checkbox-confirm"
                 />
-                <Label htmlFor="confirm-upgrade" className="text-sm leading-relaxed cursor-pointer">
-                  I understand this will increase my subscription cost.
+                <Label htmlFor="confirm-changes" className="text-sm leading-relaxed cursor-pointer">
+                  {isReducing 
+                    ? "I understand that reducing my screen limit cannot be undone immediately and will take effect at the end of my current billing period."
+                    : "I understand this will update my subscription."}
                 </Label>
               </div>
 
@@ -748,14 +872,15 @@ export default function SubscriptionPage() {
                   Back
                 </Button>
                 <Button
-                  onClick={handleConfirmAddScreens}
-                  disabled={!confirmChecked || addScreensMutation.isPending}
-                  data-testid="button-confirm-add-screens"
+                  onClick={handleConfirmChanges}
+                  disabled={!confirmChecked || updateSubscriptionMutation.isPending}
+                  className={isReducing ? "bg-orange-600 hover:bg-orange-700" : ""}
+                  data-testid="button-confirm-changes"
                 >
-                  {addScreensMutation.isPending ? (
+                  {updateSubscriptionMutation.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
                   ) : null}
-                  Confirm & Add Screens
+                  {isReducing ? "Confirm Reduction" : "Confirm Changes"}
                 </Button>
               </div>
             </div>
