@@ -1,0 +1,225 @@
+Perfect — this is a very strong UX direction and directly addresses the biggest pain points we saw in competitor reviews (setup friction + poor support).
+
+Below is a clear, structured Replit Agent command set you can paste directly.
+It’s written to be comprehensive but buildable, not vague.
+
+I’ve split it into two major features:
+	1.	On-device onboarding wizard (TV app)
+	2.	AI Support & Ticketing system (CMS)
+
+⸻
+
+✅ REPLIT AGENT COMMAND
+
+Feature Set: Onboarding Wizard + AI Support System
+
+⸻
+
+🔹 PART 1: TV App – Plug-and-Play Onboarding Wizard
+
+🎯 Goal
+
+When a user plugs the signage stick into a TV:
+	•	App launches automatically
+	•	Guides user through a simple 3–5 step onboarding
+	•	Pairs device with CMS account
+	•	Assigns the screen to a location
+	•	Starts playback immediately
+
+⸻
+
+🧱 Architecture Assumptions
+	•	Android-based signage app
+	•	Backend API already exists
+	•	CMS has users, screens, locations
+	•	Each device has a unique device_id
+
+⸻
+
+🛠️ Replit Agent Command
+
+Build a guided onboarding wizard for the Android TV signage app with the following requirements:
+
+1. App Auto-Launch
+- Configure the app to auto-launch on device boot.
+- If the device is not paired, show the onboarding wizard.
+- If already paired, skip onboarding and start playback immediately.
+
+2. Step 1: Welcome Screen
+- Full-screen UI optimised for TV (D-pad + remote).
+- Simple text:
+  "Welcome – Let’s set up your screen"
+- Button: "Start Setup"
+
+3. Step 2: Account Pairing
+- Display a 6-digit pairing code OR QR code.
+- Pairing code links the device to a CMS account.
+- CMS endpoint: POST /api/devices/pair
+  Payload: device_id, pairing_code
+- Poll pairing status every 5 seconds.
+- Once paired, auto-advance.
+
+4. Step 3: Screen Assignment
+- Fetch available screens/locations from CMS.
+- Allow user to select:
+  - Business
+  - Location
+  - Screen name
+- Endpoint: GET /api/screens/available
+- Endpoint: POST /api/devices/assign
+
+5. Step 4: Network Check
+- Check internet connectivity.
+- If offline:
+  - Show warning: "Internet unavailable – content will sync when connected."
+  - Allow user to continue.
+- Store offline flag locally.
+
+6. Step 5: Finish & Test
+- Show confirmation:
+  "Your screen is ready"
+- Auto-download assigned playlist.
+- Start playback immediately.
+
+7. Error Handling
+- Clear retry states if pairing fails.
+- Fallback option: "Restart Setup"
+- Log onboarding errors to backend.
+
+8. UX Requirements
+- Large text, minimal steps
+- No typing on TV
+- No forced QR scanning
+- Works fully via CMS + remote
+
+
+⸻
+
+🔹 PART 2: CMS – AI Support & Ticketing System
+
+🎯 Goal
+
+Inside the CMS:
+	•	Users can ask questions in natural language
+	•	AI diagnoses issues using your docs + logs
+	•	If unresolved → create a support ticket
+	•	Ticket visible in dashboard + emailed to you
+
+⸻
+
+🧱 Components
+	•	Support tab in CMS
+	•	OpenAI-powered chatbot
+	•	Knowledge base (docs, FAQs, known issues)
+	•	Ticketing system (basic but reliable)
+
+⸻
+
+🛠️ Replit Agent Command
+
+Build an AI-powered Support system inside the CMS with the following features:
+
+1. CMS UI – Support Tab
+- Add a "Support" tab in the main CMS sidebar.
+- Layout:
+  - Chat interface (left)
+  - Ticket history (right)
+- Allow users to type issues in plain English.
+
+2. AI Support Chatbot
+- Use OpenAI API (GPT-4 or GPT-4.1).
+- System prompt includes:
+  - Product documentation
+  - Setup guides
+  - Known issues
+  - Common troubleshooting steps
+- Chatbot should:
+  - Ask clarifying questions
+  - Suggest step-by-step fixes
+  - Reference the user’s device status if available
+
+3. Context Awareness
+- Pass the following context to the AI:
+  - User ID
+  - Device ID(s)
+  - Last heartbeat status
+  - Online/offline state
+  - Last error logs (if any)
+
+4. Resolution Confidence Check
+- After 3–5 messages, ask:
+  "Did this resolve your issue?"
+- If user selects "No", show:
+  "Create Support Ticket" button
+
+5. Ticket Creation
+- Create ticket with:
+  - Ticket ID
+  - User details
+  - Device ID
+  - Chat transcript
+  - Issue summary (AI-generated)
+- Save ticket in database.
+- Status: Open / In Progress / Resolved
+
+6. Notifications
+- Send ticket email to support inbox:
+  - Include summary
+  - Include device info
+  - Include logs
+- Optional: notify user via email.
+
+7. User Dashboard
+- Show ticket list:
+  - Status
+  - Last update
+  - Responses
+- Allow users to reply to tickets via CMS.
+
+8. Admin View (Basic)
+- Admin can:
+  - View all tickets
+  - Update status
+  - Reply (stored + emailed)
+- No complex SLA needed (keep MVP simple).
+
+9. Safety & Limits
+- Rate-limit AI usage per account.
+- Fallback response if OpenAI fails:
+  "We’re unable to assist right now – please create a ticket."
+
+10. Logging
+- Log:
+  - AI interactions
+  - Failed resolutions
+  - Ticket creation reasons
+
+
+⸻
+
+🔹 PART 3: Why This Is Strategically Strong
+
+This directly fixes:
+	•	❌ QR code loops
+	•	❌ Confusing setup
+	•	❌ “No help available” complaints
+	•	❌ Poor customer support reviews
+
+And gives you:
+	•	✅ Faster onboarding
+	•	✅ Lower support load
+	•	✅ Better reviews
+	•	✅ Higher retention
+	•	✅ Clear differentiation vs Amazon-style sticks
+
+⸻
+
+🔹 OPTIONAL NEXT (Highly Recommended)
+
+If you want, next I can:
+	•	Design the exact onboarding screen copy
+	•	Write the OpenAI system prompt for support AI
+	•	Define CMS pricing tiers that include AI support
+	•	Create a competitor comparison page using this UX
+
+Just tell me what you want to do next.
