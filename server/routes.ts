@@ -122,7 +122,8 @@ function requireRole(...allowedRoles: UserRole[]) {
 }
 
 const isAdmin = requireRole("admin");
-const isEditorOrAdmin = requireRole("admin", "editor");
+// Allow customers (org owners) to manage their own content alongside admins and editors
+const canManageContent = requireRole("admin", "editor", "customer");
 
 function getCurrentDayAndTime(timezone: string = "Europe/London"): { currentDay: number; currentTime: string } {
   const now = new Date();
@@ -687,7 +688,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/screens", canManageContent, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
       
@@ -735,7 +736,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:id", isEditorOrAdmin, async (req, res) => {
+  app.patch("/api/screens/:id", canManageContent, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const organizationId = req.session.organizationId;
@@ -760,7 +761,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:id", isEditorOrAdmin, async (req, res) => {
+  app.delete("/api/screens/:id", canManageContent, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const organizationId = req.session.organizationId;
@@ -781,7 +782,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens/:id/media", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/screens/:id/media", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.id);
       const organizationId = req.session.organizationId;
@@ -804,7 +805,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:screenId/media/:mediaId", isEditorOrAdmin, async (req, res) => {
+  app.delete("/api/screens/:screenId/media/:mediaId", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
@@ -823,7 +824,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:screenId/media/:mediaId/reorder", isEditorOrAdmin, async (req, res) => {
+  app.patch("/api/screens/:screenId/media/:mediaId/reorder", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
@@ -847,7 +848,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:screenId/media/:mediaId/duration", isEditorOrAdmin, async (req, res) => {
+  app.patch("/api/screens/:screenId/media/:mediaId/duration", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
@@ -871,7 +872,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens/:id/schedule", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/screens/:id/schedule", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.id);
       const organizationId = req.session.organizationId;
@@ -893,7 +894,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:screenId/schedule/:ruleId", isEditorOrAdmin, async (req, res) => {
+  app.delete("/api/screens/:screenId/schedule/:ruleId", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const ruleId = parseInt(req.params.ruleId);
@@ -936,7 +937,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/screens/:screenId/media/:mediaId/schedules", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/screens/:screenId/media/:mediaId/schedules", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const mediaId = parseInt(req.params.mediaId);
@@ -973,7 +974,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", isEditorOrAdmin, async (req, res) => {
+  app.patch("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const scheduleId = parseInt(req.params.scheduleId);
@@ -1004,7 +1005,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", isEditorOrAdmin, async (req, res) => {
+  app.delete("/api/screens/:screenId/media/:mediaId/schedules/:scheduleId", canManageContent, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
       const scheduleId = parseInt(req.params.scheduleId);
@@ -1035,7 +1036,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/objects/upload", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/objects/upload", canManageContent, async (req, res) => {
     console.log("Upload URL request - org:", req.session.organizationId, "user:", req.session.userId);
     try {
       const organizationId = req.session.organizationId;
@@ -1049,7 +1050,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/media/confirm", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/media/confirm", canManageContent, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
       const { objectPath, filename, mimeType, size } = req.body;
@@ -1112,7 +1113,7 @@ export async function registerRoutes(
   }
 
   // Video codec check - validates if a video file is browser-compatible
-  app.post("/api/media/check-codec", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/media/check-codec", canManageContent, async (req, res) => {
     console.log("Codec check request body:", req.body);
     
     const parseResult = codecCheckSchema.safeParse(req.body);
@@ -1175,7 +1176,7 @@ export async function registerRoutes(
 
   // Video conversion - converts incompatible video to browser-safe format
   // After conversion, creates the media record and returns it
-  app.post("/api/media/convert", isEditorOrAdmin, async (req, res) => {
+  app.post("/api/media/convert", canManageContent, async (req, res) => {
     const parseResult = convertSchema.safeParse(req.body);
     if (!parseResult.success) {
       return res.status(400).json({ message: "Invalid objectPath or filename format" });
@@ -1268,7 +1269,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/media/:id", isEditorOrAdmin, async (req, res) => {
+  app.delete("/api/media/:id", canManageContent, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const organizationId = req.session.organizationId;
