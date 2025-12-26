@@ -2164,6 +2164,49 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/subscription/verify-session", isAuthenticated, async (req, res) => {
+    try {
+      const sessionId = req.query.session_id as string;
+      if (!sessionId) {
+        return res.status(400).json({ message: "Session ID is required" });
+      }
+
+      const organizationId = req.session.organizationId;
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      const checkoutSession = await stripeService.retrieveCheckoutSession(sessionId);
+      
+      if (checkoutSession.payment_status === "paid" && checkoutSession.subscription) {
+        const subscription = await stripeService.getSubscription(checkoutSession.subscription as string) as { status: string } | null;
+        const subscriptionStatus = subscription?.status || "active";
+        
+        await storage.updateOrganization(organizationId, {
+          stripeCustomerId: checkoutSession.customer as string,
+          stripeSubscriptionId: checkoutSession.subscription as string,
+          subscriptionStatus: subscriptionStatus,
+          screenLimit: 100,
+        });
+
+        return res.json({ 
+          success: true, 
+          status: subscriptionStatus,
+          message: "Subscription activated successfully" 
+        });
+      }
+
+      return res.json({ 
+        success: false, 
+        status: checkoutSession.payment_status,
+        message: "Payment not completed" 
+      });
+    } catch (error) {
+      console.error("Verify session error:", error);
+      res.status(500).json({ message: "Failed to verify session" });
+    }
+  });
+
   // ==========================================
   // Review Reward Claims API
   // ==========================================

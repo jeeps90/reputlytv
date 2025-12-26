@@ -24,6 +24,7 @@ import AnalyticsPage from "@/pages/analytics";
 import ReputlyTvPage from "@/pages/reputly-tv";
 import AppUpdatesPage from "@/pages/app-updates";
 import SubscriptionPage from "@/pages/subscription";
+import SubscriptionSuccessPage from "@/pages/subscription-success";
 import SetupPage from "@/pages/setup";
 import ReviewRewardPage from "@/pages/review-reward";
 import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
@@ -112,6 +113,11 @@ function Router() {
       <Route path="/analytics">
         <ProtectedAdminRoute>
           <AnalyticsPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/subscription/success">
+        <ProtectedAdminRoute>
+          <SubscriptionSuccessPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/subscription">

@@ -65,6 +65,11 @@ export class StripeService {
     });
   }
 
+  async retrieveCheckoutSession(sessionId: string) {
+    const stripe = await getUncachableStripeClient();
+    return await stripe.checkout.sessions.retrieve(sessionId);
+  }
+
   async getProducts() {
     const result = await db.execute(sql`
       SELECT 
