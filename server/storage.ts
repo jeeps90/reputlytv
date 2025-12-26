@@ -1,7 +1,8 @@
 import { 
   users, screens, media, screenMedia, scheduleRules, organizations,
   playbackEvents, screenStatusEvents, mediaSchedules,
-  appVersions, reviewRewardClaims, siteConfig,
+  appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
+  supportTickets, supportMessages, conversations, messages,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -17,6 +18,11 @@ import {
   type ReviewRewardClaim, type InsertReviewRewardClaim,
   type SiteConfig, type InsertSiteConfig,
   type ReviewRewardStatus,
+  type DevicePairingCode, type InsertDevicePairingCode,
+  type SupportTicket, type InsertSupportTicket,
+  type SupportMessage, type InsertSupportMessage,
+  type Conversation, type InsertConversation,
+  type Message, type InsertMessage,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -120,6 +126,32 @@ export interface IStorage {
   getSiteConfig(key: string): Promise<string | undefined>;
   setSiteConfig(key: string, value: string): Promise<void>;
   getAllSiteConfig(): Promise<SiteConfig[]>;
+  
+  // Device pairing
+  createDevicePairingCode(pairing: InsertDevicePairingCode): Promise<DevicePairingCode>;
+  getDevicePairingCodeByCode(code: string): Promise<DevicePairingCode | undefined>;
+  updateDevicePairingCode(id: number, updates: Partial<DevicePairingCode>): Promise<DevicePairingCode | undefined>;
+  getAvailableScreensForPairing(organizationId: number): Promise<{ id: number; name: string }[]>;
+  getDevicePairingCodeByDeviceId(deviceId: string): Promise<DevicePairingCode | undefined>;
+  
+  // Support tickets
+  getSupportTicket(id: number): Promise<SupportTicket | undefined>;
+  getSupportTicketByNumber(ticketNumber: string): Promise<SupportTicket | undefined>;
+  getSupportTicketsByUser(userId: number): Promise<SupportTicket[]>;
+  getSupportTicketsByOrganization(organizationId: number): Promise<SupportTicket[]>;
+  createSupportTicket(ticket: InsertSupportTicket): Promise<SupportTicket>;
+  updateSupportTicket(id: number, updates: Partial<SupportTicket>): Promise<SupportTicket | undefined>;
+  getSupportMessages(ticketId: number): Promise<SupportMessage[]>;
+  createSupportMessage(message: InsertSupportMessage): Promise<SupportMessage>;
+  
+  // AI Chat conversations
+  getConversation(id: number): Promise<Conversation | undefined>;
+  getConversationsByUser(userId: number): Promise<Conversation[]>;
+  createConversation(conversation: InsertConversation): Promise<Conversation>;
+  updateConversation(id: number, updates: Partial<Conversation>): Promise<Conversation | undefined>;
+  deleteConversation(id: number): Promise<void>;
+  getMessagesByConversation(conversationId: number): Promise<Message[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -866,6 +898,146 @@ export class DatabaseStorage implements IStorage {
 
   async getAllSiteConfig(): Promise<SiteConfig[]> {
     return db.select().from(siteConfig);
+  }
+
+  // Device Pairing
+  async createDevicePairingCode(pairing: InsertDevicePairingCode): Promise<DevicePairingCode> {
+    const [created] = await db.insert(devicePairingCodes).values(pairing).returning();
+    return created;
+  }
+
+  async getDevicePairingCodeByCode(code: string): Promise<DevicePairingCode | undefined> {
+    const [pairing] = await db.select()
+      .from(devicePairingCodes)
+      .where(eq(devicePairingCodes.code, code));
+    return pairing;
+  }
+
+  async getDevicePairingCodeByDeviceId(deviceId: string): Promise<DevicePairingCode | undefined> {
+    const [pairing] = await db.select()
+      .from(devicePairingCodes)
+      .where(eq(devicePairingCodes.deviceId, deviceId))
+      .orderBy(desc(devicePairingCodes.createdAt))
+      .limit(1);
+    return pairing;
+  }
+
+  async updateDevicePairingCode(id: number, updates: Partial<DevicePairingCode>): Promise<DevicePairingCode | undefined> {
+    const [updated] = await db.update(devicePairingCodes)
+      .set(updates)
+      .where(eq(devicePairingCodes.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getAvailableScreensForPairing(organizationId: number): Promise<{ id: number; name: string }[]> {
+    const orgScreens = await db.select({ id: screens.id, name: screens.name })
+      .from(screens)
+      .where(eq(screens.organizationId, organizationId));
+    
+    const pairedScreenIds = await db.select({ screenId: devicePairingCodes.screenId })
+      .from(devicePairingCodes)
+      .where(
+        and(
+          eq(devicePairingCodes.status, "paired"),
+          eq(devicePairingCodes.organizationId, organizationId)
+        )
+      );
+    
+    const pairedIds = new Set(pairedScreenIds.map(p => p.screenId).filter(id => id !== null));
+    return orgScreens.filter(screen => !pairedIds.has(screen.id));
+  }
+
+  // Support Tickets
+  async getSupportTicket(id: number): Promise<SupportTicket | undefined> {
+    const [ticket] = await db.select().from(supportTickets).where(eq(supportTickets.id, id));
+    return ticket;
+  }
+
+  async getSupportTicketByNumber(ticketNumber: string): Promise<SupportTicket | undefined> {
+    const [ticket] = await db.select().from(supportTickets).where(eq(supportTickets.ticketNumber, ticketNumber));
+    return ticket;
+  }
+
+  async getSupportTicketsByUser(userId: number): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets)
+      .where(eq(supportTickets.userId, userId))
+      .orderBy(desc(supportTickets.createdAt));
+  }
+
+  async getSupportTicketsByOrganization(organizationId: number): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets)
+      .where(eq(supportTickets.organizationId, organizationId))
+      .orderBy(desc(supportTickets.createdAt));
+  }
+
+  async createSupportTicket(ticket: InsertSupportTicket): Promise<SupportTicket> {
+    const ticketNumber = `TKT-${nanoid(8).toUpperCase()}`;
+    const [created] = await db.insert(supportTickets).values({
+      ...ticket,
+      ticketNumber,
+    }).returning();
+    return created;
+  }
+
+  async updateSupportTicket(id: number, updates: Partial<SupportTicket>): Promise<SupportTicket | undefined> {
+    const [updated] = await db.update(supportTickets)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(supportTickets.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getSupportMessages(ticketId: number): Promise<SupportMessage[]> {
+    return db.select().from(supportMessages)
+      .where(eq(supportMessages.ticketId, ticketId))
+      .orderBy(supportMessages.createdAt);
+  }
+
+  async createSupportMessage(message: InsertSupportMessage): Promise<SupportMessage> {
+    const [created] = await db.insert(supportMessages).values(message).returning();
+    return created;
+  }
+
+  // AI Chat Conversations
+  async getConversation(id: number): Promise<Conversation | undefined> {
+    const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
+    return conversation;
+  }
+
+  async getConversationsByUser(userId: number): Promise<Conversation[]> {
+    return db.select().from(conversations)
+      .where(eq(conversations.userId, userId))
+      .orderBy(desc(conversations.createdAt));
+  }
+
+  async createConversation(conversation: InsertConversation): Promise<Conversation> {
+    const [created] = await db.insert(conversations).values(conversation).returning();
+    return created;
+  }
+
+  async updateConversation(id: number, updates: Partial<Conversation>): Promise<Conversation | undefined> {
+    const [updated] = await db.update(conversations)
+      .set(updates)
+      .where(eq(conversations.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteConversation(id: number): Promise<void> {
+    await db.delete(messages).where(eq(messages.conversationId, id));
+    await db.delete(conversations).where(eq(conversations.id, id));
+  }
+
+  async getMessagesByConversation(conversationId: number): Promise<Message[]> {
+    return db.select().from(messages)
+      .where(eq(messages.conversationId, conversationId))
+      .orderBy(messages.createdAt);
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [created] = await db.insert(messages).values(message).returning();
+    return created;
   }
 }
 

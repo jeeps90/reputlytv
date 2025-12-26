@@ -27,6 +27,7 @@ import SubscriptionPage from "@/pages/subscription";
 import SetupPage from "@/pages/setup";
 import ReviewRewardPage from "@/pages/review-reward";
 import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
+import SupportPage from "@/pages/support";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -116,6 +117,11 @@ function Router() {
       <Route path="/subscription">
         <ProtectedAdminRoute>
           <SubscriptionPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/support">
+        <ProtectedAdminRoute>
+          <SupportPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/admin/reputly-tv">

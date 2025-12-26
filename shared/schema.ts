@@ -428,3 +428,130 @@ export type ReviewRewardClaim = typeof reviewRewardClaims.$inferSelect;
 
 export type InsertSiteConfig = z.infer<typeof insertSiteConfigSchema>;
 export type SiteConfig = typeof siteConfig.$inferSelect;
+
+// Support Tickets and AI Chat for customer support
+export const supportTickets = pgTable("support_tickets", {
+  id: serial("id").primaryKey(),
+  ticketNumber: varchar("ticket_number", { length: 20 }).notNull().unique(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  deviceId: text("device_id"),
+  subject: text("subject").notNull(),
+  summary: text("summary"),
+  status: text("status").notNull().default("open").$type<"open" | "in_progress" | "resolved" | "closed">(),
+  priority: text("priority").notNull().default("normal").$type<"low" | "normal" | "high" | "urgent">(),
+  assignedTo: integer("assigned_to").references(() => users.id),
+  resolvedAt: timestamp("resolved_at"),
+  closedAt: timestamp("closed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const supportMessages = pgTable("support_messages", {
+  id: serial("id").primaryKey(),
+  ticketId: integer("ticket_id").notNull().references(() => supportTickets.id, { onDelete: "cascade" }),
+  senderId: integer("sender_id").references(() => users.id),
+  senderType: text("sender_type").notNull().$type<"user" | "admin" | "ai">(),
+  content: text("content").notNull(),
+  isInternal: boolean("is_internal").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Device pairing for TV app onboarding
+export const devicePairingCodes = pgTable("device_pairing_codes", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 6 }).notNull().unique(),
+  deviceId: text("device_id").notNull(),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id),
+  screenId: integer("screen_id").references(() => screens.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("pending").$type<"pending" | "paired" | "expired">(),
+  expiresAt: timestamp("expires_at").notNull(),
+  pairedAt: timestamp("paired_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// AI chat conversations for support
+export const conversations = pgTable("conversations", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  ticketId: integer("ticket_id").references(() => supportTickets.id, { onDelete: "set null" }),
+  title: text("title").notNull().default("New Conversation"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull().$type<"user" | "assistant" | "system">(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Relations for support
+export const supportTicketsRelations = relations(supportTickets, ({ one, many }) => ({
+  user: one(users, { fields: [supportTickets.userId], references: [users.id] }),
+  organization: one(organizations, { fields: [supportTickets.organizationId], references: [organizations.id] }),
+  assignedUser: one(users, { fields: [supportTickets.assignedTo], references: [users.id] }),
+  messages: many(supportMessages),
+  conversation: one(conversations),
+}));
+
+export const supportMessagesRelations = relations(supportMessages, ({ one }) => ({
+  ticket: one(supportTickets, { fields: [supportMessages.ticketId], references: [supportTickets.id] }),
+  sender: one(users, { fields: [supportMessages.senderId], references: [users.id] }),
+}));
+
+export const conversationsRelations = relations(conversations, ({ one, many }) => ({
+  user: one(users, { fields: [conversations.userId], references: [users.id] }),
+  organization: one(organizations, { fields: [conversations.organizationId], references: [organizations.id] }),
+  ticket: one(supportTickets, { fields: [conversations.ticketId], references: [supportTickets.id] }),
+  messages: many(messages),
+}));
+
+export const messagesRelations = relations(messages, ({ one }) => ({
+  conversation: one(conversations, { fields: [messages.conversationId], references: [conversations.id] }),
+}));
+
+// Insert schemas for support
+export const insertSupportTicketSchema = createInsertSchema(supportTickets).omit({
+  id: true,
+  ticketNumber: true,
+  createdAt: true,
+  updatedAt: true,
+  resolvedAt: true,
+  closedAt: true,
+});
+
+export const insertSupportMessageSchema = createInsertSchema(supportMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertDevicePairingCodeSchema = createInsertSchema(devicePairingCodes).omit({
+  id: true,
+  createdAt: true,
+  pairedAt: true,
+});
+
+export const insertConversationSchema = createInsertSchema(conversations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMessageSchema = createInsertSchema(messages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertSupportTicket = z.infer<typeof insertSupportTicketSchema>;
+export type SupportTicket = typeof supportTickets.$inferSelect;
+export type InsertSupportMessage = z.infer<typeof insertSupportMessageSchema>;
+export type SupportMessage = typeof supportMessages.$inferSelect;
+export type InsertDevicePairingCode = z.infer<typeof insertDevicePairingCodeSchema>;
+export type DevicePairingCode = typeof devicePairingCodes.$inferSelect;
+export type InsertConversation = z.infer<typeof insertConversationSchema>;
+export type Conversation = typeof conversations.$inferSelect;
+export type InsertMessage = z.infer<typeof insertMessageSchema>;
+export type Message = typeof messages.$inferSelect;

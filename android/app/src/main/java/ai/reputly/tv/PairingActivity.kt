@@ -1,122 +1,126 @@
 package ai.reputly.tv
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
+import ai.reputly.tv.sync.DeviceSyncRepository
+import ai.reputly.tv.sync.MediaSyncWorker
+import ai.reputly.tv.sync.PairingStatusResponse
+import ai.reputly.tv.sync.ScreenInfo
+import ai.reputly.tv.data.AppDatabase
+import ai.reputly.tv.data.SyncMetadata
+import kotlinx.coroutines.*
 
-/**
- * PairingActivity - Screen ID input for Fire TV Stick
- * 
- * FIRE TV STICK SAFE BUILD:
- * - Uses native XML layout that inflates INSTANTLY
- * - setContentView called IMMEDIATELY in onCreate (before any other work)
- * - NO WebView usage
- * - Lightweight Activity (not AppCompatActivity)
- * - No heavy initialization before UI is visible
- * 
- * Fire OS will kill apps that don't show visible UI within ~2 seconds.
- * This activity shows a Leanback-compatible UI immediately.
- */
 class PairingActivity : Activity() {
 
     companion object {
         private const val TAG = "ReputlyTV"
+        private const val PAIRING_POLL_INTERVAL = 5000L
+        private const val SYNC_CHECK_INTERVAL = 2000L
+        private const val MAX_SYNC_WAIT_TIME = 120000L
     }
 
-    private lateinit var screenIdInput: EditText
-    private lateinit var submitButton: Button
+    private var currentStep = 1
+    
+    private lateinit var step1Welcome: LinearLayout
+    private lateinit var step2Pairing: LinearLayout
+    private lateinit var step3Network: LinearLayout
+    private lateinit var step4Syncing: LinearLayout
+    private lateinit var step5Finish: LinearLayout
+    
+    private lateinit var startSetupButton: Button
+    private lateinit var pairingCode: TextView
+    private lateinit var pairingProgress: ProgressBar
+    private lateinit var pairingStatus: TextView
+    private lateinit var retryPairingButton: Button
+    private lateinit var networkIcon: TextView
+    private lateinit var networkStatus: TextView
+    private lateinit var networkContinueButton: Button
+    private lateinit var syncingStatus: TextView
+    private lateinit var syncingCount: TextView
+    private lateinit var finishScreenName: TextView
+    private lateinit var startPlaybackButton: Button
     private lateinit var errorText: TextView
-    private lateinit var progressBar: ProgressBar
-    private lateinit var statusText: TextView
     
     private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     
-    // Update checker for OTA updates
+    private lateinit var syncRepository: DeviceSyncRepository
+    private lateinit var db: AppDatabase
+    
     private var updateChecker: UpdateChecker? = null
-    
-    // FIRE TV SAFE: No KioskManager during pairing to avoid parental control PIN
-    // Kiosk mode only starts in PlayerActivity after pairing completes
-    
-    // Version tracker for OTA rollback safety
     private var versionTracker: VersionTracker? = null
+    
+    private var currentPairingCode: String? = null
+    private var pairedScreen: ScreenInfo? = null
+    private var isPairingPolling = false
+    private var syncStartTime: Long = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         try {
             super.onCreate(savedInstanceState)
             
-            Log.d(TAG, "PairingActivity onCreate started")
+            Log.d(TAG, "PairingActivity onCreate started - 5 Step Wizard")
             
-            // FIRE TV CRITICAL: Set content view IMMEDIATELY - first thing after super.onCreate
-            // This prevents Fire OS from killing the app for not showing UI fast enough
             setContentView(R.layout.activity_pairing)
             
             Log.d(TAG, "Layout inflated successfully")
             
-            // Now check if already paired (after UI is visible)
+            syncRepository = DeviceSyncRepository(this)
+            db = AppDatabase.getInstance(this)
+            
             if (ScreenPreferences.hasScreenId(this)) {
                 Log.d(TAG, "Already paired, launching PlayerActivity")
                 launchPlayerActivity()
                 return
             }
             
-            // Keep screen on (Fire TV safe - no FLAG_SHOW_WHEN_LOCKED or FLAG_TURN_SCREEN_ON)
             try {
                 window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                // Clear any restrictive flags that might trigger parental control
                 window?.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
                 window?.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
             } catch (e: Exception) {
                 Log.e(TAG, "Error setting window flags: ${e.message}")
             }
             
-            // FIRE TV SAFE: Delay fullscreen setup to avoid parental control trigger
-            // Apply immersive mode after a short delay, not during onCreate
             handler.postDelayed({
                 if (!isFinishing) {
                     setupFullscreen()
                 }
             }, 1500)
             
-            // Bind views
             bindViews()
-            
-            // Setup listeners
             setupListeners()
             
-            // Initialize version tracker and track launch
             versionTracker = VersionTracker(this)
             versionTracker?.trackLaunch()
             
-            // FIRE TV SAFE: NO kiosk mode during pairing
-            // KioskManager is NOT initialized to avoid any key interception
-            // Kiosk mode only starts in PlayerActivity after pairing completes
-            
-            // Initialize update checker and check for updates
             updateChecker = UpdateChecker(this)
             updateChecker?.checkForUpdates()
             
-            // Focus on input after a short delay
+            showStep(1)
+            
             handler.postDelayed({
                 try {
-                    screenIdInput.requestFocus()
+                    startSetupButton.requestFocus()
                 } catch (e: Exception) {
                     Log.e(TAG, "Error requesting focus: ${e.message}")
                 }
@@ -124,17 +128,30 @@ class PairingActivity : Activity() {
             
         } catch (e: Exception) {
             Log.e(TAG, "Exception in onCreate: ${e.message}", e)
-            // Don't crash - just log the error
         }
     }
     
     private fun bindViews() {
         try {
-            screenIdInput = findViewById(R.id.screenIdInput)
-            submitButton = findViewById(R.id.submitButton)
+            step1Welcome = findViewById(R.id.step1Welcome)
+            step2Pairing = findViewById(R.id.step2Pairing)
+            step3Network = findViewById(R.id.step3Network)
+            step4Syncing = findViewById(R.id.step4Syncing)
+            step5Finish = findViewById(R.id.step5Finish)
+            
+            startSetupButton = findViewById(R.id.startSetupButton)
+            pairingCode = findViewById(R.id.pairingCode)
+            pairingProgress = findViewById(R.id.pairingProgress)
+            pairingStatus = findViewById(R.id.pairingStatus)
+            retryPairingButton = findViewById(R.id.retryPairingButton)
+            networkIcon = findViewById(R.id.networkIcon)
+            networkStatus = findViewById(R.id.networkStatus)
+            networkContinueButton = findViewById(R.id.networkContinueButton)
+            syncingStatus = findViewById(R.id.syncingStatus)
+            syncingCount = findViewById(R.id.syncingCount)
+            finishScreenName = findViewById(R.id.finishScreenName)
+            startPlaybackButton = findViewById(R.id.startPlaybackButton)
             errorText = findViewById(R.id.errorText)
-            progressBar = findViewById(R.id.progressBar)
-            statusText = findViewById(R.id.statusText)
         } catch (e: Exception) {
             Log.e(TAG, "Error binding views: ${e.message}")
         }
@@ -142,167 +159,325 @@ class PairingActivity : Activity() {
     
     private fun setupListeners() {
         try {
-            // Handle Enter key on EditText
-            screenIdInput.setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    validateAndPair()
-                    true
-                } else {
-                    false
-                }
+            startSetupButton.setOnClickListener {
+                goToStep(2)
             }
             
-            // Submit button click
-            submitButton.setOnClickListener {
-                validateAndPair()
+            retryPairingButton.setOnClickListener {
+                requestNewPairingCode()
+            }
+            
+            networkContinueButton.setOnClickListener {
+                goToStep(4)
+            }
+            
+            startPlaybackButton.setOnClickListener {
+                launchPlayerActivity()
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error setting up listeners: ${e.message}")
         }
     }
     
-    private fun validateAndPair() {
-        Log.d(TAG, "=== validateAndPair() ENTERED ===")
+    private fun showStep(step: Int) {
+        currentStep = step
+        Log.d(TAG, "Showing step: $step")
         
-        val screenId = screenIdInput.text.toString().trim()
-        Log.d(TAG, "Screen ID from input: '$screenId'")
+        step1Welcome.visibility = if (step == 1) View.VISIBLE else View.GONE
+        step2Pairing.visibility = if (step == 2) View.VISIBLE else View.GONE
+        step3Network.visibility = if (step == 3) View.VISIBLE else View.GONE
+        step4Syncing.visibility = if (step == 4) View.VISIBLE else View.GONE
+        step5Finish.visibility = if (step == 5) View.VISIBLE else View.GONE
         
-        if (screenId.isEmpty()) {
-            Log.d(TAG, "Screen ID is empty, showing error")
-            showError("Please enter a Screen ID")
-            return
-        }
-        
-        // Validate screen ID format (alphanumeric, reasonable length)
-        if (!screenId.matches(Regex("^[a-zA-Z0-9_-]{3,50}$"))) {
-            Log.d(TAG, "Screen ID format invalid: $screenId")
-            showError("Invalid Screen ID format")
-            return
-        }
-        
-        // Start validation
-        setLoading(true)
-        showStatus("Connecting...")
         hideError()
-        Log.d(TAG, "Starting network validation for: $screenId")
-        
-        // FIRE TV SAFE: Use dedicated Thread with OkHttp synchronous call
-        Thread {
-            Log.d(TAG, "Background thread started")
-            var responseCode = -1
-            var responseBody = ""
-            var errorMessage = ""
-            
-            try {
-                val apiUrl = "${BuildConfig.CMS_BASE_URL}/api/player-config/$screenId"
-                Log.d(TAG, "API URL: $apiUrl")
-                
-                // OkHttp client with timeouts
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS)
-                    .writeTimeout(15, TimeUnit.SECONDS)
-                    .build()
-                
-                val request = Request.Builder()
-                    .url(apiUrl)
-                    .get()
-                    .build()
-                
-                Log.d(TAG, "Executing OkHttp request...")
-                val response = client.newCall(request).execute()
-                responseCode = response.code
-                responseBody = response.body?.string() ?: ""
-                response.close()
-                
-                Log.d(TAG, "Response code: $responseCode")
-                Log.d(TAG, "Response body length: ${responseBody.length}")
-                
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Unknown error"
-                Log.e(TAG, "Network exception: $errorMessage")
-                Log.e(TAG, "Stack trace: ", e)
+    }
+    
+    private fun goToStep(step: Int) {
+        when (step) {
+            2 -> {
+                showStep(2)
+                requestNewPairingCode()
             }
-            
-            Log.d(TAG, "Switching to UI thread...")
-            
-            // Handle response on UI thread
-            runOnUiThread {
-                Log.d(TAG, "On UI thread, responseCode=$responseCode")
-                setLoading(false)
+            3 -> {
+                showStep(3)
+                checkNetworkStatus()
+                networkContinueButton.requestFocus()
+            }
+            4 -> {
+                showStep(4)
+                startSyncing()
+            }
+            5 -> {
+                showStep(5)
+                displayFinishScreen()
+                startPlaybackButton.requestFocus()
+            }
+            else -> showStep(step)
+        }
+    }
+    
+    private fun requestNewPairingCode() {
+        Log.d(TAG, "Requesting new pairing code")
+        
+        pairingCode.text = "------"
+        pairingStatus.text = "Generating code..."
+        pairingProgress.visibility = View.VISIBLE
+        retryPairingButton.visibility = View.GONE
+        hideError()
+        
+        val deviceId = getDeviceId()
+        val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+        
+        scope.launch {
+            try {
+                val result = syncRepository.requestPairingCode(deviceId, deviceModel)
                 
-                when (responseCode) {
-                    200 -> {
-                        Log.d(TAG, "=== VALIDATION SUCCESS ===")
-                        Log.d(TAG, "Saving screen ID: $screenId")
-                        
-                        // CRITICAL: Save screen ID BEFORE launching PlayerActivity
-                        ScreenPreferences.setScreenId(this@PairingActivity, screenId)
-                        
-                        // Verify save
-                        val savedId = ScreenPreferences.getScreenId(this@PairingActivity)
-                        Log.d(TAG, "Verified saved screen ID: $savedId")
-                        
-                        // Show success toast
-                        Toast.makeText(this@PairingActivity, "Connected!", Toast.LENGTH_SHORT).show()
-                        
-                        Log.d(TAG, "Calling launchPlayerActivity()...")
-                        launchPlayerActivity()
-                    }
-                    404 -> {
-                        Log.d(TAG, "Screen not found (404)")
-                        Toast.makeText(this@PairingActivity, "Screen not found", Toast.LENGTH_SHORT).show()
-                        showError("Screen not found. Check your Screen ID.")
-                    }
-                    -1 -> {
-                        Log.d(TAG, "Network error: $errorMessage")
-                        Toast.makeText(this@PairingActivity, "Network error", Toast.LENGTH_SHORT).show()
-                        showError("Network error. Check your connection.")
-                    }
-                    else -> {
-                        Log.d(TAG, "Unexpected response: $responseCode")
-                        Toast.makeText(this@PairingActivity, "Error: $responseCode", Toast.LENGTH_SHORT).show()
-                        showError("Connection error ($responseCode). Please try again.")
-                    }
+                if (result.isSuccess) {
+                    val response = result.getOrNull()!!
+                    currentPairingCode = response.code
+                    
+                    pairingCode.text = formatPairingCode(response.code)
+                    pairingStatus.text = "Waiting for pairing..."
+                    
+                    startPairingPolling()
+                } else {
+                    Log.e(TAG, "Failed to get pairing code: ${result.exceptionOrNull()?.message}")
+                    pairingStatus.text = "Failed to generate code"
+                    pairingProgress.visibility = View.GONE
+                    retryPairingButton.visibility = View.VISIBLE
+                    retryPairingButton.requestFocus()
+                    showError("Network error. Check your connection.")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception requesting pairing code: ${e.message}")
+                pairingStatus.text = "Error generating code"
+                pairingProgress.visibility = View.GONE
+                retryPairingButton.visibility = View.VISIBLE
+                retryPairingButton.requestFocus()
+                showError("Connection error. Please retry.")
+            }
+        }
+    }
+    
+    private fun formatPairingCode(code: String): String {
+        return if (code.length == 6) {
+            "${code.substring(0, 3)} ${code.substring(3, 6)}"
+        } else {
+            code
+        }
+    }
+    
+    private fun getDeviceId(): String {
+        return try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown-${System.currentTimeMillis()}"
+        } catch (e: Exception) {
+            "unknown-${System.currentTimeMillis()}"
+        }
+    }
+    
+    private fun startPairingPolling() {
+        if (isPairingPolling) return
+        isPairingPolling = true
+        
+        Log.d(TAG, "Starting pairing status polling")
+        pollPairingStatus()
+    }
+    
+    private fun stopPairingPolling() {
+        isPairingPolling = false
+        handler.removeCallbacksAndMessages(null)
+    }
+    
+    private fun pollPairingStatus() {
+        if (!isPairingPolling || isFinishing) return
+        
+        val code = currentPairingCode ?: return
+        
+        scope.launch {
+            try {
+                val result = syncRepository.checkPairingStatus(code)
+                
+                if (result.isSuccess) {
+                    val response = result.getOrNull()!!
+                    handlePairingStatusResponse(response)
+                } else {
+                    Log.e(TAG, "Pairing status check failed: ${result.exceptionOrNull()?.message}")
+                }
+                
+                if (isPairingPolling && !isFinishing) {
+                    handler.postDelayed({ pollPairingStatus() }, PAIRING_POLL_INTERVAL)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception checking pairing status: ${e.message}")
+                if (isPairingPolling && !isFinishing) {
+                    handler.postDelayed({ pollPairingStatus() }, PAIRING_POLL_INTERVAL)
                 }
             }
-        }.start()
+        }
+    }
+    
+    private fun handlePairingStatusResponse(response: PairingStatusResponse) {
+        Log.d(TAG, "Pairing status: ${response.status}")
         
-        Log.d(TAG, "Background thread started (async)")
-    }
-    
-    private fun setLoading(loading: Boolean) {
-        try {
-            progressBar.visibility = if (loading) View.VISIBLE else View.GONE
-            submitButton.isEnabled = !loading
-            screenIdInput.isEnabled = !loading
-        } catch (e: Exception) {
-            Log.e(TAG, "Error setting loading state: ${e.message}")
+        when (response.status) {
+            "paired" -> {
+                Log.d(TAG, "Device paired successfully!")
+                stopPairingPolling()
+                
+                pairedScreen = response.screen
+                val screenToken = response.screen?.token
+                
+                if (screenToken != null) {
+                    ScreenPreferences.setScreenId(this, screenToken)
+                    Log.d(TAG, "Screen token saved: $screenToken")
+                    
+                    pairingProgress.visibility = View.GONE
+                    pairingStatus.text = "Paired!"
+                    
+                    Toast.makeText(this, "Connected to ${response.screen?.name ?: "screen"}", Toast.LENGTH_SHORT).show()
+                    
+                    handler.postDelayed({
+                        goToStep(3)
+                    }, 1000)
+                } else {
+                    Log.e(TAG, "No screen token in pairing response")
+                    showError("Pairing incomplete. Please try again.")
+                }
+            }
+            "expired" -> {
+                Log.d(TAG, "Pairing code expired")
+                stopPairingPolling()
+                pairingStatus.text = "Code expired"
+                pairingProgress.visibility = View.GONE
+                retryPairingButton.visibility = View.VISIBLE
+                retryPairingButton.requestFocus()
+            }
+            "pending" -> {
+                Log.d(TAG, "Still waiting for pairing...")
+            }
         }
     }
     
-    private fun showStatus(message: String) {
-        try {
-            statusText.text = message
-            statusText.visibility = View.VISIBLE
-        } catch (e: Exception) {
-            Log.e(TAG, "Error showing status: ${e.message}")
+    private fun checkNetworkStatus() {
+        val isOnline = isNetworkAvailable()
+        
+        if (isOnline) {
+            networkIcon.text = "✓"
+            networkIcon.setTextColor(0xFF00C46B.toInt())
+            networkStatus.text = "Connected to internet"
+            networkStatus.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            networkIcon.text = "⚠"
+            networkIcon.setTextColor(0xFFFFA500.toInt())
+            networkStatus.text = "Internet unavailable – content will sync when connected"
+            networkStatus.setTextColor(0xFFFFFFFF.toInt())
         }
     }
     
-    private fun hideStatus() {
+    private fun isNetworkAvailable(): Boolean {
         try {
-            statusText.visibility = View.GONE
+            val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = connectivityManager.activeNetwork ?: return false
+                val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+                return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                @Suppress("DEPRECATION")
+                val networkInfo = connectivityManager.activeNetworkInfo
+                return networkInfo?.isConnected == true
+            }
         } catch (e: Exception) {
-            // Ignore
+            Log.e(TAG, "Error checking network: ${e.message}")
+            return false
         }
+    }
+    
+    private fun startSyncing() {
+        Log.d(TAG, "Starting content sync")
+        
+        syncingStatus.text = "Syncing content..."
+        syncingCount.text = ""
+        syncStartTime = System.currentTimeMillis()
+        
+        MediaSyncWorker.enqueueOneTimeSync(this)
+        
+        monitorSyncProgress()
+    }
+    
+    private fun monitorSyncProgress() {
+        if (isFinishing) return
+        
+        scope.launch {
+            try {
+                val syncStatus = withContext(Dispatchers.IO) {
+                    db.syncMetadataDao().getValue(SyncMetadata.KEY_SYNC_STATUS)
+                }
+                val downloadedCount = withContext(Dispatchers.IO) {
+                    syncRepository.countDownloadedMedia()
+                }
+                
+                syncingCount.text = if (downloadedCount > 0) "$downloadedCount media items" else ""
+                
+                when (syncStatus) {
+                    SyncMetadata.STATUS_SUCCESS -> {
+                        Log.d(TAG, "Sync completed successfully")
+                        syncingStatus.text = "Sync complete!"
+                        handler.postDelayed({
+                            goToStep(5)
+                        }, 1000)
+                        return@launch
+                    }
+                    SyncMetadata.STATUS_FAILED -> {
+                        Log.e(TAG, "Sync failed")
+                        val elapsedTime = System.currentTimeMillis() - syncStartTime
+                        if (elapsedTime < MAX_SYNC_WAIT_TIME) {
+                            syncingStatus.text = "Retrying sync..."
+                            MediaSyncWorker.enqueueOneTimeSync(this@PairingActivity)
+                        } else {
+                            syncingStatus.text = "Sync issues - continuing anyway"
+                            handler.postDelayed({
+                                goToStep(5)
+                            }, 2000)
+                            return@launch
+                        }
+                    }
+                    SyncMetadata.STATUS_SYNCING -> {
+                        syncingStatus.text = "Downloading media..."
+                    }
+                    else -> {
+                        syncingStatus.text = "Syncing content..."
+                    }
+                }
+                
+                val elapsedTime = System.currentTimeMillis() - syncStartTime
+                if (elapsedTime > MAX_SYNC_WAIT_TIME) {
+                    Log.d(TAG, "Sync timeout - continuing anyway")
+                    syncingStatus.text = "Continuing setup..."
+                    handler.postDelayed({
+                        goToStep(5)
+                    }, 1000)
+                    return@launch
+                }
+                
+                handler.postDelayed({ monitorSyncProgress() }, SYNC_CHECK_INTERVAL)
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Error monitoring sync: ${e.message}")
+                handler.postDelayed({ monitorSyncProgress() }, SYNC_CHECK_INTERVAL)
+            }
+        }
+    }
+    
+    private fun displayFinishScreen() {
+        val screenName = pairedScreen?.name ?: "Your Screen"
+        finishScreenName.text = screenName
     }
     
     private fun showError(message: String) {
         try {
             errorText.text = message
             errorText.visibility = View.VISIBLE
-            hideStatus()
         } catch (e: Exception) {
             Log.e(TAG, "Error showing error: ${e.message}")
         }
@@ -319,20 +494,11 @@ class PairingActivity : Activity() {
     private fun launchPlayerActivity() {
         Log.d(TAG, "=== launchPlayerActivity() ENTERED ===")
         try {
-            // OFFLINE-FIRST: Launch OfflinePlayerActivity (native ExoPlayer-based player)
-            // instead of the WebView-based PlayerActivity for HK1 RBOX compatibility
             val intent = Intent(this, OfflinePlayerActivity::class.java)
-            // Use NEW_TASK + CLEAR_TOP for clean navigation
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             
-            Log.d(TAG, "Intent created with flags: NEW_TASK | CLEAR_TOP")
             Log.d(TAG, "Launching OfflinePlayerActivity...")
-            
             startActivity(intent)
-            
-            Log.d(TAG, "startActivity() completed successfully")
-            Log.d(TAG, "Calling finish()...")
-            
             finish()
             
             Log.d(TAG, "=== OfflinePlayerActivity launch SUCCESS ===")
@@ -381,16 +547,28 @@ class PairingActivity : Activity() {
         }
     }
     
-    // Handle DPAD navigation
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // FIRE TV SAFE: No kiosk manager interception during pairing
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER,
                 KeyEvent.KEYCODE_ENTER -> {
-                    if (submitButton.isFocused) {
-                        validateAndPair()
-                        return true
+                    when (currentStep) {
+                        1 -> if (startSetupButton.isFocused) {
+                            goToStep(2)
+                            return true
+                        }
+                        2 -> if (retryPairingButton.isFocused && retryPairingButton.visibility == View.VISIBLE) {
+                            requestNewPairingCode()
+                            return true
+                        }
+                        3 -> if (networkContinueButton.isFocused) {
+                            goToStep(4)
+                            return true
+                        }
+                        5 -> if (startPlaybackButton.isFocused) {
+                            launchPlayerActivity()
+                            return true
+                        }
                     }
                 }
             }
@@ -402,12 +580,33 @@ class PairingActivity : Activity() {
     
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         try {
-            // FIRE TV SAFE: Allow BACK key to work normally during pairing
-            // No kiosk manager interception during pairing phase
             if (keyCode == KeyEvent.KEYCODE_BACK) {
-                Log.d(TAG, "Back pressed - allowing normal exit")
-                finish()
-                return true
+                when (currentStep) {
+                    1 -> {
+                        Log.d(TAG, "Back pressed on step 1 - exiting")
+                        finish()
+                        return true
+                    }
+                    2 -> {
+                        stopPairingPolling()
+                        showStep(1)
+                        startSetupButton.requestFocus()
+                        return true
+                    }
+                    3 -> {
+                        showStep(2)
+                        return true
+                    }
+                    4 -> {
+                        showStep(3)
+                        networkContinueButton.requestFocus()
+                        return true
+                    }
+                    5 -> {
+                        launchPlayerActivity()
+                        return true
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error in onKeyUp: ${e.message}")
@@ -415,23 +614,27 @@ class PairingActivity : Activity() {
         return super.onKeyUp(keyCode, event)
     }
     
-    /**
-     * FIRE TV SAFE: Allow back button to work normally during pairing
-     * This prevents parental control PIN trigger from blocked exit detection
-     */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        Log.d(TAG, "Back pressed - allowing normal exit")
-        @Suppress("DEPRECATION")
-        super.onBackPressed()
+        when (currentStep) {
+            1 -> {
+                @Suppress("DEPRECATION")
+                super.onBackPressed()
+            }
+            else -> {
+                // Handle back in onKeyUp
+            }
+        }
     }
     
     override fun onDestroy() {
         try {
+            stopPairingPolling()
+            scope.cancel()
             updateChecker?.cleanup()
             updateChecker = null
         } catch (e: Exception) {
-            Log.e(TAG, "Error cleaning up update checker: ${e.message}")
+            Log.e(TAG, "Error in onDestroy: ${e.message}")
         }
         super.onDestroy()
     }

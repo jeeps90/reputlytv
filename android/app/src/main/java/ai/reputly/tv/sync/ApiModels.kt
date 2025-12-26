@@ -87,3 +87,21 @@ data class ScreenInfo(
     val isActive: Boolean,
     val rotation: Int
 )
+
+data class PairingCodeRequest(
+    val deviceId: String,
+    val deviceModel: String,
+    val appVersion: String
+)
+
+data class PairingCodeResponse(
+    val code: String,
+    val expiresAt: String,
+    val deviceId: String
+)
+
+data class PairingStatusResponse(
+    val status: String,
+    val screen: ScreenInfo?,
+    val message: String?
+)

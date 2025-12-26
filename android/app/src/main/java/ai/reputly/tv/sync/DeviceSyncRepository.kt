@@ -227,6 +227,84 @@ class DeviceSyncRepository(private val context: Context) {
         val playlistCount = screen?.let { db.playlistItemDao().countByScreenId(it.id) } ?: 0
         return screen != null && playlistCount > 0
     }
+    
+    suspend fun requestPairingCode(deviceId: String, deviceModel: String): Result<PairingCodeResponse> = withContext(Dispatchers.IO) {
+        try {
+            val url = "${BuildConfig.CMS_BASE_URL}/api/devices/pairing-code"
+            Log.d(TAG, "Requesting pairing code from: $url")
+            
+            val pairingRequest = PairingCodeRequest(
+                deviceId = deviceId,
+                deviceModel = deviceModel,
+                appVersion = BuildConfig.VERSION_NAME
+            )
+            
+            val jsonBody = gson.toJson(pairingRequest)
+            val requestBody = jsonBody.toRequestBody("application/json".toMediaType())
+            
+            val httpRequest = Request.Builder()
+                .url(url)
+                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .post(requestBody)
+                .build()
+            
+            val response = client.newCall(httpRequest).execute()
+            
+            if (!response.isSuccessful) {
+                Log.e(TAG, "Pairing code request failed: ${response.code}")
+                return@withContext Result.failure(Exception("Pairing code request failed: ${response.code}"))
+            }
+            
+            val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+            Log.d(TAG, "Pairing code response: $body")
+            
+            val pairingResponse = gson.fromJson(body, PairingCodeResponse::class.java)
+            Result.success(pairingResponse)
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Pairing code request error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    suspend fun checkPairingStatus(code: String): Result<PairingStatusResponse> = withContext(Dispatchers.IO) {
+        try {
+            val url = "${BuildConfig.CMS_BASE_URL}/api/devices/pairing-status/$code"
+            Log.d(TAG, "Checking pairing status from: $url")
+            
+            val httpRequest = Request.Builder()
+                .url(url)
+                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .get()
+                .build()
+            
+            val response = client.newCall(httpRequest).execute()
+            
+            if (!response.isSuccessful) {
+                Log.e(TAG, "Pairing status check failed: ${response.code}")
+                return@withContext Result.failure(Exception("Pairing status check failed: ${response.code}"))
+            }
+            
+            val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
+            Log.d(TAG, "Pairing status response: $body")
+            
+            val statusResponse = gson.fromJson(body, PairingStatusResponse::class.java)
+            Result.success(statusResponse)
+            
+        } catch (e: Exception) {
+            Log.e(TAG, "Pairing status check error: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+    
+    suspend fun countDownloadedMedia(): Int = withContext(Dispatchers.IO) {
+        try {
+            db.mediaDao().getAll().count { it.downloadStatus == LocalMedia.STATUS_COMPLETE }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error counting downloaded media: ${e.message}")
+            0
+        }
+    }
 }
 
 data class SyncResult(

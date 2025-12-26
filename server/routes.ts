@@ -2381,5 +2381,569 @@ export async function registerRoutes(
     }
   });
 
+  // ==========================================
+  // Device Pairing API
+  // ==========================================
+
+  // Generate a new 6-digit pairing code (called by device)
+  app.post("/api/devices/pairing-code", async (req, res) => {
+    try {
+      const { deviceId } = req.body;
+      
+      if (!deviceId || typeof deviceId !== "string") {
+        return res.status(400).json({ message: "deviceId is required" });
+      }
+
+      // Generate a random 6-digit code
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      
+      // Set expiry to 10 minutes from now
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      
+      // Check for existing pending codes for this device and expire them
+      const existingPairing = await storage.getDevicePairingCodeByDeviceId(deviceId);
+      if (existingPairing && existingPairing.status === "pending") {
+        await storage.updateDevicePairingCode(existingPairing.id, { status: "expired" });
+      }
+
+      // Create new pairing code
+      const pairing = await storage.createDevicePairingCode({
+        code,
+        deviceId,
+        status: "pending",
+        expiresAt,
+      });
+
+      return res.json({
+        code: pairing.code,
+        expiresAt: pairing.expiresAt.toISOString(),
+      });
+    } catch (error: any) {
+      // Handle unique constraint violation for code collision
+      if (error?.code === "23505" && error?.constraint?.includes("code")) {
+        // Retry with a new code
+        try {
+          const newCode = String(Math.floor(100000 + Math.random() * 900000));
+          const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+          const pairing = await storage.createDevicePairingCode({
+            code: newCode,
+            deviceId: req.body.deviceId,
+            status: "pending",
+            expiresAt,
+          });
+          return res.json({
+            code: pairing.code,
+            expiresAt: pairing.expiresAt.toISOString(),
+          });
+        } catch (retryError) {
+          console.error("Pairing code retry error:", retryError);
+          return res.status(500).json({ message: "Failed to generate pairing code" });
+        }
+      }
+      console.error("Generate pairing code error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Check pairing status (polled by device)
+  app.get("/api/devices/pairing-status/:code", async (req, res) => {
+    try {
+      const { code } = req.params;
+      
+      if (!code || code.length !== 6) {
+        return res.status(400).json({ message: "Invalid pairing code" });
+      }
+
+      const pairing = await storage.getDevicePairingCodeByCode(code);
+      
+      if (!pairing) {
+        return res.json({ status: "expired" });
+      }
+
+      // Check if expired
+      if (pairing.expiresAt < new Date() && pairing.status === "pending") {
+        await storage.updateDevicePairingCode(pairing.id, { status: "expired" });
+        return res.json({ status: "expired" });
+      }
+
+      if (pairing.status === "expired") {
+        return res.json({ status: "expired" });
+      }
+
+      if (pairing.status === "paired" && pairing.screenId) {
+        const screen = await storage.getScreen(pairing.screenId);
+        if (screen) {
+          return res.json({
+            status: "paired",
+            screenToken: screen.token,
+            screenName: screen.name,
+          });
+        }
+      }
+
+      return res.json({ status: "pending" });
+    } catch (error) {
+      console.error("Check pairing status error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Pair a device with a screen (called from CMS)
+  app.post("/api/devices/pair", isAuthenticated, async (req, res) => {
+    try {
+      const { code, screenId } = req.body;
+      const organizationId = req.session.organizationId;
+      const userId = req.session.userId;
+
+      if (!code || typeof code !== "string") {
+        return res.status(400).json({ message: "Pairing code is required" });
+      }
+      if (!screenId || typeof screenId !== "number") {
+        return res.status(400).json({ message: "Screen ID is required" });
+      }
+      if (!organizationId) {
+        return res.status(400).json({ message: "Organization context required" });
+      }
+
+      // Find the pairing code
+      const pairing = await storage.getDevicePairingCodeByCode(code);
+      
+      if (!pairing) {
+        return res.status(404).json({ message: "Invalid pairing code" });
+      }
+
+      if (pairing.status === "paired") {
+        return res.status(400).json({ message: "This code has already been used" });
+      }
+
+      if (pairing.status === "expired" || pairing.expiresAt < new Date()) {
+        return res.status(400).json({ message: "This pairing code has expired" });
+      }
+
+      // Verify the screen belongs to the user's organization
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Screen not found or access denied" });
+      }
+
+      // Update the pairing code to paired status
+      await storage.updateDevicePairingCode(pairing.id, {
+        status: "paired",
+        screenId,
+        organizationId,
+        userId,
+        pairedAt: new Date(),
+      });
+
+      return res.json({
+        success: true,
+        deviceId: pairing.deviceId,
+      });
+    } catch (error) {
+      console.error("Pair device error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Get screens available for pairing (for CMS dropdown)
+  app.get("/api/screens/available", isAuthenticated, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      
+      if (!organizationId) {
+        return res.status(400).json({ message: "Organization context required" });
+      }
+
+      const availableScreens = await storage.getAvailableScreensForPairing(organizationId);
+      
+      return res.json({
+        screens: availableScreens,
+      });
+    } catch (error) {
+      console.error("Get available screens error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Assign a device to a screen
+  app.post("/api/devices/assign", isAuthenticated, async (req, res) => {
+    try {
+      const { deviceId, screenId } = req.body;
+      const organizationId = req.session.organizationId;
+      const userId = req.session.userId;
+
+      if (!deviceId || typeof deviceId !== "string") {
+        return res.status(400).json({ message: "Device ID is required" });
+      }
+      if (!screenId || typeof screenId !== "number") {
+        return res.status(400).json({ message: "Screen ID is required" });
+      }
+      if (!organizationId) {
+        return res.status(400).json({ message: "Organization context required" });
+      }
+
+      // Verify the screen belongs to the user's organization
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Screen not found or access denied" });
+      }
+
+      // Find the most recent pairing for this device
+      const pairing = await storage.getDevicePairingCodeByDeviceId(deviceId);
+      
+      if (pairing) {
+        // Update the existing pairing to point to the new screen
+        await storage.updateDevicePairingCode(pairing.id, {
+          screenId,
+          organizationId,
+          userId,
+          status: "paired",
+          pairedAt: new Date(),
+        });
+      } else {
+        // Create a new pairing record for manual assignment
+        const code = "TKT-" + nanoid(8).toUpperCase();
+        await storage.createDevicePairingCode({
+          code,
+          deviceId,
+          screenId,
+          organizationId,
+          userId,
+          status: "paired",
+          expiresAt: new Date(), // Already paired, so expiry doesn't matter
+        });
+      }
+
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Assign device error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // =====================
+  // SUPPORT API ENDPOINTS
+  // =====================
+
+  // Get user's support tickets
+  app.get("/api/support/tickets", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      
+      let tickets;
+      if (organizationId) {
+        tickets = await storage.getSupportTicketsByOrganization(organizationId);
+      } else {
+        tickets = await storage.getSupportTicketsByUser(userId);
+      }
+      
+      return res.json(tickets);
+    } catch (error) {
+      console.error("Get support tickets error:", error);
+      return res.status(500).json({ message: "Failed to get tickets" });
+    }
+  });
+
+  // Create a new support ticket
+  app.post("/api/support/tickets", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      const { subject, summary, priority, conversationId } = req.body;
+      
+      if (!subject || typeof subject !== "string") {
+        return res.status(400).json({ message: "Subject is required" });
+      }
+      
+      const ticket = await storage.createSupportTicket({
+        userId,
+        organizationId,
+        subject,
+        summary: summary || null,
+        priority: priority || "normal",
+        status: "open",
+      });
+      
+      // If there's a conversation, link it to the ticket
+      if (conversationId) {
+        await storage.updateConversation(conversationId, { ticketId: ticket.id });
+        
+        // Copy conversation messages to ticket as context
+        const chatMessages = await storage.getMessagesByConversation(conversationId);
+        for (const msg of chatMessages) {
+          await storage.createSupportMessage({
+            ticketId: ticket.id,
+            senderId: msg.role === "user" ? userId : null,
+            senderType: msg.role === "user" ? "user" : "ai",
+            content: msg.content,
+            isInternal: false,
+          });
+        }
+      }
+      
+      return res.status(201).json(ticket);
+    } catch (error) {
+      console.error("Create support ticket error:", error);
+      return res.status(500).json({ message: "Failed to create ticket" });
+    }
+  });
+
+  // Get ticket with messages
+  app.get("/api/support/tickets/:id", isAuthenticated, async (req, res) => {
+    try {
+      const ticketId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      
+      const ticket = await storage.getSupportTicket(ticketId);
+      if (!ticket) {
+        return res.status(404).json({ message: "Ticket not found" });
+      }
+      
+      // Check access
+      if (ticket.organizationId !== organizationId && ticket.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const messages = await storage.getSupportMessages(ticketId);
+      
+      return res.json({ ...ticket, messages });
+    } catch (error) {
+      console.error("Get support ticket error:", error);
+      return res.status(500).json({ message: "Failed to get ticket" });
+    }
+  });
+
+  // Add reply to ticket
+  app.post("/api/support/tickets/:id/messages", isAuthenticated, async (req, res) => {
+    try {
+      const ticketId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      const { content } = req.body;
+      
+      if (!content || typeof content !== "string") {
+        return res.status(400).json({ message: "Content is required" });
+      }
+      
+      const ticket = await storage.getSupportTicket(ticketId);
+      if (!ticket) {
+        return res.status(404).json({ message: "Ticket not found" });
+      }
+      
+      // Check access
+      if (ticket.organizationId !== organizationId && ticket.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const message = await storage.createSupportMessage({
+        ticketId,
+        senderId: userId,
+        senderType: "user",
+        content,
+        isInternal: false,
+      });
+      
+      // Update ticket status to in_progress if it was open
+      if (ticket.status === "open") {
+        await storage.updateSupportTicket(ticketId, { status: "in_progress" });
+      }
+      
+      return res.status(201).json(message);
+    } catch (error) {
+      console.error("Add ticket message error:", error);
+      return res.status(500).json({ message: "Failed to add message" });
+    }
+  });
+
+  // AI Chat endpoint (streaming SSE)
+  app.post("/api/support/chat", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const organizationId = req.session.organizationId;
+      const { content, conversationId } = req.body;
+      
+      if (!content || typeof content !== "string") {
+        return res.status(400).json({ message: "Message content is required" });
+      }
+      
+      // Create or get conversation
+      let conversation;
+      if (conversationId) {
+        conversation = await storage.getConversation(conversationId);
+        if (!conversation || conversation.userId !== userId) {
+          return res.status(404).json({ message: "Conversation not found" });
+        }
+      } else {
+        conversation = await storage.createConversation({
+          userId,
+          organizationId,
+          title: content.slice(0, 50) + (content.length > 50 ? "..." : ""),
+        });
+      }
+      
+      // Save user message
+      await storage.createMessage({
+        conversationId: conversation.id,
+        role: "user",
+        content,
+      });
+      
+      // Get conversation history for context
+      const messages = await storage.getMessagesByConversation(conversation.id);
+      
+      // Get user's screens for context
+      let screenContext = "";
+      if (organizationId) {
+        const screens = await storage.getAllScreens(organizationId);
+        if (screens.length > 0) {
+          const onlineCount = screens.filter(s => s.isOnline).length;
+          screenContext = `\n\nUser's device status: ${screens.length} screen(s), ${onlineCount} online, ${screens.length - onlineCount} offline.`;
+        }
+      }
+      
+      // System prompt with product context
+      const systemPrompt = `You are a helpful support assistant for Reputly Display, a digital signage CMS platform. You help users with:
+- Setting up and managing screens (TV displays)
+- Uploading and organizing media content (images and videos)
+- Scheduling content playback
+- Troubleshooting connectivity issues
+- Understanding subscription and billing
+
+Be friendly, concise, and helpful. If you cannot resolve an issue, suggest creating a support ticket.${screenContext}
+
+Product features:
+- Screen management: Create, edit, and monitor display screens
+- Media library: Upload images and videos (MP4, JPG, PNG)
+- Playlists: Assign media to screens with custom durations
+- Scheduling: Set display times per day of week
+- Analytics: Track screen uptime and playback events
+- Android TV app: Reputly TV app for Fire TV and Android devices`;
+
+      // Set up SSE headers
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      
+      // Send conversation ID first
+      res.write(`data: ${JSON.stringify({ conversationId: conversation.id })}\n\n`);
+      
+      // Check if OpenAI is configured
+      const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+      const baseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+      
+      if (!apiKey) {
+        const fallbackResponse = "I apologize, but the AI chat service is currently unavailable. Please create a support ticket for assistance, and our team will get back to you shortly.";
+        res.write(`data: ${JSON.stringify({ content: fallbackResponse })}\n\n`);
+        await storage.createMessage({
+          conversationId: conversation.id,
+          role: "assistant",
+          content: fallbackResponse,
+        });
+        res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+        res.end();
+        return;
+      }
+      
+      // Dynamic import OpenAI to handle streaming
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI({
+        apiKey,
+        baseURL,
+      });
+      
+      const chatMessages = [
+        { role: "system" as const, content: systemPrompt },
+        ...messages.map(m => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      ];
+      
+      try {
+        const stream = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: chatMessages,
+          stream: true,
+          max_tokens: 1024,
+        });
+        
+        let fullResponse = "";
+        
+        for await (const chunk of stream) {
+          const content = chunk.choices[0]?.delta?.content || "";
+          if (content) {
+            fullResponse += content;
+            res.write(`data: ${JSON.stringify({ content })}\n\n`);
+          }
+        }
+        
+        // Save assistant message
+        await storage.createMessage({
+          conversationId: conversation.id,
+          role: "assistant",
+          content: fullResponse,
+        });
+        
+        // Check message count for prompting ticket creation
+        const messageCount = messages.length + 1;
+        const showTicketPrompt = messageCount >= 3 && messageCount % 2 === 1;
+        
+        res.write(`data: ${JSON.stringify({ done: true, showTicketPrompt, messageCount })}\n\n`);
+        res.end();
+      } catch (aiError) {
+        console.error("OpenAI streaming error:", aiError);
+        const errorResponse = "I encountered an error processing your request. Please try again or create a support ticket for assistance.";
+        res.write(`data: ${JSON.stringify({ content: errorResponse })}\n\n`);
+        await storage.createMessage({
+          conversationId: conversation.id,
+          role: "assistant",
+          content: errorResponse,
+        });
+        res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+        res.end();
+      }
+    } catch (error) {
+      console.error("Support chat error:", error);
+      if (!res.headersSent) {
+        return res.status(500).json({ message: "Chat service error" });
+      }
+      res.write(`data: ${JSON.stringify({ error: "Chat service error" })}\n\n`);
+      res.end();
+    }
+  });
+
+  // Get user's conversations
+  app.get("/api/support/conversations", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.session.userId;
+      const conversations = await storage.getConversationsByUser(userId);
+      return res.json(conversations);
+    } catch (error) {
+      console.error("Get conversations error:", error);
+      return res.status(500).json({ message: "Failed to get conversations" });
+    }
+  });
+
+  // Get single conversation with messages
+  app.get("/api/support/conversations/:id", isAuthenticated, async (req, res) => {
+    try {
+      const conversationId = parseInt(req.params.id);
+      const userId = req.session.userId;
+      
+      const conversation = await storage.getConversation(conversationId);
+      if (!conversation || conversation.userId !== userId) {
+        return res.status(404).json({ message: "Conversation not found" });
+      }
+      
+      const messages = await storage.getMessagesByConversation(conversationId);
+      return res.json({ ...conversation, messages });
+    } catch (error) {
+      console.error("Get conversation error:", error);
+      return res.status(500).json({ message: "Failed to get conversation" });
+    }
+  });
+
   return httpServer;
 }

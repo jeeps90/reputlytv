@@ -1,5 +1,5 @@
 import { useLocation, Link } from "wouter";
-import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, HelpCircle, MessageCircle, Gift } from "lucide-react";
+import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, MessageSquare, Gift } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
@@ -41,6 +41,11 @@ const navItems = [
     title: "Subscription",
     url: "/subscription",
     icon: CreditCard,
+  },
+  {
+    title: "Support",
+    url: "/support",
+    icon: MessageSquare,
   },
 ];
 
@@ -138,14 +143,6 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-4">
         <div className="flex flex-col gap-3">
-          <a 
-            href="mailto:support@reputly.ai"
-            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            data-testid="link-contact-support"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span>Contact Support</span>
-          </a>
           <div className="flex items-center gap-2">
             <div className="text-sm text-muted-foreground truncate flex-1">
               {user?.email}
