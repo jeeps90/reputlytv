@@ -83,7 +83,7 @@ export async function sendWelcomeEmail(to: string, name: string): Promise<void> 
 export async function sendPasswordResetEmail(to: string, resetToken: string): Promise<void> {
   try {
     const { client, fromEmail } = await getUncachableSendGridClient();
-    const resetUrl = `${APP_URL}/reset-password?token=${resetToken}`;
+    const resetUrl = `${APP_URL}/reset-password/${resetToken}`;
     
     await client.send({
       to,
