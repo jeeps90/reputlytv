@@ -108,31 +108,30 @@ function SubscriptionCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div>
+        <div>
+          <div className="flex items-baseline gap-1">
             <span className="text-2xl font-bold" data-testid="text-screen-usage">
               {usedScreens}
             </span>
-            <span className="text-muted-foreground text-sm"> / {screenLimit} screens</span>
+            <span className="text-muted-foreground text-sm">of {screenLimit} screen{screenLimit !== 1 ? 's' : ''} used</span>
           </div>
-          {isNearLimit && (
-            <Link href="/subscription">
-              <Button variant="ghost" size="sm" className="text-amber-600" data-testid="button-upgrade">
-                Upgrade
-              </Button>
-            </Link>
-          )}
+          <p className="text-xs text-muted-foreground mt-1">
+            Add more screens for $5/month each
+          </p>
         </div>
         <Progress 
           value={screenUsage} 
           className={`h-2 ${isNearLimit ? '[&>div]:bg-amber-500' : ''}`}
         />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">
-            {screenLimit - usedScreens} screens remaining
-          </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link href="/screens">
+            <Button size="sm" variant="outline" data-testid="button-add-screen-dashboard">
+              <Monitor className="h-3 w-3 mr-1" />
+              {usedScreens >= screenLimit ? "Add Screen ($5/mo)" : "Manage Screens"}
+            </Button>
+          </Link>
           <Link href="/subscription">
-            <Button variant="ghost" size="sm" className="h-auto p-0 text-xs text-muted-foreground hover:text-primary" data-testid="link-manage-billing">
+            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-primary" data-testid="link-manage-billing">
               Manage Billing
             </Button>
           </Link>

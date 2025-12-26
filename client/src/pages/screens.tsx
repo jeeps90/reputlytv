@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink, Wifi, WifiOff } from "lucide-react";
+import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink, Wifi, WifiOff, Lock, CreditCard } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +21,68 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
 import { getPlayerUrl } from "@/lib/playerUrl";
 import type { Screen } from "@shared/schema";
+
+interface SubscriptionStatus {
+  status: string;
+  screenLimit: number;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+}
+
+function UpgradeModal({ 
+  open, 
+  onOpenChange,
+  currentScreens,
+  screenLimit
+}: { 
+  open: boolean; 
+  onOpenChange: (open: boolean) => void;
+  currentScreens: number;
+  screenLimit: number;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+              <Lock className="w-6 h-6 text-amber-600" />
+            </div>
+            <div>
+              <DialogTitle>Screen Limit Reached</DialogTitle>
+              <DialogDescription className="mt-1">
+                Your plan includes {screenLimit} screen{screenLimit !== 1 ? 's' : ''}.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <div className="bg-muted/50 rounded-lg p-4">
+            <p className="text-sm text-muted-foreground mb-2">To add another screen:</p>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold">$5</span>
+              <span className="text-muted-foreground">per screen / month</span>
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Each screen represents one TV or display device. You can add or remove screens anytime from your billing settings.
+          </p>
+        </div>
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Link href="/subscription">
+            <Button data-testid="button-add-screen-upgrade">
+              <CreditCard className="w-4 h-4 mr-2" />
+              Add Screen ($5/month)
+            </Button>
+          </Link>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const screenFormSchema = z.object({
   name: z.string().min(1, "Name is required").max(100, "Name must be less than 100 characters"),
@@ -442,12 +504,35 @@ function CreateScreenDialog({
 export default function ScreensPage() {
   const { user } = useAuth();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   
   const canEdit = user?.role === "admin" || user?.role === "editor";
 
   const { data: screens, isLoading } = useQuery<Screen[]>({
     queryKey: ["/api/screens"],
   });
+
+  const { data: subscription } = useQuery<SubscriptionStatus>({
+    queryKey: ["/api/subscription/status"],
+  });
+
+  const screenCount = screens?.length ?? 0;
+  const screenLimit = subscription?.screenLimit ?? 0;
+  const isAtLimit = screenCount >= screenLimit;
+  const isSubscribed = subscription?.status === "active" || subscription?.status === "trialing";
+
+  const handleAddScreen = () => {
+    if (!isSubscribed) {
+      // Redirect to subscription page if not subscribed
+      window.location.href = "/subscription";
+      return;
+    }
+    if (isAtLimit) {
+      setShowUpgradeModal(true);
+    } else {
+      setShowCreateDialog(true);
+    }
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -456,10 +541,15 @@ export default function ScreensPage() {
           <h1 className="text-2xl font-bold" data-testid="heading-screens">Screens</h1>
           <p className="text-muted-foreground mt-1">
             {canEdit ? "Manage your digital display screens" : "View your digital display screens"}
+            {isSubscribed && screenLimit > 0 && (
+              <span className="ml-2 text-xs">
+                ({screenCount} of {screenLimit} used)
+              </span>
+            )}
           </p>
         </div>
         {canEdit && (
-          <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-screen">
+          <Button onClick={handleAddScreen} data-testid="button-add-screen">
             <Plus className="w-4 h-4 mr-2" />
             Add Screen
           </Button>
@@ -518,6 +608,13 @@ export default function ScreensPage() {
       <CreateScreenDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
+      />
+      
+      <UpgradeModal
+        open={showUpgradeModal}
+        onOpenChange={setShowUpgradeModal}
+        currentScreens={screenCount}
+        screenLimit={screenLimit}
       />
     </div>
   );

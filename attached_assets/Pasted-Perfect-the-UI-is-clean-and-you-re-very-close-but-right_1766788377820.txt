@@ -1,0 +1,193 @@
+Perfect — the UI is clean and you’re very close, but right now it still doesn’t clearly communicate the per-screen monetisation model. Users can see limits, but they don’t feel how to upgrade.
+
+Below is a clear, concrete plan covering copy, UI changes, and behaviour, aligned with SaaS best practice and your goals.
+
+⸻
+
+🎯 GOAL (Very Clear)
+
+Users should instantly understand:
+
+“I’m paying for 1 screen.
+I can add more screens anytime for $X/month each.”
+
+No confusion. No support tickets. No surprises.
+
+⸻
+
+1️⃣ DASHBOARD: Fix the Subscription Card (Top Right)
+
+❌ Current
+
+0 / 1 screens
+1 screens remaining
+Manage Billing
+
+This is factual but passive.
+
+⸻
+
+✅ Replace with (Recommended)
+
+Title stays the same
+Subscription – Active
+
+Main line (change this)
+1 screen included
+Add more screens for $X/month each
+
+Progress bar
+	•	Keep it
+	•	But label it clearly:
+
+0 of 1 screens used
+
+CTA buttons (important)
+Add two buttons:
+	•	➕ Add Screen ($X/month)
+	•	Manage Billing
+
+This turns billing into an action, not a hidden page.
+
+⸻
+
+2️⃣ SUBSCRIPTION PAGE: Make Add-On Pricing Obvious
+
+❌ Current
+	•	Shows screen limit
+	•	Says “You can add screens”
+	•	But does not price it clearly
+
+⸻
+
+✅ Add a Dedicated “Screens” Section
+
+Under Current Subscription, add a new card:
+
+⸻
+
+🟢 Screen Usage & Pricing
+
+Included screens: 1
+Additional screens: $X / screen / month
+
+Each screen represents one TV or display device.
+
+Buttons:
+	•	➕ Add another screen
+	•	View pricing details
+
+This is extremely important — pricing must be visible before users hit a limit.
+
+⸻
+
+3️⃣ “CREATE SCREEN” FLOW (Critical Monetisation Moment)
+
+Scenario A: User has available screens
+
+👉 Allow creation as normal.
+
+⸻
+
+Scenario B: User has NO available screens
+
+Instead of blocking silently, show a modal:
+
+⸻
+
+🔒 Screen Limit Reached
+
+Your plan includes 1 screen.
+To add another screen, upgrade your subscription.
+
+Cost:
+
++1 screen → $X/month
+
+Buttons:
+	•	Add Screen ($X/month) ✅ (primary)
+	•	Cancel
+
+This converts frustration into revenue.
+
+⸻
+
+4️⃣ GETTING STARTED CHECKLIST (Small but Powerful)
+
+Right now it says:
+
+Create your first screen
+
+That’s fine for the first one.
+
+When limit is reached, dynamically change copy to:
+
+Add another screen (optional)
+
+And add subtext:
+
+Additional screens cost $X/month
+
+This keeps expectations aligned.
+
+⸻
+
+5️⃣ BILLING LANGUAGE (Use This Consistently)
+
+You should standardise wording everywhere to:
+
+$X per screen per month
+
+Avoid:
+	•	“up to”
+	•	“limit”
+	•	“capacity”
+
+Those are abstract.
+
+Screens = TVs = Money
+Keep it simple.
+
+⸻
+
+6️⃣ OPTIONAL (But Very Strong): Tiny Tooltip
+
+Add a small ⓘ icon next to “Screen limit”:
+
+A screen represents one TV or display device.
+You can add or remove screens at any time.
+
+This alone reduces support tickets.
+
+⸻
+
+7️⃣ WHY THIS MATTERS (Strategic)
+
+Right now your product is:
+	•	Technically solid ✅
+	•	UX polished ✅
+	•	Monetisation logic implemented ✅
+
+This final step:
+	•	Turns pricing into a feature
+	•	Prevents billing shock
+	•	Increases ARPU naturally
+	•	Matches how customers think (“I have 3 TVs”)
+
+This is exactly how tools like:
+	•	digital signage platforms
+	•	seat-based SaaS
+	•	device-based subscriptions
+win long-term.
+
+⸻
+
+✅ NEXT STEP (Tell Me One Thing)
+
+Reply with one of these and I’ll give you exact copy or logic:
+	1.	“Give me exact UI copy text to paste”
+	2.	“Give me backend logic for add-screen billing”
+	3.	“Help me decide the $X price per screen”
+	4.	“Review this from a non-technical user’s POV”
+
+You’re in the final 10% polish phase now — this is the right work to be doing.
