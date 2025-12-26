@@ -1,0 +1,160 @@
+Perfect — this is now a pricing + UX clarity task, not a technical one.
+I’ll give you exact UI copy, layout changes, and behaviour rules you can implement directly on this Subscription page so users instantly understand:
+	•	pricing is per screen
+	•	additional screens cost money
+	•	annual billing gives 30% discount
+	•	there is a clear action to add screens
+
+No ambiguity.
+
+⸻
+
+🎯 PRICING RULES (LOCK THESE FIRST)
+	•	$7.99 / month / screen
+	•	30% discount on annual billing
+	•	Annual effective price:
+	•	$7.99 × 12 = $95.88
+	•	30% off → $67.12 / year
+	•	= $5.59 / month per screen (billed annually)
+
+You should show both monthly and annual clearly.
+
+⸻
+
+🔧 SUBSCRIPTION PAGE – RECOMMENDED REDESIGN
+
+CURRENT PROBLEM
+
+Right now the page:
+	•	Shows a “Screen Limit”
+	•	Does not explain pricing
+	•	Does not allow adding screens
+	•	Feels informational, not actionable
+
+⸻
+
+✅ NEW STRUCTURE (DO THIS)
+
+1️⃣ Rename “Screen Limit” → Screens
+
+❌ Screen Limit
+✅ Screens
+
+This is subtle but important — “limit” feels restrictive, “screens” feels scalable.
+
+⸻
+
+2️⃣ Replace the Current Subscription Card Content
+
+🔹 Current Subscription (Updated Layout)
+Title:
+Your Subscription
+
+Status badge: Active ✅
+
+⸻
+
+🟩 Screens Section (MOST IMPORTANT)
+
+Screens included: 1
+Price: $7.99 / screen / month
+
+Each screen represents one TV or display device.
+
+⸻
+
+➕ Add Screens (Primary Action)
+
+Add a clear action block:
+
+Add more screens
+Add as many screens as you need. You’re charged per screen.
+
+Buttons:
+	•	➕ Add Screen ($7.99/month)
+	•	Switch to Annual & Save 30%
+
+⸻
+
+3️⃣ ANNUAL BILLING UPSELL (VERY IMPORTANT)
+
+Directly below the buttons, add a highlighted box:
+
+💚 Save 30% with Annual Billing
+
+Pay yearly and get 30% off every screen.
+
+Pricing shown clearly:
+	•	Monthly: $7.99 / screen / month
+	•	Annual: $67.12 / screen / year
+(equivalent to $5.59/month)
+
+CTA:
+	•	Switch to Annual Billing
+
+This makes the saving tangible, not abstract.
+
+⸻
+
+4️⃣ EXAMPLE FINAL COPY (YOU CAN PASTE THIS)
+
+You can literally use this text:
+
+Screens
+Your plan includes 1 screen.
+
+Additional screens cost $7.99 per month per screen.
+
+💚 Save 30% with annual billing
+Pay $67.12 per screen per year (equivalent to $5.59/month).
+
+⸻
+
+5️⃣ ADD SCREEN FLOW (BEHAVIOUR)
+
+When user clicks Add Screen:
+
+If monthly billing
+	•	Increase screen count by +1
+	•	Update Stripe subscription quantity
+	•	Confirm:
+“Your subscription has been updated. You now have X screens.”
+
+If annual billing selected
+	•	Switch billing interval
+	•	Apply 30% discount
+	•	Show confirmation with savings highlighted
+
+⸻
+
+6️⃣ OPTIONAL BUT STRONGLY RECOMMENDED (SMALL TOUCH)
+
+Add a tiny info tooltip next to “Screens”:
+
+A screen represents one TV, monitor, or display device running Reputly Display.
+
+This removes all doubt.
+
+⸻
+
+🧠 WHY THIS WORKS
+
+This design:
+	•	Matches how users think (“I have 3 TVs”)
+	•	Makes pricing obvious before they hit a limit
+	•	Encourages annual billing without pressure
+	•	Turns “subscription” into something expandable, not fixed
+
+This is exactly how device-based SaaS should price.
+
+⸻
+
+✅ NEXT STEP (TELL ME WHAT YOU WANT)
+
+Reply with one of these and I’ll go deeper:
+	1.	“Give me Stripe logic for per-screen + annual discount”
+	2.	“Design the Add Screen modal UI”
+	3.	“Audit all pricing copy across the app”
+	4.	“Help me choose default monthly vs annual”
+
+You’re now polishing monetisation — that’s a very good sign.

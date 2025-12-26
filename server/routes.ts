@@ -2165,6 +2165,88 @@ export async function registerRoutes(
     }
   });
 
+  // Add screen to subscription (increment quantity) - only customers/admins can modify billing
+  app.post("/api/subscription/add-screen", canManageContent, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org?.stripeSubscriptionId) {
+        return res.status(400).json({ message: "No active subscription found" });
+      }
+
+      // Get current screen limit and increment by 1
+      const currentLimit = org.screenLimit || 1;
+      const newLimit = currentLimit + 1;
+
+      // Update Stripe subscription quantity
+      await stripeService.updateSubscriptionQuantity(org.stripeSubscriptionId, newLimit);
+
+      // Update local database
+      await storage.updateOrganization(organizationId, {
+        screenLimit: newLimit,
+      });
+
+      res.json({ 
+        success: true, 
+        screenLimit: newLimit,
+        message: `Screen added! You now have ${newLimit} screen${newLimit > 1 ? 's' : ''}.`
+      });
+    } catch (error: any) {
+      console.error("Add screen error:", error?.message || error);
+      res.status(500).json({ message: "Failed to add screen", error: error?.message });
+    }
+  });
+
+  // Switch billing interval (monthly to annual or vice versa) - only customers/admins can modify billing
+  app.post("/api/subscription/switch-billing", canManageContent, async (req, res) => {
+    try {
+      const organizationId = req.session.organizationId;
+      const { newPriceId } = req.body;
+      
+      if (!organizationId) {
+        return res.status(400).json({ message: "No organization found" });
+      }
+
+      if (!newPriceId) {
+        return res.status(400).json({ message: "New price ID is required" });
+      }
+
+      const org = await storage.getOrganization(organizationId);
+      if (!org?.stripeSubscriptionId) {
+        return res.status(400).json({ message: "No active subscription found" });
+      }
+
+      const { getUncachableStripeClient } = await import("stripe-replit-sync");
+      const stripe = await getUncachableStripeClient();
+      
+      // Get current subscription
+      const subscription = await stripe.subscriptions.retrieve(org.stripeSubscriptionId);
+      const currentQuantity = subscription.items.data[0]?.quantity || 1;
+
+      // Update subscription with new price
+      await stripe.subscriptions.update(org.stripeSubscriptionId, {
+        items: [{
+          id: subscription.items.data[0].id,
+          price: newPriceId,
+          quantity: currentQuantity,
+        }],
+        proration_behavior: 'create_prorations',
+      });
+
+      res.json({ 
+        success: true, 
+        message: "Billing interval updated successfully"
+      });
+    } catch (error: any) {
+      console.error("Switch billing error:", error?.message || error);
+      res.status(500).json({ message: "Failed to switch billing", error: error?.message });
+    }
+  });
+
   app.get("/api/subscription/verify-session", isAuthenticated, async (req, res) => {
     try {
       const sessionId = req.query.session_id as string;
