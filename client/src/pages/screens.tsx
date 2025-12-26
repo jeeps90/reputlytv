@@ -512,7 +512,7 @@ export default function ScreensPage() {
     queryKey: ["/api/screens"],
   });
 
-  const { data: subscription } = useQuery<SubscriptionStatus>({
+  const { data: subscription, isLoading: subscriptionLoading } = useQuery<SubscriptionStatus>({
     queryKey: ["/api/subscription/status"],
   });
 
@@ -520,8 +520,12 @@ export default function ScreensPage() {
   const screenLimit = subscription?.screenLimit ?? 0;
   const isAtLimit = screenCount >= screenLimit;
   const isSubscribed = subscription?.status === "active" || subscription?.status === "trialing";
+  const isDataReady = !subscriptionLoading && subscription !== undefined;
 
   const handleAddScreen = () => {
+    // Wait for subscription data before making decisions
+    if (!isDataReady) return;
+    
     if (!isSubscribed) {
       // Redirect to subscription page if not subscribed
       window.location.href = "/subscription";
@@ -549,9 +553,13 @@ export default function ScreensPage() {
           </p>
         </div>
         {canEdit && (
-          <Button onClick={handleAddScreen} data-testid="button-add-screen">
+          <Button 
+            onClick={handleAddScreen} 
+            disabled={!isDataReady}
+            data-testid="button-add-screen"
+          >
             <Plus className="w-4 h-4 mr-2" />
-            Add Screen
+            {subscriptionLoading ? "Loading..." : "Add Screen"}
           </Button>
         )}
       </div>
@@ -590,9 +598,13 @@ export default function ScreensPage() {
                 : "No screens have been created yet. Contact an administrator to set up screens."}
             </p>
             {canEdit && (
-              <Button onClick={() => setShowCreateDialog(true)} data-testid="button-add-first-screen">
+              <Button 
+                onClick={handleAddScreen} 
+                disabled={!isDataReady}
+                data-testid="button-add-first-screen"
+              >
                 <Plus className="w-4 h-4 mr-2" />
-                Add Your First Screen
+                {subscriptionLoading ? "Loading..." : "Add Your First Screen"}
               </Button>
             )}
           </div>

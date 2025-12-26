@@ -154,18 +154,28 @@ function OnboardingChecklist({
   hasScreens, 
   hasMedia, 
   hasActiveScreen,
-  isLoading 
+  isLoading,
+  screenCount = 0,
+  screenLimit = 0
 }: { 
   hasScreens: boolean; 
   hasMedia: boolean; 
   hasActiveScreen: boolean;
   isLoading: boolean;
+  screenCount?: number;
+  screenLimit?: number;
 }) {
+  const isAtLimit = screenCount >= screenLimit && screenLimit > 0;
+  
   const steps: OnboardingStep[] = [
     {
       id: "screen",
-      title: "Create your first screen",
-      description: "Set up a display to show your content",
+      title: hasScreens 
+        ? (isAtLimit ? "Add another screen" : "Create your first screen")
+        : "Create your first screen",
+      description: hasScreens && isAtLimit 
+        ? "Additional screens cost $5/month each"
+        : "Set up a display to show your content",
       isComplete: hasScreens,
       link: "/screens",
       icon: Tv,
@@ -542,6 +552,8 @@ export default function DashboardPage() {
           hasMedia={hasMedia}
           hasActiveScreen={hasScreenWithMedia}
           isLoading={isLoading}
+          screenCount={data?.totalScreens ?? 0}
+          screenLimit={subscriptionData?.screenLimit ?? 0}
         />
       )}
 

@@ -1,0 +1,200 @@
+This is a very important UX catch — and you’re right to flag it.
+Nothing here is “broken” technically anymore, but the product is unusable from a first-time user’s point of view.
+
+I’ll be very direct and precise.
+
+⸻
+
+🔴 CORE PROBLEM (CLEAR)
+
+After subscribing, the system is in a valid state, but:
+	•	❌ There is no primary action
+	•	❌ No “Create Screen” button
+	•	❌ No “Upload Media” button
+	•	❌ Empty states say “Contact an administrator” (which is wrong — the user is the admin)
+
+So the user is thinking:
+
+“I’ve paid… now what?”
+
+That is deadly for conversion and retention.
+
+⸻
+
+✅ WHAT SHOULD HAPPEN (MENTAL MODEL)
+
+After subscription, the UI must clearly guide the user through this exact path:
+	1.	Create a screen
+	2.	Upload media
+	3.	Assign media to the screen
+
+Right now, steps exist only as text, not as actions.
+
+⸻
+
+🛠️ FIX 1 — SCREENS PAGE (MOST IMPORTANT)
+
+❌ Current empty state
+
+“No screens yet. Contact an administrator to set up screens.”
+
+This is incorrect copy and blocks progress.
+
+⸻
+
+✅ Replace with THIS empty state
+
+Title
+No screens yet
+
+Description
+Create your first screen to start displaying content on your TV.
+
+Primary CTA (big button)
+➕ Create Screen
+
+Secondary text (small)
+Each screen represents one TV or display device.
+
+⸻
+
+🔧 Implementation rule
+
+If:
+	•	user role = owner/admin
+	•	subscription active
+	•	availableScreens > 0
+
+👉 ALWAYS show “Create Screen” button
+
+⸻
+
+🛠️ FIX 2 — MEDIA LIBRARY PAGE
+
+❌ Current
+	•	Empty state
+	•	No upload button
+	•	No action
+
+⸻
+
+✅ Correct empty state
+
+Title
+No media yet
+
+Description
+Upload images or videos to display on your screens.
+
+Primary CTA
+⬆️ Upload Media
+
+Secondary note (optional)
+Supported formats: JPG, PNG, MP4
+
+⸻
+
+🔧 Implementation rule
+
+The Upload Media button should exist:
+	•	In the empty state
+	•	In the top-right toolbar (once media exists)
+
+Never hide it.
+
+⸻
+
+🛠️ FIX 3 — DASHBOARD “GETTING STARTED” MUST BE CLICKABLE
+
+Right now:
+	•	The checklist looks clickable
+	•	But doesn’t clearly act as navigation
+
+⸻
+
+✅ Make each step an ACTION
+
+Step	Clicking it should do
+Create your first screen	Go to Screens → Create Screen modal/page
+Upload your content	Go to Media → Upload modal
+Add content to a screen	Go to Screen → Playlist editor
+
+If a step is blocked, show why, not nothing.
+
+⸻
+
+🛠️ FIX 4 — ADD A GLOBAL PRIMARY ACTION (HIGH IMPACT)
+
+Add one primary CTA button in the header or dashboard:
+
+Example (top-right):
+
+➕ Create Screen
+
+Why this matters:
+	•	Every serious SaaS has a “do the thing” button
+	•	It removes hunting and confusion
+	•	It accelerates onboarding massively
+
+This button should:
+	•	Respect screen limits
+	•	Trigger upsell if limit reached
+
+⸻
+
+🛠️ FIX 5 — REMOVE “CONTACT ADMINISTRATOR” COPY
+
+This text appears in multiple places and is wrong for:
+	•	Single-user accounts
+	•	SMBs
+	•	Self-serve SaaS
+
+Replace everywhere with:
+
+You haven’t created any screens yet.
+
+This alone removes huge confusion.
+
+⸻
+
+🧠 WHY THIS IS HAPPENING (IMPORTANT INSIGHT)
+
+Your system logic is now correct, but the UI still behaves like:
+	•	an enterprise tool
+	•	with IT admins
+	•	and delegated permissions
+
+Your users are:
+	•	shop owners
+	•	café managers
+	•	small businesses
+
+They expect:
+
+“Click button → it works”
+
+Not:
+
+“Figure out who the admin is”
+
+⸻
+
+✅ MINIMUM REQUIRED CHANGES (DO THESE FIRST)
+
+If you do only these 3 things, the system becomes usable:
+	1.	Add Create Screen button on Screens empty state
+	2.	Add Upload Media button on Media empty state
+	3.	Fix “Contact administrator” copy
+
+Everything else is polish.
+
+⸻
+
+🎯 WHAT I RECOMMEND NEXT
+
+Reply with one of these, and I’ll give you exact copy / logic:
+	1.	“Give me exact empty-state UI copy”
+	2.	“Give me logic rules for when buttons show”
+	3.	“Give me a perfect first-time user flow (step-by-step)”
+
+You’re not far off now — this is the final onboarding unlock.
