@@ -204,7 +204,8 @@ export default function SubscriptionPage() {
                           (wizardBilling === "monthly" && isAnnualBilling);
   const hasAnyChange = isScreenChange || isBillingChange;
 
-  const minScreens = Math.max(1, screensUsed);
+  // Allow reducing to 1 screen minimum - user will select screens to delete if target < screensUsed
+  const minScreens = 1;
   const maxScreens = 50;
 
   const handleSubscribe = () => {
@@ -230,15 +231,24 @@ export default function SubscriptionPage() {
   };
 
   // Calculate how many screens need to be deleted for reduction
-  const screensToRemoveCount = isReducing ? Math.abs(screenDelta) : 0;
-  const hasEnoughScreensSelected = screensToDelete.length >= screensToRemoveCount;
+  // This is based on screens in use vs target, not plan limit vs target
+  const screensToRemoveCount = isReducing ? Math.max(0, screensUsed - targetScreens) : 0;
+  const hasExactScreensSelected = screensToDelete.length === screensToRemoveCount;
+  const needsScreenSelection = screensToRemoveCount > 0;
 
   const toggleScreenForDeletion = (screenId: number) => {
-    setScreensToDelete(prev => 
-      prev.includes(screenId) 
-        ? prev.filter(id => id !== screenId)
-        : [...prev, screenId]
-    );
+    setScreensToDelete(prev => {
+      if (prev.includes(screenId)) {
+        // Always allow deselection
+        return prev.filter(id => id !== screenId);
+      } else {
+        // Only allow selection if we haven't reached the limit
+        if (prev.length < screensToRemoveCount) {
+          return [...prev, screenId];
+        }
+        return prev;
+      }
+    });
   };
 
   const handleTargetScreensChange = (value: string) => {
@@ -702,8 +712,8 @@ export default function SubscriptionPage() {
                 </Button>
                 <Button 
                   onClick={() => {
-                    if (isReducing && screensUsed > 0) {
-                      // If reducing and there are screens, go to select screens
+                    if (isReducing && needsScreenSelection) {
+                      // If reducing and screens need to be deleted, go to select screens
                       setScreensToDelete([]);
                       setWizardStep("select_screens");
                     } else {
@@ -769,10 +779,10 @@ export default function SubscriptionPage() {
 
               {/* Selection counter */}
               <div className={`text-sm text-center ${
-                hasEnoughScreensSelected ? "text-green-600" : "text-muted-foreground"
+                hasExactScreensSelected ? "text-green-600" : "text-muted-foreground"
               }`}>
                 {screensToDelete.length} of {screensToRemoveCount} screen{screensToRemoveCount !== 1 ? 's' : ''} selected
-                {hasEnoughScreensSelected && <Check className="inline h-4 w-4 ml-1" />}
+                {hasExactScreensSelected && <Check className="inline h-4 w-4 ml-1" />}
               </div>
 
               <div className="flex justify-between gap-3">
@@ -781,7 +791,7 @@ export default function SubscriptionPage() {
                 </Button>
                 <Button 
                   onClick={() => setWizardStep("billing")} 
-                  disabled={!hasEnoughScreensSelected}
+                  disabled={!hasExactScreensSelected}
                   data-testid="button-wizard-next-select"
                 >
                   Next
@@ -868,7 +878,7 @@ export default function SubscriptionPage() {
               <div className="flex justify-between gap-3">
                 <Button 
                   variant="outline" 
-                  onClick={() => setWizardStep(isReducing && screensToDelete.length > 0 ? "select_screens" : "screens")}
+                  onClick={() => setWizardStep(isReducing && needsScreenSelection ? "select_screens" : "screens")}
                 >
                   Back
                 </Button>

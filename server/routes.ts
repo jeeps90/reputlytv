@@ -2274,9 +2274,20 @@ export async function registerRoutes(
       if (screensToDelete && Array.isArray(screensToDelete) && screensToDelete.length > 0) {
         // Validate that all screens belong to this organization
         const orgScreenIds = new Set(screens.map(s => s.id));
-        const invalidScreens = screensToDelete.filter(id => !orgScreenIds.has(id));
+        const invalidScreens = screensToDelete.filter((id: number) => !orgScreenIds.has(id));
         if (invalidScreens.length > 0) {
           return res.status(400).json({ message: "Some screens do not belong to your organization" });
+        }
+
+        // Validate that screensToDelete count matches the reduction delta
+        const currentQuantity = org.screenLimit || 1;
+        if (targetQuantity !== undefined && targetQuantity < currentQuantity) {
+          const expectedDeletionCount = screensInUse - targetQuantity;
+          if (screensToDelete.length !== expectedDeletionCount) {
+            return res.status(400).json({ 
+              message: `Expected to delete ${expectedDeletionCount} screen(s), but ${screensToDelete.length} selected.` 
+            });
+          }
         }
 
         // Delete the selected screens
