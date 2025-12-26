@@ -45,7 +45,14 @@ interface Product {
   }[];
 }
 
-type WizardStep = "screens" | "billing" | "confirm";
+type WizardStep = "screens" | "select_screens" | "billing" | "confirm";
+
+interface ScreenData {
+  id: number;
+  name: string;
+  description?: string;
+  isOnline?: boolean;
+}
 
 export default function SubscriptionPage() {
   const { toast } = useToast();
@@ -57,6 +64,7 @@ export default function SubscriptionPage() {
   const [targetScreens, setTargetScreens] = useState(1);
   const [wizardBilling, setWizardBilling] = useState<"monthly" | "yearly">("monthly");
   const [confirmChecked, setConfirmChecked] = useState(false);
+  const [screensToDelete, setScreensToDelete] = useState<number[]>([]);
 
   const { data: subscriptionData, isLoading: statusLoading } = useQuery<SubscriptionStatus>({
     queryKey: ["/api/subscription/status"],
@@ -112,10 +120,11 @@ export default function SubscriptionPage() {
   });
 
   const updateSubscriptionMutation = useMutation({
-    mutationFn: async ({ targetQuantity, newPriceId }: { targetQuantity?: number; newPriceId?: string }) => {
+    mutationFn: async ({ targetQuantity, newPriceId, screensToDelete }: { targetQuantity?: number; newPriceId?: string; screensToDelete?: number[] }) => {
       const response = await apiRequest("POST", "/api/subscription/update", {
         targetQuantity,
         newPriceId,
+        screensToDelete,
       });
       return response.json();
     },
@@ -141,6 +150,7 @@ export default function SubscriptionPage() {
     setWizardStep("screens");
     setTargetScreens(screenLimit || 1);
     setConfirmChecked(false);
+    setScreensToDelete([]);
   };
 
   const openWizard = () => {
@@ -211,11 +221,24 @@ export default function SubscriptionPage() {
       ? (wizardBilling === "yearly" ? yearlyPrice?.id : monthlyPrice?.id)
       : undefined;
     
-    // Always pass targetQuantity (current or new) so backend can process billing-only changes too
+    // Pass screensToDelete if we're reducing and have selected screens
     updateSubscriptionMutation.mutate({ 
       targetQuantity: targetScreens, 
-      newPriceId 
+      newPriceId,
+      screensToDelete: isReducing && screensToDelete.length > 0 ? screensToDelete : undefined,
     });
+  };
+
+  // Calculate how many screens need to be deleted for reduction
+  const screensToRemoveCount = isReducing ? Math.abs(screenDelta) : 0;
+  const hasEnoughScreensSelected = screensToDelete.length >= screensToRemoveCount;
+
+  const toggleScreenForDeletion = (screenId: number) => {
+    setScreensToDelete(prev => 
+      prev.includes(screenId) 
+        ? prev.filter(id => id !== screenId)
+        : [...prev, screenId]
+    );
   };
 
   const handleTargetScreensChange = (value: string) => {
@@ -569,11 +592,13 @@ export default function SubscriptionPage() {
           <DialogHeader>
             <DialogTitle>
               {wizardStep === "screens" && "Manage Screens"}
+              {wizardStep === "select_screens" && "Select Screens to Remove"}
               {wizardStep === "billing" && "Billing Frequency"}
               {wizardStep === "confirm" && "Confirm Changes"}
             </DialogTitle>
             <DialogDescription>
               {wizardStep === "screens" && "Set your desired number of screens"}
+              {wizardStep === "select_screens" && `Select ${screensToRemoveCount} screen${screensToRemoveCount !== 1 ? 's' : ''} to remove`}
               {wizardStep === "billing" && "Choose your billing cycle"}
               {wizardStep === "confirm" && "Review and confirm your changes"}
             </DialogDescription>
@@ -675,7 +700,90 @@ export default function SubscriptionPage() {
                 <Button variant="outline" onClick={resetWizard}>
                   Cancel
                 </Button>
-                <Button onClick={() => setWizardStep("billing")} data-testid="button-wizard-next-screens">
+                <Button 
+                  onClick={() => {
+                    if (isReducing && screensUsed > 0) {
+                      // If reducing and there are screens, go to select screens
+                      setScreensToDelete([]);
+                      setWizardStep("select_screens");
+                    } else {
+                      setWizardStep("billing");
+                    }
+                  }} 
+                  data-testid="button-wizard-next-screens"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Step 1.5: Select Screens to Remove (only shown when reducing) */}
+          {wizardStep === "select_screens" && (
+            <div className="space-y-6 py-4">
+              <div className="p-4 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-medium text-orange-700 dark:text-orange-400">
+                    Select {screensToRemoveCount} screen{screensToRemoveCount !== 1 ? 's' : ''} to remove
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    These screens will be permanently deleted and their content will be unavailable.
+                  </div>
+                </div>
+              </div>
+
+              {/* Screen selection list */}
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {(screensData as ScreenData[] || []).map((screen) => (
+                  <div
+                    key={screen.id}
+                    className={`p-3 rounded-lg border-2 flex items-center gap-3 cursor-pointer transition-colors ${
+                      screensToDelete.includes(screen.id)
+                        ? "border-orange-500 bg-orange-500/10"
+                        : "border-border hover-elevate"
+                    }`}
+                    onClick={() => toggleScreenForDeletion(screen.id)}
+                    data-testid={`screen-select-${screen.id}`}
+                  >
+                    <Checkbox
+                      checked={screensToDelete.includes(screen.id)}
+                      onCheckedChange={() => toggleScreenForDeletion(screen.id)}
+                      className="pointer-events-none"
+                    />
+                    <div className="flex-1">
+                      <div className="font-medium flex items-center gap-2">
+                        <Monitor className="h-4 w-4" />
+                        {screen.name}
+                      </div>
+                      {screen.description && (
+                        <div className="text-sm text-muted-foreground">{screen.description}</div>
+                      )}
+                    </div>
+                    {screen.isOnline && (
+                      <Badge variant="secondary" className="text-xs">Online</Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Selection counter */}
+              <div className={`text-sm text-center ${
+                hasEnoughScreensSelected ? "text-green-600" : "text-muted-foreground"
+              }`}>
+                {screensToDelete.length} of {screensToRemoveCount} screen{screensToRemoveCount !== 1 ? 's' : ''} selected
+                {hasEnoughScreensSelected && <Check className="inline h-4 w-4 ml-1" />}
+              </div>
+
+              <div className="flex justify-between gap-3">
+                <Button variant="outline" onClick={() => setWizardStep("screens")}>
+                  Back
+                </Button>
+                <Button 
+                  onClick={() => setWizardStep("billing")} 
+                  disabled={!hasEnoughScreensSelected}
+                  data-testid="button-wizard-next-select"
+                >
                   Next
                 </Button>
               </div>
@@ -758,7 +866,10 @@ export default function SubscriptionPage() {
               )}
 
               <div className="flex justify-between gap-3">
-                <Button variant="outline" onClick={() => setWizardStep("screens")}>
+                <Button 
+                  variant="outline" 
+                  onClick={() => setWizardStep(isReducing && screensToDelete.length > 0 ? "select_screens" : "screens")}
+                >
                   Back
                 </Button>
                 <Button 
@@ -775,15 +886,28 @@ export default function SubscriptionPage() {
           {/* Step 3: Confirmation */}
           {wizardStep === "confirm" && (
             <div className="space-y-6 py-4">
-              {/* Reduction warning - prominent */}
-              {isReducing && (
-                <div className="p-4 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-start gap-3">
-                  <AlertTriangle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-medium text-orange-700 dark:text-orange-400">Reducing screen limit</div>
-                    <div className="text-sm text-muted-foreground">
-                      You are reducing your screen limit. This cannot be undone immediately.
+              {/* Reduction warning with screens to delete */}
+              {isReducing && screensToDelete.length > 0 && (
+                <div className="p-4 rounded-lg bg-orange-500/10 border border-orange-500/20 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-medium text-orange-700 dark:text-orange-400">Screens to be deleted</div>
+                      <div className="text-sm text-muted-foreground">
+                        The following screens will be permanently deleted:
+                      </div>
                     </div>
+                  </div>
+                  <div className="ml-8 space-y-1">
+                    {screensToDelete.map(screenId => {
+                      const screen = (screensData as ScreenData[] || []).find(s => s.id === screenId);
+                      return screen ? (
+                        <div key={screenId} className="flex items-center gap-2 text-sm text-orange-700 dark:text-orange-400">
+                          <Monitor className="h-3 w-3" />
+                          <span>{screen.name}</span>
+                        </div>
+                      ) : null;
+                    })}
                   </div>
                 </div>
               )}

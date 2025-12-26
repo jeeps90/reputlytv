@@ -2251,7 +2251,7 @@ export async function registerRoutes(
   app.post("/api/subscription/update", canManageContent, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
-      const { targetQuantity, newPriceId } = req.body;
+      const { targetQuantity, newPriceId, screensToDelete } = req.body;
       
       if (!organizationId) {
         return res.status(400).json({ message: "No organization found" });
@@ -2266,10 +2266,29 @@ export async function registerRoutes(
         return res.status(400).json({ message: "No active subscription found" });
       }
 
-      // Get screens in use to validate reduction
-      const screens = await storage.getScreensByOrganization(organizationId);
-      const screensInUse = screens.length;
+      // Get screens in use
+      const screens = await storage.getAllScreens(organizationId);
+      let screensInUse = screens.length;
 
+      // If screensToDelete is provided, delete those screens first
+      if (screensToDelete && Array.isArray(screensToDelete) && screensToDelete.length > 0) {
+        // Validate that all screens belong to this organization
+        const orgScreenIds = new Set(screens.map(s => s.id));
+        const invalidScreens = screensToDelete.filter(id => !orgScreenIds.has(id));
+        if (invalidScreens.length > 0) {
+          return res.status(400).json({ message: "Some screens do not belong to your organization" });
+        }
+
+        // Delete the selected screens
+        for (const screenId of screensToDelete) {
+          await storage.deleteScreen(screenId);
+        }
+        
+        // Update screensInUse count after deletion
+        screensInUse = screensInUse - screensToDelete.length;
+      }
+
+      // Validate that after deletion, targetQuantity is still >= screensInUse
       if (targetQuantity !== undefined && targetQuantity < screensInUse) {
         return res.status(400).json({ 
           message: `Cannot reduce below ${screensInUse} screens. You currently have ${screensInUse} screen${screensInUse > 1 ? 's' : ''} in use.` 
@@ -2370,7 +2389,7 @@ export async function registerRoutes(
       }
 
       // Validate against screens in use (same as unified endpoint)
-      const screens = await storage.getScreensByOrganization(organizationId);
+      const screens = await storage.getAllScreens(organizationId);
       const screensInUse = screens.length;
       if (targetQuantity < screensInUse) {
         return res.status(400).json({ 
