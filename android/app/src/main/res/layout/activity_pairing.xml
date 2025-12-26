@@ -281,7 +281,7 @@
             android:id="@+id/finishTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Your screen is ready!"
+            android:text="Screen Successfully Set Up"
             android:textSize="44sp"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
@@ -296,7 +296,18 @@
             android:textSize="28sp"
             android:textColor="#00C46B"
             android:gravity="center"
-            android:layout_marginBottom="80dp" />
+            android:lineSpacingExtra="8dp"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:id="@+id/finishSubtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Content will update automatically from your CMS."
+            android:textSize="22sp"
+            android:textColor="#888888"
+            android:gravity="center"
+            android:layout_marginBottom="60dp" />
 
         <Button
             android:id="@+id/startPlaybackButton"

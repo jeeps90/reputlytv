@@ -73,6 +73,8 @@ class PairingActivity : Activity() {
     private var pairedScreen: ScreenInfo? = null
     private var isPairingPolling = false
     private var syncStartTime: Long = 0
+    private var pairingStartTime: Long = 0
+    private val PAIRING_TIMEOUT_MESSAGE_DELAY = 15000L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         try {
@@ -278,6 +280,7 @@ class PairingActivity : Activity() {
     private fun startPairingPolling() {
         if (isPairingPolling) return
         isPairingPolling = true
+        pairingStartTime = System.currentTimeMillis()
         
         Log.d(TAG, "Starting pairing status polling")
         pollPairingStatus()
@@ -354,6 +357,10 @@ class PairingActivity : Activity() {
             }
             "pending" -> {
                 Log.d(TAG, "Still waiting for pairing...")
+                val elapsedTime = System.currentTimeMillis() - pairingStartTime
+                if (elapsedTime > PAIRING_TIMEOUT_MESSAGE_DELAY) {
+                    pairingStatus.text = "Still pairing… This usually takes a few seconds.\nPlease keep this screen open."
+                }
             }
         }
     }

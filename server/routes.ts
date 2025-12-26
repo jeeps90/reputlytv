@@ -2637,8 +2637,10 @@ export async function registerRoutes(
       let tickets;
       if (organizationId) {
         tickets = await storage.getSupportTicketsByOrganization(organizationId);
-      } else {
+      } else if (userId) {
         tickets = await storage.getSupportTicketsByUser(userId);
+      } else {
+        tickets = [];
       }
       
       return res.json(tickets);
@@ -2687,7 +2689,7 @@ export async function registerRoutes(
       
       // Send email notification (non-blocking)
       if (userId) {
-        const user = await storage.getUser(userId);
+        const user = await storage.getUserById(userId);
         if (user?.email) {
           sendTicketCreatedEmail(user.email, user.name || "there", {
             ticketNumber: ticket.ticketNumber,
@@ -2826,6 +2828,8 @@ export async function registerRoutes(
 - Troubleshooting connectivity issues
 - Understanding subscription and billing
 
+IMPORTANT RULE: If you are not confident about an answer, do NOT guess. Instead, ask a clarifying question or suggest creating a support ticket for personalized assistance.
+
 Be friendly, concise, and helpful. If you cannot resolve an issue, suggest creating a support ticket.${screenContext}
 
 Product features:
@@ -2933,6 +2937,9 @@ Product features:
   app.get("/api/support/conversations", isAuthenticated, async (req, res) => {
     try {
       const userId = req.session.userId;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
       const conversations = await storage.getConversationsByUser(userId);
       return res.json(conversations);
     } catch (error) {
