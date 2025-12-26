@@ -36,6 +36,12 @@ export const users = pgTable("users", {
 export const screenRotations = [0, 90, 180, 270] as const;
 export type ScreenRotation = typeof screenRotations[number];
 
+export const mediaTypes = ["image", "video", "document"] as const;
+export type MediaType = typeof mediaTypes[number];
+
+export const processingStatuses = ["pending", "processing", "ready", "failed"] as const;
+export type ProcessingStatus = typeof processingStatuses[number];
+
 export const screens = pgTable("screens", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -60,6 +66,13 @@ export const media = pgTable("media", {
   url: text("url").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
+  mediaType: text("media_type").default("image").$type<MediaType>(),
+  processingStatus: text("processing_status").default("ready").$type<ProcessingStatus>(),
+  slideCount: integer("slide_count"),
+  parentMediaId: integer("parent_media_id"),
+  slideIndex: integer("slide_index"),
+  processingError: text("processing_error"),
+  slideDuration: integer("slide_duration").default(5),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

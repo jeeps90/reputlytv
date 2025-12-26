@@ -1,0 +1,211 @@
+Yes — you absolutely should support PDFs and PowerPoint, and the good news is:
+👉 you can do this cleanly without making the TV app heavy or fragile.
+
+Below I’ll give you:
+	1.	Best-practice approach (what successful signage platforms do)
+	2.	Exactly how each format should work
+	3.	A copy-paste Replit Agent command to implement it safely
+
+⸻
+
+✅ STRATEGY (DO THIS, NOT NATIVE PPT ON TV)
+
+❌ What NOT to do
+	•	Do NOT try to natively render .pptx on Android TV
+	•	Do NOT rely on WebView hacks
+	•	Do NOT expect TVs to handle Office formats reliably
+
+This leads to:
+	•	crashes
+	•	inconsistent fonts
+	•	huge APK size
+	•	broken playback offline
+
+⸻
+
+✅ Correct, Scalable Approach (Industry Standard)
+
+Convert documents → display-friendly formats on upload
+
+Uploaded file	Converted to	Played on screen as
+PDF	Images (per page)	Slideshow
+PowerPoint (.ppt/.pptx)	Images (per slide)	Slideshow
+Optional	MP4	Video loop
+
+This works:
+	•	offline
+	•	on all TVs
+	•	with zero surprises
+
+⸻
+
+🎯 USER EXPERIENCE (IMPORTANT)
+
+From the user’s POV:
+	•	They upload a PDF or PowerPoint
+	•	It “just works”
+	•	They can control slide duration
+	•	No formatting issues
+
+They don’t need to know it’s being converted.
+
+⸻
+
+🧠 FORMAT BEHAVIOUR (CLEAR RULES)
+
+PDFs
+	•	Each page = one slide
+	•	Default duration: 5 seconds per page
+	•	User can override duration per document
+	•	Supports portrait & landscape
+
+PowerPoint
+	•	Each slide = one slide
+	•	Animations ignored (expected in signage)
+	•	Speaker notes ignored
+	•	Fonts rasterised (safe)
+
+⸻
+
+🧱 STORAGE MODEL (IMPORTANT)
+
+After upload:
+	•	Original file stored (for reprocessing)
+	•	Converted images stored + cached
+	•	TV downloads images like normal media
+
+This keeps your offline-first architecture intact.
+
+⸻
+
+✅ REPLIT AGENT COMMAND (COPY-PASTE)
+
+⸻
+
+🟢 REPLIT AGENT COMMAND
+
+Feature: PDF & PowerPoint Media Support
+
+Implement support for PDF and PowerPoint files as playable media in Reputly Display.
+
+Goal:
+Allow users to upload PDF and PowerPoint files and have them play reliably on screens as slideshows.
+
+---
+
+PART 1 — Media Upload Support
+
+1. Extend supported upload formats:
+- PDF (.pdf)
+- PowerPoint (.ppt, .pptx)
+
+2. Update Media Library UI:
+- Allow PDFs and PowerPoint files to appear alongside images/videos.
+- Display file type badge (PDF / PPT).
+- Show page/slide count after processing.
+
+---
+
+PART 2 — Server-Side Conversion Pipeline
+
+3. PDF Processing
+- On upload:
+  - Convert each page to a high-resolution image (PNG or JPG).
+  - Preserve aspect ratio.
+  - Store images as ordered slides.
+- Default slide duration: 5 seconds per page.
+
+4. PowerPoint Processing
+- On upload:
+  - Convert each slide to an image.
+  - Ignore animations and transitions.
+  - Rasterise fonts to avoid rendering issues.
+- Default slide duration: 5 seconds per slide.
+
+5. Processing Status
+- Show status in UI:
+  - "Processing document…"
+  - "Ready to display"
+- Disable assignment to screens until processing is complete.
+
+---
+
+PART 3 — Playback Behaviour on Screens
+
+6. Playback
+- Treat converted slides as a slideshow.
+- Respect ordering.
+- Loop continuously.
+- Work fully offline once downloaded.
+
+7. Orientation
+- Automatically detect portrait vs landscape.
+- Scale to screen without distortion.
+
+---
+
+PART 4 — User Controls
+
+8. Media Settings Panel
+- Allow user to:
+  - Adjust slide duration (global per document).
+  - Reorder slides (optional).
+- Show preview of first slide.
+
+---
+
+PART 5 — Safety & Limits
+
+9. File Limits
+- Max PDF pages / PPT slides: configurable (e.g. 50).
+- Max file size: configurable.
+
+10. Error Handling
+- If conversion fails:
+  - Show clear error message.
+  - Allow re-upload.
+
+
+⸻
+
+🧪 ACCEPTANCE TEST (DO THIS AFTER)
+
+Upload:
+	•	1-page PDF
+	•	10-page PDF
+	•	5-slide PowerPoint
+
+Confirm:
+	•	Processing status shows
+	•	Slides appear in Media Library
+	•	Can be added to a screen
+	•	Play correctly offline on TV
+
+⸻
+
+🧠 WHY THIS IS THE RIGHT DECISION
+
+This gives you:
+	•	Corporate-ready signage
+	•	Office compatibility
+	•	Zero support tickets about formatting
+	•	Offline reliability
+	•	No TV-side complexity
+
+It’s exactly how:
+	•	ScreenCloud
+	•	Yodeck
+	•	Rise Vision
+handle documents.
+
+⸻
+
+🚀 OPTIONAL NEXT (POWER MOVE)
+
+If you want next, I can help you add:
+	•	Auto-refresh Google Slides
+	•	Scheduled PDF rotation
+	•	“Upload PowerPoint → auto-loop every morning”
+	•	Versioning (replace PDF without breaking screens)
+
+Just tell me.

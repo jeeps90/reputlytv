@@ -4,7 +4,7 @@ hidden = [".config", ".git", "generated-icon.png", "node_modules", "dist"]
 
 [nix]
 channel = "stable-24_05"
-packages = ["imagemagick", "ffmpeg", "jdk17", "unzip", "gradle"]
+packages = ["imagemagick", "ffmpeg", "jdk17", "unzip", "gradle", "libreoffice"]
 
 [deployment]
 deploymentTarget = "autoscale"
