@@ -154,13 +154,15 @@ function MediaGrid({
   isLoading, 
   filter,
   onDeleteMedia,
-  canEdit
+  canEdit,
+  onUpload
 }: { 
   media: Media[];
   isLoading: boolean;
   filter: "all" | "images" | "videos";
   onDeleteMedia: (id: number) => void;
   canEdit: boolean;
+  onUpload?: React.ReactNode;
 }) {
   const filteredMedia = media.filter((item) => {
     if (filter === "images") return item.mimeType.startsWith("image/");
@@ -197,6 +199,14 @@ function MediaGrid({
               ? "Upload images and videos to display on your screens."
               : `Try uploading some ${filter} or changing the filter.`}
           </p>
+          {filter === "all" && canEdit && onUpload && (
+            <div className="space-y-3">
+              {onUpload}
+              <p className="text-xs text-muted-foreground">
+                Supported formats: JPG, PNG, MP4 (up to 100MB)
+              </p>
+            </div>
+          )}
         </div>
       </Card>
     );
@@ -297,6 +307,17 @@ export default function MediaPage() {
             filter={filter}
             onDeleteMedia={(id) => deleteMutation.mutate(id)}
             canEdit={canEdit}
+            onUpload={
+              <FileUploader
+                maxNumberOfFiles={10}
+                maxFileSize={104857600}
+                allowedFileTypes={["image/png", "image/jpeg", "image/jpg", "video/mp4"]}
+                onComplete={handleUploadComplete}
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Upload Media
+              </FileUploader>
+            }
           />
         </TabsContent>
       </Tabs>

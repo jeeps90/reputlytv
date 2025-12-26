@@ -593,19 +593,23 @@ export default function ScreensPage() {
             <Monitor className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h2 className="text-xl font-semibold mb-2">No screens yet</h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              {canEdit 
-                ? "Create your first screen to start displaying content on your digital signage displays."
-                : "No screens have been created yet. Contact an administrator to set up screens."}
+              Create your first screen to start displaying content on your TV or display.
             </p>
             {canEdit && (
-              <Button 
-                onClick={handleAddScreen} 
-                disabled={!isDataReady}
-                data-testid="button-add-first-screen"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                {subscriptionLoading ? "Loading..." : "Add Your First Screen"}
-              </Button>
+              <div className="space-y-3">
+                <Button 
+                  onClick={handleAddScreen} 
+                  disabled={!isDataReady}
+                  size="lg"
+                  data-testid="button-add-first-screen"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  {subscriptionLoading ? "Loading..." : "Create Screen"}
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Each screen represents one TV or display device.
+                </p>
+              </div>
             )}
           </div>
         </Card>
