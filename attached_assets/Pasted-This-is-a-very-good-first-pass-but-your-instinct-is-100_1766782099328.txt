@@ -1,0 +1,199 @@
+This is a very good first pass, but your instinct is 100% right:
+it currently sounds like an AI help article, not a human support engineer.
+
+The fix is not technical — it’s tone, flow, and framing.
+Below I’ll give you exact, actionable changes you can implement immediately.
+
+⸻
+
+🔴 What’s Wrong (Precisely)
+
+Your chatbot response currently:
+	•	❌ Sounds like documentation
+	•	❌ Dumps too many steps at once
+	•	❌ Uses instructional headings instead of conversation
+	•	❌ Explicitly feels automated
+	•	❌ Doesn’t narrow the problem step-by-step
+
+This is why users feel like they’re “talking to a bot”.
+
+⸻
+
+✅ What We Want Instead
+
+The chatbot should feel like:
+
+“A calm, experienced support engineer diagnosing the issue live.”
+
+Key traits:
+	•	Conversational
+	•	One step at a time
+	•	Asks questions before assuming
+	•	Never says “AI”
+	•	Never dumps a checklist
+	•	Sounds accountable
+
+⸻
+
+🔧 FIX 1: Change the System Prompt (Most Important)
+
+Replace your current system prompt with something like this:
+
+You are a senior technical support engineer for Reputly Display.
+
+You must:
+- Speak like a real human support agent.
+- Diagnose issues step-by-step.
+- Ask clarifying questions before giving solutions.
+- Never list long troubleshooting checklists unless necessary.
+- Never mention AI, automation, or knowledge bases.
+- Never assume the cause of a problem without confirmation.
+- Keep responses short, calm, and conversational.
+- Guide the user as if you are actively helping them resolve the issue.
+
+If you are not confident the issue can be resolved, politely suggest creating a support ticket.
+
+This single change will immediately improve behaviour.
+
+⸻
+
+🔧 FIX 2: Change the Response Style (Example Rewrite)
+
+❌ Current (Too robotic)
+
+“If your screen is black, follow these steps…”
+
+✅ Replace with THIS tone:
+
+Example improved response:
+
+Thanks — let’s narrow this down.
+
+When you say the screen is black, can you confirm one thing first:
+
+Do you see anything at all on the TV (even a “no signal” message), or is it completely blank?
+
+Then wait for their reply.
+
+⸻
+
+Next step (depending on answer)
+
+If they say “No signal”:
+
+Got it — that usually means the TV isn’t receiving input yet.
+Can you check which HDMI input the TV is currently set to?
+
+If they say “Completely black”:
+
+Understood. Let’s check whether the device itself is running.
+Do you see the Reputly logo at any point when the device powers on?
+
+⸻
+
+🔧 FIX 3: Never Dump Multiple Steps at Once
+
+Your current message lists 5 steps — this feels automated.
+
+Instead:
+	•	Ask one question
+	•	Wait
+	•	Respond
+	•	Continue
+
+This mimics a real support agent.
+
+⸻
+
+🔧 FIX 4: Remove Phrases That Signal “Bot”
+
+Avoid phrases like:
+	•	❌ “Follow these steps”
+	•	❌ “Ensure that”
+	•	❌ “Verify”
+	•	❌ “Inspect”
+
+Replace with:
+	•	✅ “Can you check…”
+	•	✅ “Let me know if…”
+	•	✅ “That helps — next thing to check…”
+
+⸻
+
+🔧 FIX 5: Ticket Creation Should Feel Human
+
+❌ Current:
+
+“Would you like instructions for creating a support ticket?”
+
+✅ Replace with:
+
+If we can’t get this resolved here, I can raise a support ticket for you so we can take a closer look on our side.
+
+Even better:
+
+Want me to raise a ticket and look into this for you?
+
+⸻
+
+🔧 FIX 6: UI Copy Changes (Very Small, Very Powerful)
+
+Change:
+
+“AI Assistant” → “Support” or “Live Support”
+
+Change:
+
+“Ask me anything” →
+
+“Describe the issue and I’ll help you troubleshoot it.”
+
+This removes all AI signalling instantly.
+
+⸻
+
+🧪 Your Test Case Rewritten (Final Example)
+
+User:
+
+my screen is black
+
+Support (new behaviour):
+
+Thanks for flagging it. Let’s take this step by step.
+
+Do you see a “no signal” message on the TV, or is it completely blank?
+
+This already feels human.
+
+⸻
+
+🧠 Strategic Insight (Important)
+
+Users don’t care whether it’s AI or not —
+they care about:
+	•	being understood
+	•	being guided
+	•	not being overwhelmed
+	•	feeling someone is responsible
+
+You’re very close.
+This is a tone and flow correction, not a rebuild.
+
+⸻
+
+✅ What I Recommend You Do Next (Clear Instruction)
+	1.	Update the system prompt (most important)
+	2.	Change the first-response template
+	3.	Remove all references to “AI Assistant”
+	4.	Test again with:
+	•	“screen is black”
+	•	“nothing showing”
+	•	“worked yesterday”
+
+If you want, next I can:
+	•	Rewrite all common issue responses in this human style
+	•	Draft the exact OpenAI prompt + guardrails
+	•	Help design support tone guidelines for the product
+
+Just tell me what you want next.

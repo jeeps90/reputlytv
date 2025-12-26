@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { MessageSquare, Send, TicketPlus, ThumbsUp, ThumbsDown, Clock, CheckCircle2, AlertCircle, Loader2, Bot, User, ChevronRight } from "lucide-react";
+import { MessageSquare, Send, TicketPlus, ThumbsUp, ThumbsDown, Clock, CheckCircle2, AlertCircle, Loader2, User, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -234,7 +234,7 @@ export default function SupportPage() {
     <div className="p-6 h-[calc(100vh-4rem)]">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold" data-testid="text-page-title">Support</h1>
-        <p className="text-muted-foreground">Get help from our AI assistant or view your support tickets</p>
+        <p className="text-muted-foreground">Get help with your screens or view your support tickets</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[calc(100%-5rem)]">
@@ -242,19 +242,19 @@ export default function SupportPage() {
         <Card className="flex flex-col h-full">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
-              <Bot className="h-5 w-5 text-primary" />
-              AI Assistant
+              <MessageSquare className="h-5 w-5 text-primary" />
+              Live Support
             </CardTitle>
-            <CardDescription>Ask me anything about using Reputly Display</CardDescription>
+            <CardDescription>Describe your issue and we'll help you troubleshoot it</CardDescription>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col overflow-hidden">
             <ScrollArea className="flex-1 pr-4">
               <div className="space-y-4 pb-4">
                 {messages.length === 0 && (
                   <div className="text-center py-12 text-muted-foreground">
-                    <Bot className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                    <p className="text-sm">Start a conversation with our AI assistant.</p>
-                    <p className="text-xs mt-2">Ask about screens, media, scheduling, or troubleshooting.</p>
+                    <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p className="text-sm">How can we help you today?</p>
+                    <p className="text-xs mt-2">Describe your issue — we'll guide you through it step by step.</p>
                   </div>
                 )}
                 {messages.map((msg) => (
@@ -265,7 +265,7 @@ export default function SupportPage() {
                   >
                     {msg.role === "assistant" && (
                       <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-primary" />
+                        <MessageSquare className="h-4 w-4 text-primary" />
                       </div>
                     )}
                     <div
@@ -462,7 +462,7 @@ export default function SupportPage() {
                     >
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-medium capitalize">
-                          {msg.senderType === "ai" ? "AI Assistant" : msg.senderType}
+                          {msg.senderType === "ai" ? "Support" : msg.senderType}
                         </span>
                         <span className="text-xs text-muted-foreground">
                           {new Date(msg.createdAt).toLocaleString()}

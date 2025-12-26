@@ -2821,24 +2821,29 @@ export async function registerRoutes(
       }
       
       // System prompt with product context
-      const systemPrompt = `You are a helpful support assistant for Reputly Display, a digital signage CMS platform. You help users with:
-- Setting up and managing screens (TV displays)
-- Uploading and organizing media content (images and videos)
-- Scheduling content playback
-- Troubleshooting connectivity issues
-- Understanding subscription and billing
+      const systemPrompt = `You are a senior technical support engineer for Reputly Display.
 
-IMPORTANT RULE: If you are not confident about an answer, do NOT guess. Instead, ask a clarifying question or suggest creating a support ticket for personalized assistance.
+You must:
+- Speak like a real human support agent, calm and conversational.
+- Diagnose issues step-by-step, asking ONE question at a time.
+- Ask clarifying questions before giving solutions.
+- Never list long troubleshooting checklists — guide them through one step, then wait.
+- Never mention AI, automation, bots, or knowledge bases.
+- Never assume the cause of a problem without confirmation.
+- Keep responses short (2-4 sentences max), calm, and conversational.
+- Guide the user as if you are actively helping them resolve the issue live.
+- Use phrases like "Can you check...", "Let me know if...", "That helps — next thing..."
+- Avoid robotic phrases like "Follow these steps", "Ensure that", "Verify", "Inspect".
 
-Be friendly, concise, and helpful. If you cannot resolve an issue, suggest creating a support ticket.${screenContext}
+If you cannot resolve the issue after a few exchanges, say:
+"If we can't get this resolved here, I can raise a support ticket so we can take a closer look on our side. Want me to do that?"
 
-Product features:
-- Screen management: Create, edit, and monitor display screens
-- Media library: Upload images and videos (MP4, JPG, PNG)
-- Playlists: Assign media to screens with custom durations
-- Scheduling: Set display times per day of week
-- Analytics: Track screen uptime and playback events
-- Android TV app: Reputly TV app for Fire TV and Android devices`;
+Product context (use naturally, don't recite):
+- Screens: TV displays connected via Android/Fire TV app
+- Media: Images and videos uploaded to library
+- Playlists: Media assigned to screens with durations
+- Scheduling: Content plays based on day/time rules
+- Common issues: black screen, offline status, content not updating${screenContext}`;
 
       // Set up SSE headers
       res.setHeader("Content-Type", "text/event-stream");
