@@ -2220,7 +2220,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "No active subscription found" });
       }
 
-      const { getUncachableStripeClient } = await import("stripe-replit-sync");
+      const { getUncachableStripeClient } = await import("./stripeClient");
       const stripe = await getUncachableStripeClient();
       
       // Get current subscription
@@ -2266,7 +2266,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "No active subscription found" });
       }
 
-      const { getUncachableStripeClient } = await import("stripe-replit-sync");
+      const { getUncachableStripeClient } = await import("./stripeClient");
       const stripe = await getUncachableStripeClient();
       
       // Get current subscription
