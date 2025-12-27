@@ -117,6 +117,7 @@ export default function ReputlyTvPage() {
         xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
         
         xhr.open("POST", "/api/upload-apk");
+        xhr.withCredentials = true; // Send cookies with request
         xhr.timeout = 300000; // 5 minute timeout for large files
         xhr.send(formData);
       });
