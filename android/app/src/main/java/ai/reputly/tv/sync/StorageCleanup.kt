@@ -330,6 +330,10 @@ class StorageCleanup(private val context: Context) {
             totalDeviceBytes = total
         )
     }
+    
+    fun cleanupTempFiles() {
+        downloader.cleanupTempFiles()
+    }
 }
 
 data class CleanupResult(
