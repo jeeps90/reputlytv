@@ -124,7 +124,7 @@
             android:id="@+id/pairingUrl"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Go to: reputly.ai/pair"
+            android:text="Go to: tv.reputly.ai/pair"
             android:textSize="18sp"
             android:textColor="#666666"
             android:gravity="center" />

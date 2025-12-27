@@ -1,0 +1,241 @@
+Great — this is exactly the right moment to pause feature work and fix the core pairing + billing flow. What you’ve described is not a bug soup, it’s two clear, isolated issues that we can fix quickly and safely.
+
+I’ll break this into three concrete fixes, explain why they’re happening, and give you clear actions / agent commands.
+
+⸻
+
+ISSUE 1 — ❌ Wrong pairing URL shown on TV
+
+What’s happening
+	•	TV shows:
+go to reputli.ai/pair
+	•	That URL returns 404
+	•	Correct pairing flow actually lives under your TV subdomain / TV dashboard
+
+This is purely a string/config issue, not logic.
+
+⸻
+
+✅ FIX 1 — Correct the pairing URL shown on TV
+
+Decision (recommended)
+
+Use a TV-specific subdomain, so it’s unambiguous and future-proof:
+
+https://tv.reputli.ai/pair
+
+(or /screens/pair if that’s your actual route)
+
+⸻
+
+What to change (Android)
+
+In the TV app, you will have one of these:
+	•	A hardcoded string
+	•	A config constant
+	•	A build config value
+
+Search for:
+
+reputli.ai/pair
+
+and replace with:
+
+tv.reputli.ai/pair
+
+Example (ideal):
+
+const val PAIRING_URL = "https://tv.reputli.ai/pair"
+
+
+⸻
+
+Replit Agent command (safe & fast)
+
+Update the pairing URL shown on the TV pairing screen.
+
+Tasks:
+1. Search the Android TV app codebase for "reputli.ai/pair"
+2. Replace it with "https://tv.reputli.ai/pair"
+3. Ensure the pairing screen text reflects the updated URL
+4. Do not change pairing logic, only the displayed URL
+
+Goal:
+- TV pairing screen shows a valid, working URL
+
+
+⸻
+
+ISSUE 2 — ❌ “Where do I enter this code?” (Missing UX step)
+
+What’s happening
+
+From a user’s point of view:
+	•	TV shows a pairing code ✅
+	•	Dashboard says “Create your first screen” ❌
+	•	There is no obvious place to enter the TV code
+
+This is a UX gap, not a backend failure.
+
+⸻
+
+✅ FIX 2 — Add “Link TV Screen” entry point in dashboard
+
+You need one obvious place in the dashboard:
+
+Minimum viable fix (do this now)
+
+Add a button on the dashboard:
+
+Button text
+
+🔗 Link a TV Screen
+
+Click action
+→ Opens /pair page
+→ Field to enter pairing code
+→ Links device to user account
+
+⸻
+
+Where it should appear
+
+At least one of:
+	•	Dashboard home
+	•	“Screens” page
+	•	Empty-state card (“No screens yet”)
+
+⸻
+
+Replit Agent command (dashboard)
+
+Add a clear "Link TV Screen" entry point to the user dashboard.
+
+Tasks:
+1. Add a button labeled "Link TV Screen" on the dashboard or screens page
+2. Button should route to the pairing page where users enter the TV code
+3. Ensure the pairing page associates the code with the logged-in user
+4. Keep wording simple and non-technical
+
+Goal:
+- User can clearly see where to enter the TV pairing code
+
+
+⸻
+
+ISSUE 3 — ❌ Stripe “Failed to create checkout session” (LIVE only)
+
+This is the most important issue, but also the most common.
+
+⸻
+
+Why this is happening (almost certainly)
+
+You said:
+	•	✅ Works in dev / preview
+	•	❌ Fails in live
+
+That means one of these is wrong in LIVE:
+
+99% likely causes
+	1.	❌ Live Stripe secret key missing or wrong
+	2.	❌ Live Price ID doesn’t exist (using test price)
+	3.	❌ Webhook secret mismatch (less likely for checkout creation)
+	4.	❌ Live mode product exists but price is inactive
+
+⸻
+
+✅ FIX 3 — Stripe live mode checklist (do this in order)
+
+Step 1 — Check environment variables (LIVE)
+
+In production environment (Vercel / server / backend):
+
+Confirm these exist and are LIVE keys:
+
+STRIPE_SECRET_KEY=sk_live_...
+STRIPE_PUBLISHABLE_KEY=pk_live_...
+
+❌ NOT sk_test_
+
+⸻
+
+Step 2 — Check the Price ID used in code
+
+In your checkout creation code, you’ll see something like:
+
+price: "price_12345"
+
+That price must:
+	•	Exist in LIVE Stripe
+	•	Be attached to the correct product
+	•	Be active
+	•	Match the billing interval (monthly)
+
+⚠️ Test prices do not exist in live mode.
+
+⸻
+
+Step 3 — Confirm mode switch logic
+
+If you have logic like:
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
+
+Make sure:
+	•	Production env has the live key
+	•	No fallback to test key
+
+⸻
+
+Replit Agent command (Stripe fix)
+
+Fix the Stripe "Failed to create checkout session" error in LIVE mode.
+
+Tasks:
+1. Verify the backend is using STRIPE_SECRET_KEY with sk_live_ prefix in production
+2. Confirm the Price ID used in checkout exists in LIVE Stripe (not test mode)
+3. Ensure the product and price are active in live mode
+4. Log and surface the actual Stripe error message for debugging if creation fails
+
+Goal:
+- Live checkout session is created successfully
+- Subscription flow works after signup
+
+
+⸻
+
+How the FINAL FLOW should feel (sanity check)
+
+On TV
+	1.	Open app
+	2.	Click Start Setup
+	3.	See pairing code
+	4.	See correct URL
+
+⸻
+
+On Web
+	1.	User logs in
+	2.	Sees Link TV Screen
+	3.	Enters code
+	4.	Screen appears in dashboard
+	5.	Subscription gate applies cleanly
+
+⸻
+
+Priority Order (do this today)
+
+1️⃣ Fix pairing URL (5 minutes)
+2️⃣ Add “Link TV Screen” dashboard entry (UX unblocker)
+3️⃣ Fix Stripe live config (critical revenue blocker)
+
+⸻
+
+If you want, next I can:
+	•	Write exact dashboard copy for pairing
+	•	Design the pairing page UX
+	•	Walk you through Stripe live setup step-by-step
+	•	Help you decide where subscription should be enforced (before or after pairing)
+
+You’re very close now — this is polish + plumbing, not core engineering.
