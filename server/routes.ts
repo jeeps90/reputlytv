@@ -50,21 +50,9 @@ function getCorrectMimeType(filename: string, providedMimeType: string): string 
   return MIME_TYPE_MAP[ext] || providedMimeType;
 }
 
-const apkUploadStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    const downloadDir = path.join(process.cwd(), "public", "downloads");
-    if (!fs.existsSync(downloadDir)) {
-      fs.mkdirSync(downloadDir, { recursive: true });
-    }
-    cb(null, downloadDir);
-  },
-  filename: (_req, _file, cb) => {
-    cb(null, "reputly-tv.apk");
-  },
-});
-
+// APK upload uses memory storage so we can upload to object storage
 const apkUpload = multer({
-  storage: apkUploadStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 200 * 1024 * 1024 }, // 200MB max
   fileFilter: (_req, file, cb) => {
     if (file.originalname.endsWith(".apk")) {
@@ -74,6 +62,8 @@ const apkUpload = multer({
     }
   },
 });
+
+const APK_OBJECT_PATH = "/objects/apps/reputly-tv.apk";
 
 const objectStorageService = new ObjectStorageService();
 
@@ -2152,9 +2142,26 @@ export async function registerRoutes(
   // Reputly TV APK info endpoint
   app.get("/api/reputly-tv/info", isAuthenticated, async (req, res) => {
     try {
-      const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
-      
-      if (!fs.existsSync(apkPath)) {
+      // Check if APK exists in object storage
+      try {
+        const file = await objectStorageService.getObjectEntityFile(APK_OBJECT_PATH);
+        const [metadata] = await file.getMetadata();
+        
+        // Get checksum from metadata if available
+        const sha256 = metadata.metadata?.sha256 || "";
+        
+        return res.json({
+          name: "Reputly TV",
+          version: "1.0.0",
+          versionCode: 1,
+          filename: "reputly-tv.apk",
+          size: Number(metadata.size) || 0,
+          sha256,
+          downloadUrl: "/api/reputly-tv/download",
+          available: true,
+        });
+      } catch (err) {
+        // APK not found in object storage
         return res.json({
           name: "Reputly TV",
           version: "1.0.0",
@@ -2162,44 +2169,54 @@ export async function registerRoutes(
           filename: "reputly-tv.apk",
           size: 0,
           sha256: "",
-          downloadUrl: "/downloads/reputly-tv.apk",
+          downloadUrl: "/api/reputly-tv/download",
           available: false,
         });
       }
-      
-      const stats = fs.statSync(apkPath);
-      const crypto = await import("crypto");
-      const fileBuffer = fs.readFileSync(apkPath);
-      const sha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
-      
-      return res.json({
-        name: "Reputly TV",
-        version: "1.0.0",
-        versionCode: 1,
-        filename: "reputly-tv.apk",
-        size: stats.size,
-        sha256,
-        downloadUrl: "/downloads/reputly-tv.apk",
-        available: true,
-      });
     } catch (error) {
       console.error("Get APK info error:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   });
+  
+  // APK download endpoint (serves from object storage)
+  app.get("/api/reputly-tv/download", async (req, res) => {
+    try {
+      const file = await objectStorageService.getObjectEntityFile(APK_OBJECT_PATH);
+      res.setHeader("Content-Disposition", "attachment; filename=reputly-tv.apk");
+      await objectStorageService.downloadObject(file, res, 86400);
+    } catch (error) {
+      console.error("APK download error:", error);
+      return res.status(404).json({ error: "APK not found" });
+    }
+  });
 
-  // APK upload endpoint (admin only)
-  app.post("/api/upload-apk", isAdmin, apkUpload.single("apk"), (req, res) => {
+  // APK upload endpoint (admin only) - uploads to object storage
+  app.post("/api/upload-apk", isAdmin, apkUpload.single("apk"), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ success: false, error: "No APK file uploaded" });
       }
       
+      // Calculate SHA256 checksum
+      const crypto = await import("crypto");
+      const sha256 = crypto.createHash("sha256").update(req.file.buffer).digest("hex");
+      
+      // Upload to object storage
+      await objectStorageService.uploadBuffer(
+        APK_OBJECT_PATH, 
+        req.file.buffer, 
+        "application/vnd.android.package-archive"
+      );
+      
+      console.log(`APK uploaded to object storage: ${APK_OBJECT_PATH}, size: ${req.file.size}, sha256: ${sha256}`);
+      
       return res.json({
         success: true,
-        url: "/downloads/reputly-tv.apk",
+        url: "/api/reputly-tv/download",
         filename: req.file.originalname,
         size: req.file.size,
+        sha256,
       });
     } catch (error) {
       console.error("APK upload error:", error);
@@ -2207,16 +2224,11 @@ export async function registerRoutes(
     }
   });
 
-  // APK delete endpoint (admin only)
-  app.delete("/api/reputly-tv/delete", isAdmin, (req, res) => {
+  // APK delete endpoint (admin only) - deletes from object storage
+  app.delete("/api/reputly-tv/delete", isAdmin, async (req, res) => {
     try {
-      const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
-      
-      if (!fs.existsSync(apkPath)) {
-        return res.status(404).json({ success: false, error: "APK file not found" });
-      }
-      
-      fs.unlinkSync(apkPath);
+      await objectStorageService.deleteObject(APK_OBJECT_PATH);
+      console.log(`APK deleted from object storage: ${APK_OBJECT_PATH}`);
       
       return res.json({
         success: true,
@@ -2229,16 +2241,21 @@ export async function registerRoutes(
   });
 
   // Public endpoint for Android app to check for updates (no auth required)
-  app.get("/api/app-version", async (_req, res) => {
+  app.get("/api/app-version", async (req, res) => {
     try {
       const latest = await storage.getLatestAppVersion();
+      
+      // Build the base URL for the APK download
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || 'tv.reputly.ai';
+      const baseUrl = `${protocol}://${host}`;
       
       if (!latest) {
         // Return default version if none configured
         return res.json({
           latestVersionCode: 1,
           latestVersionName: "1.0.0",
-          apkUrl: "https://tv.reputly.ai/downloads/reputly-tv.apk",
+          apkUrl: `${baseUrl}/api/reputly-tv/download`,
           forceUpdate: false,
           releaseNotes: null,
         });
