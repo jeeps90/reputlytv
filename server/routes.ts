@@ -9,6 +9,7 @@ import os from "os";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { checkVideoCompatibility, convertVideoForBrowser, type CodecCheckResult } from "./videoCodecCheck";
+import { isDocumentMimeType, getDocumentType, convertDocumentToImages } from "./documentConverter";
 import { stripeService } from "./stripeService";
 import { 
   sendWelcomeEmail, 
@@ -39,6 +40,9 @@ const MIME_TYPE_MAP: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".pdf": "application/pdf",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 function getCorrectMimeType(filename: string, providedMimeType: string): string {
@@ -1075,6 +1079,19 @@ export async function registerRoutes(
       // CRITICAL FIX: Use correct MIME type based on file extension, not browser-provided
       const correctMimeType = getCorrectMimeType(filename, mimeType);
       
+      // Determine media type and processing status
+      const isDocument = isDocumentMimeType(correctMimeType);
+      const isVideo = correctMimeType.startsWith("video/");
+      let mediaType: "image" | "video" | "document" = "image";
+      let processingStatus: "pending" | "ready" = "ready";
+      
+      if (isDocument) {
+        mediaType = "document";
+        processingStatus = "pending";
+      } else if (isVideo) {
+        mediaType = "video";
+      }
+      
       // Generate a fresh signed URL for initial display (will be regenerated on player access)
       const signedUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
       
@@ -1085,15 +1102,145 @@ export async function registerRoutes(
         mimeType: correctMimeType,
         sizeBytes: size || 0,
         organizationId,
+        mediaType,
+        processingStatus,
       });
       
-      console.log(`Media created: id=${mediaItem.id}, filename=${filename}, path=${objectPath}, mimeType=${correctMimeType}`);
+      console.log(`Media created: id=${mediaItem.id}, filename=${filename}, path=${objectPath}, mimeType=${correctMimeType}, type=${mediaType}, status=${processingStatus}`);
       return res.status(201).json(mediaItem);
     } catch (error) {
       console.error("Confirm media error:", error);
       return res.status(500).json({ message: "Failed to confirm upload" });
     }
   });
+
+  // Process document (PDF/PPT) - converts to images
+  app.post("/api/media/:id/process", canManageContent, async (req, res) => {
+    const mediaId = parseInt(req.params.id);
+    const organizationId = req.session.organizationId;
+    
+    if (isNaN(mediaId)) {
+      return res.status(400).json({ message: "Invalid media ID" });
+    }
+    
+    try {
+      const mediaItem = await storage.getMediaById(mediaId, organizationId);
+      if (!mediaItem) {
+        return res.status(404).json({ message: "Media not found" });
+      }
+      
+      if (mediaItem.mediaType !== "document") {
+        return res.status(400).json({ message: "Only documents can be processed" });
+      }
+      
+      if (mediaItem.processingStatus === "processing") {
+        return res.status(400).json({ message: "Document is already being processed" });
+      }
+      
+      if (mediaItem.processingStatus === "ready") {
+        return res.json({ message: "Document already processed", mediaItem });
+      }
+      
+      // Update status to processing
+      await storage.updateMedia(mediaId, { processingStatus: "processing" });
+      
+      // Start processing in background (don't await)
+      processDocumentInBackground(mediaItem, organizationId).catch(err => {
+        console.error(`Background document processing failed for media ${mediaId}:`, err);
+      });
+      
+      return res.json({ message: "Document processing started", mediaId });
+    } catch (error) {
+      console.error("Process document error:", error);
+      return res.status(500).json({ message: "Failed to start document processing" });
+    }
+  });
+  
+  // Background document processing function
+  async function processDocumentInBackground(mediaItem: any, organizationId: number | null) {
+    const tempDir = os.tmpdir();
+    const tempFile = path.join(tempDir, `doc-${nanoid()}-${path.basename(mediaItem.filenameOriginal)}`);
+    
+    try {
+      console.log(`Processing document: ${mediaItem.filenameOriginal} (ID: ${mediaItem.id})`);
+      
+      // Download file from storage
+      const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
+      const [exists] = await file.exists();
+      if (!exists) {
+        throw new Error("File not found in storage");
+      }
+      
+      // Download to temp file
+      await new Promise<void>((resolve, reject) => {
+        const writeStream = fs.createWriteStream(tempFile);
+        file.createReadStream()
+          .on("error", reject)
+          .pipe(writeStream)
+          .on("finish", resolve)
+          .on("error", reject);
+      });
+      
+      // Convert document to images
+      const result = await convertDocumentToImages(tempFile, mediaItem.mimeType);
+      
+      if (!result.success) {
+        await storage.updateMedia(mediaItem.id, { 
+          processingStatus: "failed",
+          processingError: result.error || "Conversion failed",
+        });
+        return;
+      }
+      
+      // Upload each slide as a separate media item
+      const baseDir = path.dirname(mediaItem.objectPath);
+      const docId = nanoid(8);
+      
+      for (const slide of result.slides) {
+        const slideObjectPath = `${baseDir}/slides/${docId}/slide-${String(slide.index + 1).padStart(3, "0")}.png`;
+        
+        // Upload slide image to object storage
+        const slideFile = await objectStorageService.getObjectEntityFile(slideObjectPath);
+        await slideFile.save(slide.buffer, { contentType: "image/png" });
+        
+        // Get signed URL for the slide
+        const slideUrl = await objectStorageService.getSignedReadUrl(slideObjectPath, 86400);
+        
+        // Create media record for the slide
+        await storage.createMedia({
+          filenameOriginal: slide.filename,
+          objectPath: slideObjectPath,
+          url: slideUrl,
+          mimeType: "image/png",
+          sizeBytes: slide.buffer.length,
+          organizationId,
+          mediaType: "image",
+          processingStatus: "ready",
+          parentMediaId: mediaItem.id,
+          slideIndex: slide.index,
+        });
+      }
+      
+      // Update parent document as ready
+      await storage.updateMedia(mediaItem.id, { 
+        processingStatus: "ready",
+        slideCount: result.slideCount,
+      });
+      
+      console.log(`Document processed successfully: ${mediaItem.filenameOriginal} - ${result.slideCount} slides`);
+    } catch (error: any) {
+      console.error(`Document processing error for ${mediaItem.id}:`, error);
+      await storage.updateMedia(mediaItem.id, { 
+        processingStatus: "failed",
+        processingError: error.message || "Processing failed",
+      });
+    } finally {
+      // Clean up temp file
+      if (fs.existsSync(tempFile)) {
+        try { fs.unlinkSync(tempFile); } catch {}
+      }
+    }
+  }
 
   // Schema for codec check
   const codecCheckSchema = z.object({

@@ -63,7 +63,10 @@ export interface IStorage {
   
   getAllMedia(organizationId?: number | null): Promise<Media[]>;
   getMedia(id: number): Promise<Media | undefined>;
+  getMediaById(id: number, organizationId?: number | null): Promise<Media | undefined>;
+  getMediaSlides(parentMediaId: number): Promise<Media[]>;
   createMedia(media: InsertMedia): Promise<Media>;
+  updateMedia(id: number, updates: Partial<Media>): Promise<Media | undefined>;
   deleteMedia(id: number): Promise<void>;
   
   getScreenMedia(screenId: number): Promise<(Media & { orderIndex: number })[]>;
@@ -396,6 +399,31 @@ export class DatabaseStorage implements IStorage {
   async deleteMedia(id: number): Promise<void> {
     await db.delete(screenMedia).where(eq(screenMedia.mediaId, id));
     await db.delete(media).where(eq(media.id, id));
+  }
+
+  async getMediaById(id: number, organizationId?: number | null): Promise<Media | undefined> {
+    if (organizationId !== undefined && organizationId !== null) {
+      const [item] = await db.select().from(media).where(
+        and(eq(media.id, id), eq(media.organizationId, organizationId))
+      );
+      return item;
+    }
+    const [item] = await db.select().from(media).where(eq(media.id, id));
+    return item;
+  }
+
+  async getMediaSlides(parentMediaId: number): Promise<Media[]> {
+    return db.select().from(media)
+      .where(eq(media.parentMediaId, parentMediaId))
+      .orderBy(media.slideIndex);
+  }
+
+  async updateMedia(id: number, updates: Partial<Media>): Promise<Media | undefined> {
+    const [updated] = await db.update(media)
+      .set(updates)
+      .where(eq(media.id, id))
+      .returning();
+    return updated;
   }
 
   async getScreenMedia(screenId: number): Promise<MediaWithSchedule[]> {
