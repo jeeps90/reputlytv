@@ -3120,7 +3120,7 @@ export async function registerRoutes(
 
         // Check if adding a new screen would exceed the limit (only when auto-creating)
         if (!screenId) {
-          const currentScreens = await storage.getScreensByOrganization(organizationId);
+          const currentScreens = await storage.getAllScreens(organizationId);
           if (currentScreens.length >= (org.screenLimit || 0)) {
             return res.status(403).json({
               message: "Screen limit reached",
@@ -3157,7 +3157,7 @@ export async function registerRoutes(
         }
       } else {
         // Auto-create a new screen for this device
-        const existingScreens = await storage.getScreensByOrganization(organizationId);
+        const existingScreens = await storage.getAllScreens(organizationId);
         const screenNumber = existingScreens.length + 1;
         const screenName = `Screen ${screenNumber}`;
         
@@ -3165,7 +3165,6 @@ export async function registerRoutes(
           name: screenName,
           description: `Auto-created screen for device ${pairing.deviceId}`,
           organizationId,
-          isActive: true,
         });
         targetScreenId = screen.id;
       }
@@ -3276,13 +3275,11 @@ export async function registerRoutes(
       const userId = req.session.userId;
       const organizationId = req.session.organizationId;
       
-      let tickets;
+      let tickets: Awaited<ReturnType<typeof storage.getSupportTicketsByOrganization>> = [];
       if (organizationId) {
         tickets = await storage.getSupportTicketsByOrganization(organizationId);
       } else if (userId) {
         tickets = await storage.getSupportTicketsByUser(userId);
-      } else {
-        tickets = [];
       }
       
       return res.json(tickets);
