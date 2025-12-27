@@ -237,6 +237,10 @@ export async function registerRoutes(
     app.set("trust proxy", 1);
   }
   
+  // Get custom domain for cookie sharing across subdomains (e.g., tv.reputli.ai and reputli.ai)
+  const customDomain = process.env.CUSTOM_DOMAIN;
+  const cookieDomain = isProduction && customDomain ? `.${customDomain}` : undefined;
+  
   app.use(
     session({
       secret: process.env.SESSION_SECRET || "reputly-display-secret-key-change-me",
@@ -248,6 +252,7 @@ export async function registerRoutes(
         httpOnly: true,
         maxAge: 24 * 60 * 60 * 1000,
         sameSite: isProduction ? "none" : "lax",
+        domain: cookieDomain,
       },
     })
   );
@@ -3091,11 +3096,39 @@ export async function registerRoutes(
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Pairing code is required" });
       }
-      if (!screenId || typeof screenId !== "number") {
-        return res.status(400).json({ message: "Screen ID is required" });
-      }
       if (!organizationId) {
         return res.status(400).json({ message: "Organization context required" });
+      }
+
+      // Check subscription status and screen quota before allowing pairing
+      const org = await storage.getOrganization(organizationId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+
+      // Default organization (admin) is exempt from subscription requirements
+      const isDefaultOrg = org.name === "Default Organization";
+      if (!isDefaultOrg) {
+        const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+        if (!isActive) {
+          return res.status(403).json({ 
+            message: "Active subscription required",
+            error: "subscription_required",
+            detail: "You need an active subscription to pair devices. Please subscribe first."
+          });
+        }
+
+        // Check if adding a new screen would exceed the limit (only when auto-creating)
+        if (!screenId) {
+          const currentScreens = await storage.getScreensByOrganization(organizationId);
+          if (currentScreens.length >= (org.screenLimit || 0)) {
+            return res.status(403).json({
+              message: "Screen limit reached",
+              error: "screen_limit_reached", 
+              detail: `You have ${currentScreens.length} screens and your plan allows ${org.screenLimit}. Please upgrade to add more screens.`
+            });
+          }
+        }
       }
 
       // Find the pairing code
@@ -3113,16 +3146,34 @@ export async function registerRoutes(
         return res.status(400).json({ message: "This pairing code has expired" });
       }
 
-      // Verify the screen belongs to the user's organization
-      const screen = await storage.getScreen(screenId);
-      if (!screen || screen.organizationId !== organizationId) {
-        return res.status(403).json({ message: "Screen not found or access denied" });
+      let targetScreenId = screenId;
+      let screen;
+
+      if (screenId) {
+        // Verify the screen belongs to the user's organization
+        screen = await storage.getScreen(screenId);
+        if (!screen || screen.organizationId !== organizationId) {
+          return res.status(403).json({ message: "Screen not found or access denied" });
+        }
+      } else {
+        // Auto-create a new screen for this device
+        const existingScreens = await storage.getScreensByOrganization(organizationId);
+        const screenNumber = existingScreens.length + 1;
+        const screenName = `Screen ${screenNumber}`;
+        
+        screen = await storage.createScreen({
+          name: screenName,
+          description: `Auto-created screen for device ${pairing.deviceId}`,
+          organizationId,
+          isActive: true,
+        });
+        targetScreenId = screen.id;
       }
 
       // Update the pairing code to paired status
       await storage.updateDevicePairingCode(pairing.id, {
         status: "paired",
-        screenId,
+        screenId: targetScreenId,
         organizationId,
         userId,
         pairedAt: new Date(),
@@ -3130,6 +3181,7 @@ export async function registerRoutes(
 
       return res.json({
         success: true,
+        screenId: targetScreenId,
         deviceId: pairing.deviceId,
       });
     } catch (error) {

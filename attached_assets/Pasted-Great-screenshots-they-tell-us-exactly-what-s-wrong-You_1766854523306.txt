@@ -1,0 +1,241 @@
+Great screenshots — they tell us exactly what’s wrong.
+You’re very close now. There are two separate, fixable issues here:
+
+⸻
+
+ISSUE A — Stripe LIVE checkout is failing (401 + 500)
+
+From your console:
+	•	401 on /api/auth/me and /api/auth/login
+	•	500 on /api/subscription/checkout
+
+This tells us the root cause is auth/session, not Stripe itself.
+
+Stripe is failing because the backend cannot reliably identify the user in live.
+
+⸻
+
+🔍 Root cause (very clear now)
+
+What’s happening
+	1.	User is logged in on the frontend
+	2.	Frontend calls /api/subscription/checkout
+	3.	Backend tries to:
+	•	read the logged-in user
+	•	create a Stripe checkout session for that user
+	4.	❌ Backend cannot authenticate the user → session missing / invalid
+	5.	Stripe checkout creation fails → generic error shown
+
+That’s why you see:
+	•	401 on auth endpoints
+	•	followed by 500 on checkout
+
+So this is NOT:
+	•	a Stripe price issue
+	•	a Stripe key issue (yet)
+
+It’s an auth propagation issue in LIVE.
+
+⸻
+
+✅ FIX A — Fix auth/session in LIVE before Stripe is called
+
+You must do ALL of these
+
+1️⃣ Confirm cookies/session are sent in LIVE
+If you’re using cookies (very likely):
+	•	Domain mismatch breaks auth
+e.g.
+	•	App: tv.reputli.ai
+	•	API: reputli.ai
+
+Cookies set on reputli.ai will NOT be sent to tv.reputli.ai unless configured correctly.
+
+⸻
+
+✅ Correct solution (recommended)
+
+Use a shared parent domain cookie
+
+Your auth cookie must be set as:
+
+Domain=.reputli.ai
+
+Not:
+
+Domain=tv.reputli.ai
+Domain=reputli.ai (without dot)
+
+This allows:
+	•	tv.reputli.ai
+	•	reputli.ai
+	•	api.reputli.ai
+
+to all share the session.
+
+⸻
+
+2️⃣ Ensure credentials are sent on fetch
+Frontend API calls must include credentials:
+
+fetch("/api/subscription/checkout", {
+  method: "POST",
+  credentials: "include",
+})
+
+If this is missing → user appears logged out to backend.
+
+⸻
+
+3️⃣ Improve backend error logging (temporary)
+In /api/subscription/checkout, log:
+
+if (!user) {
+  console.error("Checkout attempted without authenticated user")
+  return res.status(401).json({ error: "Not authenticated" })
+}
+
+Right now you’re swallowing the real error and showing a generic one.
+
+⸻
+
+🧠 Why this only happens in LIVE
+
+Because in dev:
+	•	same domain
+	•	same origin
+	•	cookies “just work”
+
+In live:
+	•	subdomain split (tv. vs root)
+	•	cookies silently dropped
+	•	auth fails invisibly
+
+This is the most common SaaS live-launch bug.
+
+⸻
+
+🔧 Replit Agent command — Stripe/auth fix
+
+Fix LIVE auth/session issues causing Stripe checkout to fail.
+
+Tasks:
+1. Ensure auth cookies are set with Domain=.reputli.ai
+2. Ensure frontend API calls include credentials: "include"
+3. In /api/subscription/checkout, explicitly check for authenticated user
+4. Return 401 if user is missing instead of generic 500
+5. Log the real error for debugging
+
+Goal:
+- /api/auth/me returns 200 in live
+- /api/subscription/checkout succeeds
+- Stripe checkout opens correctly
+
+
+⸻
+
+ISSUE B — Pair TV page should be gated by subscription / quota
+
+You’re 100% right on this.
+
+Right now:
+	•	Anyone logged in can access /pair
+	•	Even with 0 screens
+	•	Even before subscribing
+
+That’s a business logic bug, not UX.
+
+⸻
+
+✅ FIX B — Gate pairing by screen quota
+
+Correct rule (recommended)
+
+A user can access /pair ONLY IF:
+	•	They have an active subscription OR
+	•	They have remaining screen quota (screens_remaining > 0)
+
+⸻
+
+Backend rule (must exist)
+
+Before allowing pairing:
+
+if (!user.subscriptionActive && user.screenQuota <= 0) {
+  return res.status(403).json({
+    error: "No active subscription or available screens"
+  })
+}
+
+
+⸻
+
+Frontend behaviour
+
+If backend returns 403:
+Show a clear blocking state, not the form.
+
+⸻
+
+✅ What the /pair page should show instead
+
+Title
+
+Subscription required
+
+Message
+
+You don’t currently have any available screens.
+Please subscribe or add screens to continue.
+
+CTA
+	•	Subscribe now
+	•	Button → /subscription
+
+⸻
+
+🔧 Replit Agent command — Pairing gate
+
+Restrict access to the /pair page based on subscription or screen quota.
+
+Tasks:
+1. On page load, check user's subscription status and screen quota
+2. If user has no active subscription AND no available screens:
+   - Do not show pairing form
+   - Show a message explaining subscription is required
+   - Provide a button linking to /subscription
+3. Ensure backend also enforces this rule (not frontend-only)
+
+Goal:
+- Users cannot pair TVs without paying
+- Clear guidance on what to do next
+
+
+⸻
+
+✅ What “DONE” Looks Like (final sanity check)
+
+After fixes:
+
+✔ /api/auth/me → 200 in LIVE
+✔ Stripe checkout opens normally
+✔ /pair shows form only for subscribed users
+✔ Unsubscribed users see a paywall message
+✔ TV pairing feels intentional and premium
+
+⸻
+
+Priority Order (do this exactly)
+
+1️⃣ Fix auth cookie domain + credentials (this unlocks Stripe)
+2️⃣ Gate pairing by subscription/quota
+3️⃣ Retest full flow end-to-end
+
+⸻
+
+If you want, next I can:
+	•	Review your actual auth cookie config
+	•	Help you design the subscription → pairing funnel cleanly
+	•	Decide whether pairing should create a screen or just link one
+
+You’re at the critical commercial wiring stage — not far now.

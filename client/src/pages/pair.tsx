@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
-import { Tv, CheckCircle2, AlertCircle, Loader2, Link2 } from "lucide-react";
+import { useLocation, Link } from "wouter";
+import { Tv, CheckCircle2, AlertCircle, Loader2, Link2, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -15,6 +15,12 @@ interface PairResponse {
   success: boolean;
   screenId: number;
   deviceId: string;
+}
+
+interface SubscriptionStatus {
+  status: string;
+  screenLimit: number;
+  currentScreenCount: number;
 }
 
 export default function PairPage() {
@@ -28,6 +34,15 @@ export default function PairPage() {
   const { data: screens, isLoading: screensLoading } = useQuery<Screen[]>({
     queryKey: ["/api/screens"],
   });
+
+  const { data: subscription, isLoading: subscriptionLoading } = useQuery<SubscriptionStatus>({
+    queryKey: ["/api/subscription/status"],
+  });
+
+  // Check if user can pair (has active subscription and available screens)
+  const isSubscriptionActive = subscription?.status === 'active' || subscription?.status === 'trialing';
+  const hasAvailableScreens = (subscription?.screenLimit || 0) > (screens?.length || 0);
+  const canPair = isSubscriptionActive && (hasAvailableScreens || (screens && screens.length > 0));
 
   const pairMutation = useMutation({
     mutationFn: async (data: { code: string; screenId?: number }) => {
@@ -74,6 +89,95 @@ export default function PairPage() {
     const cleaned = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     return cleaned.slice(0, 6);
   };
+
+  // Loading state
+  if (screensLoading || subscriptionLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-8 pb-6">
+            <div className="text-center space-y-4">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-muted-foreground" />
+              <p className="text-muted-foreground">Loading...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Paywall - no subscription
+  if (!isSubscriptionActive) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center pb-2">
+            <div className="w-14 h-14 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-3">
+              <CreditCard className="w-7 h-7 text-amber-600" />
+            </div>
+            <CardTitle className="text-2xl">Subscription Required</CardTitle>
+            <CardDescription>
+              You need an active subscription to pair TV devices
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-center space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Subscribe to start displaying content on your TVs. Each subscription includes screen slots for your devices.
+            </p>
+          </CardContent>
+          <CardFooter className="flex flex-col gap-2">
+            <Link href="/subscription" className="w-full">
+              <Button className="w-full" data-testid="button-subscribe">
+                <CreditCard className="w-4 h-4 mr-2" />
+                Subscribe Now
+              </Button>
+            </Link>
+            <Link href="/screens" className="w-full">
+              <Button variant="outline" className="w-full" data-testid="button-back-screens">
+                Back to Screens
+              </Button>
+            </Link>
+          </CardFooter>
+        </Card>
+      </div>
+    );
+  }
+
+  // Paywall - no available screens
+  if (!hasAvailableScreens && (!screens || screens.length === 0)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center pb-2">
+            <div className="w-14 h-14 rounded-xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mx-auto mb-3">
+              <Tv className="w-7 h-7 text-amber-600" />
+            </div>
+            <CardTitle className="text-2xl">Screen Limit Reached</CardTitle>
+            <CardDescription>
+              You've used all your available screen slots
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-center space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Your plan includes {subscription?.screenLimit || 0} screens and you're currently using all of them. Add more screens to your subscription to pair additional TVs.
+            </p>
+          </CardContent>
+          <CardFooter className="flex flex-col gap-2">
+            <Link href="/subscription" className="w-full">
+              <Button className="w-full" data-testid="button-add-screens">
+                Add More Screens
+              </Button>
+            </Link>
+            <Link href="/screens" className="w-full">
+              <Button variant="outline" className="w-full" data-testid="button-back-screens">
+                Back to Screens
+              </Button>
+            </Link>
+          </CardFooter>
+        </Card>
+      </div>
+    );
+  }
 
   if (isPaired) {
     return (
