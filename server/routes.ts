@@ -2184,8 +2184,8 @@ export async function registerRoutes(
     }
   });
 
-  // APK upload endpoint
-  app.post("/api/upload-apk", isAuthenticated, apkUpload.single("apk"), (req, res) => {
+  // APK upload endpoint (admin only)
+  app.post("/api/upload-apk", isAdmin, apkUpload.single("apk"), (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ success: false, error: "No APK file uploaded" });
@@ -2203,8 +2203,8 @@ export async function registerRoutes(
     }
   });
 
-  // APK delete endpoint
-  app.delete("/api/reputly-tv/delete", isAuthenticated, (req, res) => {
+  // APK delete endpoint (admin only)
+  app.delete("/api/reputly-tv/delete", isAdmin, (req, res) => {
     try {
       const apkPath = path.join(process.cwd(), "public", "downloads", "reputly-tv.apk");
       
