@@ -3073,8 +3073,15 @@ export async function registerRoutes(
         if (screen) {
           return res.json({
             status: "paired",
-            screenToken: screen.token,
-            screenName: screen.name,
+            screen: {
+              id: screen.id,
+              name: screen.name,
+              token: screen.token,
+              organizationId: screen.organizationId,
+              isActive: screen.isActive,
+              rotation: screen.rotation,
+            },
+            message: null,
           });
         }
       }
