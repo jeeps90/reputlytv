@@ -1157,7 +1157,7 @@ export async function registerRoutes(
   });
   
   // Background document processing function
-  async function processDocumentInBackground(mediaItem: any, organizationId: number | null) {
+  async function processDocumentInBackground(mediaItem: any, organizationId: number | null | undefined) {
     const tempDir = os.tmpdir();
     const tempFile = path.join(tempDir, `doc-${nanoid()}-${path.basename(mediaItem.filenameOriginal)}`);
     

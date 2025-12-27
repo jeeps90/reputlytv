@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import type { ReactNode } from "react";
-import { Upload, X, CheckCircle, AlertCircle, Loader2, FileVideo, FileImage, File, RefreshCw, AlertTriangle } from "lucide-react";
+import { Upload, X, CheckCircle, AlertCircle, Loader2, FileVideo, FileImage, File, RefreshCw, AlertTriangle, FileText, Presentation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
@@ -48,6 +48,9 @@ function formatBytes(bytes: number): string {
 function getFileIcon(mimeType: string) {
   if (mimeType.startsWith("video/")) return FileVideo;
   if (mimeType.startsWith("image/")) return FileImage;
+  if (mimeType === "application/pdf") return FileText;
+  if (mimeType === "application/vnd.ms-powerpoint" || 
+      mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation") return Presentation;
   return File;
 }
 
@@ -108,10 +111,35 @@ async function convertVideo(objectPath: string, filename: string): Promise<Media
   return result.media;
 }
 
+async function processDocument(mediaId: number): Promise<void> {
+  const response = await fetch(`/api/media/${mediaId}/process`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.message || "Failed to process document");
+  }
+}
+
+function isDocumentType(mimeType: string): boolean {
+  return mimeType === "application/pdf" || 
+         mimeType === "application/vnd.ms-powerpoint" || 
+         mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+}
+
 export function FileUploader({
   maxNumberOfFiles = 10,
   maxFileSize = 104857600,
-  allowedFileTypes = ["image/png", "image/jpeg", "image/jpg", "video/mp4"],
+  allowedFileTypes = [
+    "image/png", 
+    "image/jpeg", 
+    "image/jpg", 
+    "video/mp4",
+    "application/pdf",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  ],
   onComplete,
   buttonClassName,
   children,
@@ -235,6 +263,15 @@ export function FileUploader({
           mimeType: fileItem.file.type,
           size: fileItem.file.size,
         });
+
+        // Auto-trigger processing for documents (PDF/PPT)
+        if (isDocumentType(fileItem.file.type) && mediaResult.id) {
+          try {
+            await processDocument(mediaResult.id);
+          } catch (processError) {
+            console.warn("Auto-processing failed, document will need manual processing:", processError);
+          }
+        }
 
         setFiles(prev => prev.map((f, idx) => 
           idx === i ? { ...f, status: "success" as const, progress: 100, media: mediaResult, objectPath } : f
@@ -420,7 +457,7 @@ export function FileUploader({
                 Drop files here or click to browse
               </p>
               <p className="text-xs text-muted-foreground mt-2">
-                Supported: MP4, PNG, JPG (max {formatBytes(maxFileSize)})
+                Supported: MP4, PNG, JPG, PDF, PPT, PPTX (max {formatBytes(maxFileSize)})
               </p>
             </div>
 
