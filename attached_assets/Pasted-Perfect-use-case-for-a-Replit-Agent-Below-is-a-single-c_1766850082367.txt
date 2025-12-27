@@ -1,0 +1,66 @@
+Perfect use-case for a Replit Agent 👍
+Below is a single, clear command you can paste directly into your Replit Agent. It tells the agent exactly what to fix and how, without ambiguity.
+
+⸻
+
+✅ Replit Agent Command (Copy–Paste)
+
+Fix the Room + KSP build error related to PlaylistItemWithMedia mapping.
+
+Tasks:
+1. Open `android/app/src/main/java/ai/reputly/tv/data/Entities.kt`
+   - Locate `PlaylistItemWithMedia`
+   - Update it to use Room embeddings:
+     - Annotate `playlistItem` with `@Embedded`
+     - Annotate `media` with `@Embedded(prefix = "media_")`
+
+   Expected structure:
+   data class PlaylistItemWithMedia(
+       @Embedded val playlistItem: PlaylistItem,
+       @Embedded(prefix = "media_") val media: Media
+   )
+
+2. Open `android/app/src/main/java/ai/reputly/tv/data/Daos.kt`
+   - Find the DAO method returning `List<PlaylistItemWithMedia>`
+   - Update the SQL query so that:
+     - PlaylistItem columns are selected normally
+     - Media columns are aliased with `AS media_<fieldName>`
+     - Avoid duplicate column names like `id`
+
+   Example:
+   m.id AS media_id,
+   m.remoteId AS media_remoteId,
+   m.filenameOriginal AS media_filenameOriginal
+   etc.
+
+3. Ensure the query matches ALL fields in PlaylistItem and Media.
+4. Do NOT remove non-null fields.
+5. Optionally add `@RewriteQueriesToDropUnusedColumns` if warnings remain.
+6. Run a Gradle sync / rebuild to confirm the KSP error is resolved.
+
+Goal:
+- Android build must pass
+- No Room cursor mapping or KSP errors
+- PlaylistItemWithMedia correctly maps JOIN results
+
+
+⸻
+
+✅ Why This Works Well With Replit Agent
+	•	Very explicit (no guessing)
+	•	Tells it where, what, and why
+	•	Uses known Room patterns
+	•	Prevents it from “simplifying” the model incorrectly
+	•	Safe for offline-first TV app architecture
+
+⸻
+
+After the Agent Finishes
+
+If the build still fails, ask the agent:
+
+Paste the final PlaylistItemWithMedia, PlaylistItem, Media entities and the DAO query you modified.
+
+I’ll do a manual correctness check in seconds.
+
+You’re very close — this is a clean, solvable issue, not architectural debt.

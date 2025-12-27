@@ -117,7 +117,23 @@ interface PlaylistItemDao {
     
     @Transaction
     @Query("""
-        SELECT pi.*, m.* FROM playlist_items pi
+        SELECT 
+            pi.id, pi.screenId, pi.mediaLocalId, pi.mediaRemoteId, pi.orderIndex,
+            pi.displayDuration, pi.isScheduled, pi.scheduleStartTime, pi.scheduleEndTime, pi.scheduleDays,
+            m.id AS media_id,
+            m.remoteId AS media_remoteId,
+            m.filenameOriginal AS media_filenameOriginal,
+            m.mimeType AS media_mimeType,
+            m.sizeBytes AS media_sizeBytes,
+            m.checksum AS media_checksum,
+            m.localPath AS media_localPath,
+            m.downloadStatus AS media_downloadStatus,
+            m.downloadProgress AS media_downloadProgress,
+            m.lastUsedAt AS media_lastUsedAt,
+            m.createdAt AS media_createdAt,
+            m.isProtected AS media_isProtected,
+            m.isDefaultAsset AS media_isDefaultAsset
+        FROM playlist_items pi
         INNER JOIN media m ON pi.mediaLocalId = m.id
         WHERE pi.screenId = :screenId
         AND m.downloadStatus = 'complete'

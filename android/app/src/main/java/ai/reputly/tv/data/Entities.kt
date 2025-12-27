@@ -1,5 +1,6 @@
 package ai.reputly.tv.data
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -121,8 +122,8 @@ data class LocalScheduleRule(
 )
 
 data class PlaylistItemWithMedia(
-    val playlistItem: LocalPlaylistItem,
-    val media: LocalMedia
+    @Embedded val playlistItem: LocalPlaylistItem,
+    @Embedded(prefix = "media_") val media: LocalMedia
 )
 
 @Entity(
