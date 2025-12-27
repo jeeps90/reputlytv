@@ -1,0 +1,142 @@
+Perfect — below is a clean, copy-pasteable dev task you can give directly to your Replit agent / Android developer.
+It’s written clearly, scoped tightly, and avoids over-engineering.
+
+⸻
+
+📌 DEV TASK: Fix stale content issue (authoritative re-sync)
+
+Goal
+
+Ensure that when internet is available, the Android TV app always displays the latest playlist and media from the server, and removes deleted content.
+Offline playback must continue to work exactly as it does now.
+
+⸻
+
+Problem Summary
+
+Current behaviour:
+	•	App plays cached media correctly when offline ✅
+	•	When Wi-Fi is restored and content has changed on the server, the app continues playing old deleted content ❌
+
+Cause:
+	•	The app does not perform a forced authoritative re-sync on:
+	•	App launch
+	•	Network reconnection
+	•	Cached media is not being aggressively cleaned up
+
+⸻
+
+Required Behaviour (Source of Truth)
+	•	Server is always authoritative when internet is available
+	•	Local cache is only trusted when offline
+
+⸻
+
+✅ Required Fixes (MVP – no over-engineering)
+
+1️⃣ Force sync on app launch
+
+On every app start if internet is available:
+	•	Fetch latest screen configuration from backend:
+	•	Screen ID
+	•	Playlist ID
+	•	Playlist version OR updatedAt timestamp
+	•	List of media items (mediaId + URL + type)
+	•	Compare server playlist version with locally stored version
+	•	If different:
+	•	Replace local playlist
+	•	Trigger full reconciliation (see cleanup below)
+
+⚠️ App must not block playback while syncing
+→ Continue playing cached content until new content is ready, then switch.
+
+⸻
+
+2️⃣ Force sync on network reconnection
+
+Add a network connectivity listener:
+
+When network state changes from:
+
+OFFLINE → ONLINE
+
+Immediately:
+	•	Trigger the same sync logic as app launch
+	•	Do not wait for background sync interval
+
+⸻
+
+3️⃣ Implement authoritative media cleanup
+
+During sync:
+	•	Build a list of mediaIds currently assigned by server
+	•	Compare against locally cached media
+	•	Delete any cached media files not present in the server response
+
+This is critical — old media must never survive a successful sync.
+
+⸻
+
+4️⃣ Playlist versioning (simple approach)
+
+Backend should return one of:
+	•	playlistVersion (integer), or
+	•	updatedAt timestamp
+
+Device logic:
+	•	If version/timestamp differs → full playlist refresh
+	•	If identical → do nothing
+
+Do not diff individual files unless version changed.
+
+⸻
+
+5️⃣ Storage rules (keep simple)
+	•	Cached media remains playable when offline
+	•	Cleanup only runs:
+	•	After successful server fetch
+	•	When internet is available
+
+⸻
+
+❌ Explicitly NOT required
+	•	No UI changes
+	•	No manual “Refresh” button
+	•	No blocking loading screens
+	•	No complex checksum hashing
+	•	No per-file diffing logic
+
+⸻
+
+🧪 Acceptance Criteria (must pass)
+
+Reproduce this exact scenario:
+	1.	Launch app → plays content
+	2.	Turn Wi-Fi off
+	3.	Delete playlist content in dashboard
+	4.	Add new content
+	5.	Turn Wi-Fi on
+	6.	Restart app OR wait for reconnect trigger
+
+✅ Result:
+	•	Old content is removed
+	•	New content downloads
+	•	Playback updates automatically
+
+⸻
+
+📌 Notes
+	•	Existing offline-first behaviour must remain untouched
+	•	This task is sync logic only
+	•	If useful, store:
+	•	lastSuccessfulSyncAt
+	•	playlistVersion locally (Room/SQLite)
+
+⸻
+
+If you want, next I can:
+	•	Convert this into a GitHub issue / Jira ticket
+	•	Add a debug overlay spec (“Last sync: X mins ago”)
+	•	Write a Phase-2 enhancement version (manual force-sync + remote disable)
+
+Just say the word.

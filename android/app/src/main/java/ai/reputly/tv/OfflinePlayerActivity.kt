@@ -30,6 +30,7 @@ import ai.reputly.tv.data.*
 import ai.reputly.tv.sync.DeviceSyncRepository
 import ai.reputly.tv.sync.HeartbeatRequest
 import ai.reputly.tv.sync.MediaSyncWorker
+import ai.reputly.tv.sync.NetworkConnectivityMonitor
 import ai.reputly.tv.sync.StorageCleanup
 import kotlinx.coroutines.*
 import java.io.File
@@ -76,6 +77,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     private var exoPlayer: ExoPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var kioskManager: KioskManager? = null
+    private var networkConnectivityMonitor: NetworkConnectivityMonitor? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -145,6 +147,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             storageCleanup.ensureDefaultAssetExists()
             cleanupOldErrors()
         }
+
+        networkConnectivityMonitor = NetworkConnectivityMonitor(this).apply {
+            start()
+        }
+        Log.d(TAG, "NetworkConnectivityMonitor started")
 
         MediaSyncWorker.enqueueOneTimeSync(this)
         MediaSyncWorker.enqueuePeriodicSync(this)
@@ -1078,6 +1085,10 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         handler.removeCallbacks(playlistRefreshRunnable)
         handler.removeCallbacks(scheduleCheckRunnable)
         cancelVideoStartTimeout()
+
+        networkConnectivityMonitor?.stop()
+        networkConnectivityMonitor = null
+        Log.d(TAG, "NetworkConnectivityMonitor stopped")
 
         exoPlayer?.release()
         exoPlayer = null

@@ -23,7 +23,7 @@ class MediaSyncWorker(
         private const val SYNC_INTERVAL_MINUTES = 15L
         
         fun enqueueOneTimeSync(context: Context) {
-            Log.d(TAG, "Enqueueing one-time sync")
+            Log.d(TAG, "Enqueueing one-time sync with REPLACE policy")
             
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -41,7 +41,7 @@ class MediaSyncWorker(
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
                     WORK_NAME,
-                    ExistingWorkPolicy.KEEP,
+                    ExistingWorkPolicy.REPLACE,
                     workRequest
                 )
         }
@@ -115,6 +115,10 @@ class MediaSyncWorker(
             }
             
             val syncData = syncResponse.getOrNull()!!
+            
+            // Always run syncScreen to ensure authoritative cleanup happens
+            // The server is always authoritative when online - we must reconcile local state
+            Log.d(TAG, "Server fetch successful, performing authoritative sync with cleanup")
             val syncResult = repository.syncScreen(syncData)
             
             if (!syncResult.success) {

@@ -187,14 +187,50 @@ class DeviceSyncRepository(private val context: Context) {
             }
             db.scheduleRuleDao().upsertAll(scheduleRules)
             
+            val validMediaIds = syncResponse.playlist.map { it.mediaId }.toSet()
+            Log.d(TAG, "Valid media IDs from server: $validMediaIds")
+            
+            val allLocalMedia = db.mediaDao().getAll()
+            var deletedCount = 0
+            for (localMedia in allLocalMedia) {
+                if (localMedia.isProtected || localMedia.isDefaultAsset) {
+                    Log.d(TAG, "Skipping protected/default media: ${localMedia.remoteId}")
+                    continue
+                }
+                
+                if (localMedia.remoteId !in validMediaIds) {
+                    Log.d(TAG, "Authoritative cleanup: deleting stale media ${localMedia.remoteId} (${localMedia.filenameOriginal})")
+                    try {
+                        localMedia.localPath?.let { path ->
+                            val file = java.io.File(path)
+                            if (file.exists()) {
+                                file.delete()
+                                Log.d(TAG, "Deleted file: $path")
+                            }
+                        }
+                        db.mediaDao().delete(localMedia.id)
+                        deletedCount++
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to delete stale media ${localMedia.remoteId}: ${e.message}")
+                    }
+                }
+            }
+            if (deletedCount > 0) {
+                Log.d(TAG, "Authoritative cleanup completed: deleted $deletedCount stale media items")
+            }
+            
             syncResponse.cleanupInstructions?.let { cleanup ->
-                Log.d(TAG, "Running cleanup: ${cleanup.deleteMediaIds.size} items to delete")
+                Log.d(TAG, "Running additional server cleanup: ${cleanup.deleteMediaIds.size} items to delete")
                 storageCleanup.performCleanup(
                     deleteMediaIds = cleanup.deleteMediaIds,
                     maxStorageBytes = cleanup.maxStorageBytes,
                     retentionDays = cleanup.retentionDays
                 )
             }
+            
+            db.syncMetadataDao().upsert(
+                SyncMetadata(SyncMetadata.KEY_CONFIG_VERSION, syncResponse.configVersion.toString())
+            )
             
             updateSyncMetadata(SyncMetadata.STATUS_SUCCESS, null)
             
