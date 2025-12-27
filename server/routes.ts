@@ -310,10 +310,9 @@ export async function registerRoutes(
         slug,
       });
 
-      const hashedPassword = await bcrypt.hash(data.password, 10);
       const user = await storage.createUser({
         email: data.email,
-        password: hashedPassword,
+        password: data.password,
         name: data.name,
         role: "customer",
         organizationId: organization.id,
@@ -370,8 +369,8 @@ export async function registerRoutes(
           expiresAt,
         });
 
-        // Send password reset email (async, don't block response)
-        sendPasswordResetEmail(data.email, token).catch(err =>
+        // Send password reset email to the user's stored email (async, don't block response)
+        sendPasswordResetEmail(user.email, token).catch(err =>
           console.error('Failed to send password reset email:', err)
         );
       }
