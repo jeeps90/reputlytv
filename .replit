@@ -52,4 +52,4 @@ STRIPE_MONTHLY_PRICE_ID = "price_1ScT7wAwMaR8xkUGPmIpG4Cc"
 STRIPE_YEARLY_PRICE_ID = "price_1ScT7wAwMaR8xkUGUj45yiv7"
 
 [userenv.production]
-CUSTOM_DOMAIN = "reputli.ai"
+CUSTOM_DOMAIN = "reputly.ai"
