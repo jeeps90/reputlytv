@@ -63,7 +63,8 @@ const apkUpload = multer({
   },
 });
 
-const APK_OBJECT_PATH = "/objects/apps/reputly-tv.apk";
+// Use the same path structure as media uploads (under /objects/media/shared/)
+const APK_OBJECT_PATH = "/objects/media/shared/reputly-tv-app.apk";
 
 const objectStorageService = new ObjectStorageService();
 
