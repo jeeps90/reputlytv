@@ -2193,24 +2193,40 @@ export async function registerRoutes(
   });
 
   // APK upload endpoint (admin only) - uploads to object storage
-  app.post("/api/upload-apk", isAdmin, apkUpload.single("apk"), async (req, res) => {
+  app.post("/api/upload-apk", isAdmin, (req, res, next) => {
+    apkUpload.single("apk")(req, res, (err: any) => {
+      if (err) {
+        console.error("APK multer error:", err);
+        return res.status(400).json({ 
+          success: false, 
+          error: err.message || "File upload error" 
+        });
+      }
+      next();
+    });
+  }, async (req, res) => {
     try {
+      console.log("APK upload started, file:", req.file ? `${req.file.originalname} (${req.file.size} bytes)` : "none");
+      
       if (!req.file) {
+        console.error("APK upload: No file in request");
         return res.status(400).json({ success: false, error: "No APK file uploaded" });
       }
       
       // Calculate SHA256 checksum
       const crypto = await import("crypto");
       const sha256 = crypto.createHash("sha256").update(req.file.buffer).digest("hex");
+      console.log(`APK checksum calculated: ${sha256.substring(0, 16)}...`);
       
       // Upload to object storage
+      console.log(`Uploading APK to object storage: ${APK_OBJECT_PATH}`);
       await objectStorageService.uploadBuffer(
         APK_OBJECT_PATH, 
         req.file.buffer, 
         "application/vnd.android.package-archive"
       );
       
-      console.log(`APK uploaded to object storage: ${APK_OBJECT_PATH}, size: ${req.file.size}, sha256: ${sha256}`);
+      console.log(`APK uploaded successfully: ${APK_OBJECT_PATH}, size: ${req.file.size}, sha256: ${sha256}`);
       
       return res.json({
         success: true,
@@ -2219,9 +2235,13 @@ export async function registerRoutes(
         size: req.file.size,
         sha256,
       });
-    } catch (error) {
-      console.error("APK upload error:", error);
-      return res.status(500).json({ success: false, error: "Upload failed" });
+    } catch (error: any) {
+      console.error("APK upload error:", error?.message || error);
+      console.error("APK upload error stack:", error?.stack);
+      return res.status(500).json({ 
+        success: false, 
+        error: error?.message || "Upload failed" 
+      });
     }
   });
 

@@ -101,13 +101,23 @@ export default function ReputlyTvPage() {
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            reject(new Error("Upload failed"));
+            // Try to parse error message from response
+            let errorMsg = "Upload failed";
+            try {
+              const response = JSON.parse(xhr.responseText);
+              errorMsg = response.error || response.message || "Upload failed";
+            } catch (e) {
+              errorMsg = `Upload failed (status ${xhr.status})`;
+            }
+            reject(new Error(errorMsg));
           }
         });
         
-        xhr.addEventListener("error", () => reject(new Error("Upload failed")));
+        xhr.addEventListener("error", () => reject(new Error("Network error during upload")));
+        xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
         
         xhr.open("POST", "/api/upload-apk");
+        xhr.timeout = 300000; // 5 minute timeout for large files
         xhr.send(formData);
       });
       
@@ -117,10 +127,11 @@ export default function ReputlyTvPage() {
       });
       
       queryClient.invalidateQueries({ queryKey: ["/api/reputly-tv/info"] });
-    } catch (error) {
+    } catch (error: any) {
+      console.error("APK upload error:", error);
       toast({
         title: "Upload Failed",
-        description: "Failed to upload APK file. Please try again.",
+        description: error?.message || "Failed to upload APK file. Please try again.",
         variant: "destructive",
       });
     } finally {
