@@ -97,6 +97,33 @@ async function refreshMediaUrls<T extends { objectPath?: string | null; url?: st
   );
 }
 
+// Helper function to enrich media items with firstSlideUrl for documents
+async function enrichMediaWithFirstSlide<T extends { 
+  id: number; 
+  mediaType?: string | null; 
+  processingStatus?: string | null;
+}>(
+  mediaItems: T[]
+): Promise<(T & { firstSlideUrl?: string | null })[]> {
+  return Promise.all(
+    mediaItems.map(async (item) => {
+      if (item.mediaType === "document" && item.processingStatus === "ready") {
+        try {
+          const slides = await storage.getMediaSlides(item.id);
+          const firstSlide = slides.find(s => s.slideIndex === 0);
+          if (firstSlide && firstSlide.objectPath) {
+            const firstSlideUrl = await objectStorageService.getSignedReadUrl(firstSlide.objectPath, 3600);
+            return { ...item, firstSlideUrl };
+          }
+        } catch (err) {
+          console.error(`Failed to get first slide for media ${item.id}:`, err);
+        }
+      }
+      return { ...item, firstSlideUrl: null };
+    })
+  );
+}
+
 declare module "express-session" {
   interface SessionData {
     userId: number;
@@ -1033,7 +1060,8 @@ export async function registerRoutes(
       const organizationId = req.session.organizationId;
       const allMedia = await storage.getAllMedia(organizationId);
       const mediaWithFreshUrls = await refreshMediaUrls(allMedia);
-      return res.json(mediaWithFreshUrls);
+      const mediaWithFirstSlide = await enrichMediaWithFirstSlide(mediaWithFreshUrls);
+      return res.json(mediaWithFirstSlide);
     } catch (error) {
       console.error("Get media error:", error);
       return res.status(500).json({ message: "Internal server error" });
@@ -1441,6 +1469,46 @@ export async function registerRoutes(
       return res.status(204).send();
     } catch (error) {
       console.error("Delete media error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/media/:id", canManageContent, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      if (isNaN(id)) {
+        return res.status(400).json({ message: "Invalid media ID" });
+      }
+      
+      const mediaItem = await storage.getMedia(id);
+      if (!mediaItem) {
+        return res.status(404).json({ message: "Media not found" });
+      }
+      if (mediaItem.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      if (mediaItem.mediaType !== "document") {
+        return res.status(400).json({ message: "slideDuration can only be updated for documents" });
+      }
+      
+      const { slideDuration } = req.body;
+      
+      if (slideDuration === undefined) {
+        return res.status(400).json({ message: "slideDuration is required" });
+      }
+      
+      const duration = parseInt(slideDuration);
+      if (isNaN(duration) || duration < 5 || duration > 300) {
+        return res.status(400).json({ message: "slideDuration must be between 5 and 300 seconds" });
+      }
+      
+      const updated = await storage.updateMedia(id, { slideDuration: duration });
+      return res.json(updated);
+    } catch (error) {
+      console.error("Update media error:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   });

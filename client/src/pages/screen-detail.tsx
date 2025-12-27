@@ -4,7 +4,7 @@ import { useParams, Link } from "wouter";
 import { 
   ArrowLeft, Monitor, Copy, ExternalLink, Plus, Trash2, 
   GripVertical, Clock, ChevronUp, ChevronDown, Play, Image as ImageIcon,
-  Calendar, RotateCw, Settings
+  Calendar, RotateCw, Settings, FileText, Loader2
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,6 +20,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
@@ -641,19 +642,37 @@ function AddMediaDialog({
               {availableMedia.map((item) => {
                 const isSelected = selectedMedia.includes(item.id);
                 const isVideo = item.mimeType.startsWith("video/");
+                const isDocument = item.mediaType === "document";
+                const isProcessing = isDocument && item.processingStatus !== "ready";
+                const isDisabled = isProcessing;
                 
-                return (
+                const getProcessingMessage = () => {
+                  if (item.processingStatus === "pending") return "Document is queued for processing";
+                  if (item.processingStatus === "processing") return "Document is still processing";
+                  if (item.processingStatus === "failed") return "Document processing failed";
+                  return "";
+                };
+                
+                const mediaContent = (
                   <div
                     key={item.id}
-                    className={`relative aspect-video rounded-lg overflow-hidden cursor-pointer border-2 transition-all ${
-                      isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-transparent'
+                    className={`relative aspect-video rounded-lg overflow-hidden border-2 transition-all ${
+                      isDisabled 
+                        ? 'cursor-not-allowed opacity-60 border-transparent' 
+                        : 'cursor-pointer'
+                    } ${
+                      isSelected && !isDisabled ? 'border-primary ring-2 ring-primary/20' : 'border-transparent'
                     }`}
-                    onClick={() => toggleMedia(item.id)}
+                    onClick={() => !isDisabled && toggleMedia(item.id)}
                     data-testid={`media-select-${item.id}`}
                   >
                     {isVideo ? (
                       <div className="w-full h-full flex items-center justify-center bg-muted">
                         <Play className="w-8 h-8 text-muted-foreground" />
+                      </div>
+                    ) : isDocument ? (
+                      <div className="w-full h-full flex items-center justify-center bg-muted">
+                        <FileText className="w-8 h-8 text-muted-foreground" />
                       </div>
                     ) : (
                       <img
@@ -664,10 +683,19 @@ function AddMediaDialog({
                     )}
                     <div className="absolute top-2 left-2">
                       <Checkbox
-                        checked={isSelected}
+                        checked={isSelected && !isDisabled}
+                        disabled={isDisabled}
                         className="bg-background/80"
                       />
                     </div>
+                    {isProcessing && (
+                      <div className="absolute top-2 right-2">
+                        <Badge variant="secondary" className="text-xs gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          {item.processingStatus === "failed" ? "Failed" : "Processing"}
+                        </Badge>
+                      </div>
+                    )}
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-2">
                       <p className="text-xs text-white truncate">
                         {item.filenameOriginal}
@@ -675,6 +703,21 @@ function AddMediaDialog({
                     </div>
                   </div>
                 );
+                
+                if (isDisabled) {
+                  return (
+                    <Tooltip key={item.id}>
+                      <TooltipTrigger asChild>
+                        {mediaContent}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>{getProcessingMessage()}</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                }
+                
+                return mediaContent;
               })}
             </div>
           )}

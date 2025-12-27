@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload, AlertTriangle, FileText, Presentation, Clock, Loader2, RefreshCw, Layers } from "lucide-react";
+import { ImageIcon, Play, Trash2, MoreVertical, FileVideo, FileImage, Upload, AlertTriangle, FileText, Presentation, Clock, Loader2, RefreshCw, Layers, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,11 +8,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { FileUploader } from "@/components/FileUploader";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
 import type { Media } from "@shared/schema";
+
+type MediaWithFirstSlide = Media & { firstSlideUrl?: string | null };
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -54,19 +58,26 @@ function MediaCard({
   item, 
   onDelete, 
   onProcess, 
+  onUpdateSlideDuration,
   isProcessing,
+  isSaving,
   canEdit 
 }: { 
-  item: Media; 
+  item: MediaWithFirstSlide; 
   onDelete: () => void; 
   onProcess?: () => void;
+  onUpdateSlideDuration?: (duration: number) => void;
   isProcessing?: boolean;
+  isSaving?: boolean;
   canEdit: boolean;
 }) {
   const isVideo = item.mimeType.startsWith("video/");
   const isDocument = isDocumentType(item.mimeType);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [thumbnailError, setThumbnailError] = useState(false);
+  const [slideDuration, setSlideDuration] = useState(item.slideDuration || 5);
+  const [durationChanged, setDurationChanged] = useState(false);
   
   const mediaTypeInfo = getMediaTypeInfo(item);
   const TypeIcon = mediaTypeInfo.icon;
@@ -76,6 +87,22 @@ function MediaCard({
   const isProcessingDoc = isDocument && processingStatus === "processing";
   const isFailed = isDocument && processingStatus === "failed";
   const isReady = !isDocument || processingStatus === "ready";
+  
+  const countLabel = mediaTypeInfo.isPdf ? "pages" : "slides";
+
+  const handleDurationChange = (value: string) => {
+    const num = parseInt(value) || 5;
+    const clamped = Math.min(300, Math.max(5, num));
+    setSlideDuration(clamped);
+    setDurationChanged(clamped !== (item.slideDuration || 5));
+  };
+
+  const handleSaveDuration = () => {
+    if (onUpdateSlideDuration && durationChanged) {
+      onUpdateSlideDuration(slideDuration);
+      setDurationChanged(false);
+    }
+  };
 
   const renderMediaPreview = () => {
     if (isVideo) {
@@ -89,6 +116,17 @@ function MediaCard({
     }
     
     if (isDocument) {
+      if (isReady && item.firstSlideUrl && !thumbnailError) {
+        return (
+          <img
+            src={item.firstSlideUrl}
+            alt={`${item.filenameOriginal} preview`}
+            className="w-full h-full object-cover transition-transform group-hover:scale-105"
+            onError={() => setThumbnailError(true)}
+          />
+        );
+      }
+      
       return (
         <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-muted to-muted-foreground/10">
           <TypeIcon className="w-12 h-12 text-muted-foreground mb-2" />
@@ -105,15 +143,16 @@ function MediaCard({
             </div>
           )}
           {isFailed && (
-            <div className="flex items-center gap-1 text-xs text-destructive">
-              <AlertTriangle className="w-3 h-3" />
-              <span>Processing failed</span>
+            <div className="flex flex-col items-center gap-1 text-xs text-destructive px-4 text-center">
+              <AlertTriangle className="w-5 h-5" />
+              <span>We couldn't process this file.</span>
+              <span>Please try re-uploading.</span>
             </div>
           )}
           {isReady && item.slideCount && item.slideCount > 0 && (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <Layers className="w-3 h-3" />
-              <span>{item.slideCount} slide{item.slideCount !== 1 ? 's' : ''}</span>
+              <span>{mediaTypeInfo.label} · {item.slideCount} {countLabel}</span>
             </div>
           )}
         </div>
@@ -176,6 +215,15 @@ function MediaCard({
       );
     }
     
+    if (isDocument && isReady && item.slideCount && item.slideCount > 0) {
+      return (
+        <Badge variant="secondary" className="gap-1">
+          <TypeIcon className="w-3 h-3" />
+          {mediaTypeInfo.label} · {item.slideCount} {countLabel}
+        </Badge>
+      );
+    }
+    
     return (
       <Badge variant="secondary" className="gap-1">
         <TypeIcon className="w-3 h-3" />
@@ -191,12 +239,6 @@ function MediaCard({
           {renderMediaPreview()}
           <div className="absolute bottom-2 left-2 flex items-center gap-1">
             {renderTypeBadge()}
-            {isReady && item.slideCount && item.slideCount > 0 && (
-              <Badge variant="secondary" className="gap-1">
-                <Layers className="w-3 h-3" />
-                {item.slideCount}
-              </Badge>
-            )}
           </div>
           <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
             <DropdownMenu>
@@ -269,6 +311,38 @@ function MediaCard({
               )}
             </Button>
           )}
+          {canEdit && isDocument && isReady && item.slideCount && item.slideCount > 0 && (
+            <div className="mt-3 pt-3 border-t">
+              <Label htmlFor={`slide-duration-${item.id}`} className="text-xs text-muted-foreground">
+                Slide Duration (5-300 seconds)
+              </Label>
+              <div className="flex items-center gap-2 mt-1">
+                <Input
+                  id={`slide-duration-${item.id}`}
+                  type="number"
+                  min={5}
+                  max={300}
+                  value={slideDuration}
+                  onChange={(e) => handleDurationChange(e.target.value)}
+                  className="h-8 text-sm"
+                  data-testid={`input-slide-duration-${item.id}`}
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleSaveDuration}
+                  disabled={!durationChanged || isSaving}
+                  data-testid={`button-save-duration-${item.id}`}
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Save className="w-3 h-3" />
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -302,16 +376,20 @@ function MediaGrid({
   filter,
   onDeleteMedia,
   onProcessMedia,
+  onUpdateSlideDuration,
   processingIds,
+  savingIds,
   canEdit,
   onUpload
 }: { 
-  media: Media[];
+  media: MediaWithFirstSlide[];
   isLoading: boolean;
   filter: "all" | "images" | "videos" | "documents";
   onDeleteMedia: (id: number) => void;
   onProcessMedia: (id: number) => void;
+  onUpdateSlideDuration: (id: number, duration: number) => void;
   processingIds: Set<number>;
+  savingIds: Set<number>;
   canEdit: boolean;
   onUpload?: React.ReactNode;
 }) {
@@ -372,7 +450,9 @@ function MediaGrid({
           item={item}
           onDelete={() => onDeleteMedia(item.id)}
           onProcess={() => onProcessMedia(item.id)}
+          onUpdateSlideDuration={(duration) => onUpdateSlideDuration(item.id, duration)}
           isProcessing={processingIds.has(item.id)}
+          isSaving={savingIds.has(item.id)}
           canEdit={canEdit}
         />
       ))}
@@ -385,11 +465,12 @@ export default function MediaPage() {
   const { user } = useAuth();
   const [filter, setFilter] = useState<"all" | "images" | "videos" | "documents">("all");
   const [processingIds, setProcessingIds] = useState<Set<number>>(new Set());
+  const [savingIds, setSavingIds] = useState<Set<number>>(new Set());
   
   // Allow admin, editor, and customer (org owner) to manage media
   const canEdit = user?.role === "admin" || user?.role === "editor" || user?.role === "customer";
 
-  const { data: rawMedia, isLoading } = useQuery<Media[]>({
+  const { data: rawMedia, isLoading } = useQuery<MediaWithFirstSlide[]>({
     queryKey: ["/api/media"],
   });
 
@@ -440,6 +521,40 @@ export default function MediaPage() {
     },
     onSettled: (_, __, id) => {
       setProcessingIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    },
+  });
+
+  const slideDurationMutation = useMutation({
+    mutationFn: ({ id, slideDuration }: { id: number; slideDuration: number }) => 
+      apiRequest("PATCH", `/api/media/${id}`, { slideDuration }),
+    onMutate: ({ id }) => {
+      setSavingIds(prev => new Set(prev).add(id));
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/media"] });
+      toast({
+        title: "Duration saved",
+        description: "Slide duration has been updated.",
+      });
+    },
+    onError: (error, { id }) => {
+      setSavingIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      toast({
+        title: "Error",
+        description: "Failed to update slide duration.",
+        variant: "destructive",
+      });
+    },
+    onSettled: (_, __, { id }) => {
+      setSavingIds(prev => {
         const next = new Set(prev);
         next.delete(id);
         return next;
@@ -502,7 +617,9 @@ export default function MediaPage() {
             filter={filter}
             onDeleteMedia={(id) => deleteMutation.mutate(id)}
             onProcessMedia={(id) => processMutation.mutate(id)}
+            onUpdateSlideDuration={(id, duration) => slideDurationMutation.mutate({ id, slideDuration: duration })}
             processingIds={processingIds}
+            savingIds={savingIds}
             canEdit={canEdit}
             onUpload={
               <FileUploader
