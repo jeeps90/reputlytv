@@ -1572,10 +1572,40 @@ export async function registerRoutes(
         isMediaScheduleActive(mediaItem.schedules, timezone)
       );
       
+      // Expand document media items into their slides
+      const expandedPlaylist: typeof activePlaylist = [];
+      for (const mediaItem of activePlaylist) {
+        // Check if this is a document - expand to slides
+        const mediaDetails = await storage.getMedia(mediaItem.id);
+        if (mediaDetails?.mediaType === "document" && mediaDetails.processingStatus === "ready") {
+          // Get slides for this document
+          const slides = await storage.getMediaSlides(mediaItem.id);
+          if (slides.length > 0) {
+            // Add each slide as a separate item with the document's duration
+            for (const slide of slides) {
+              expandedPlaylist.push({
+                ...mediaItem,
+                id: slide.id,
+                filenameOriginal: slide.filenameOriginal,
+                objectPath: slide.objectPath,
+                url: slide.url,
+                mimeType: slide.mimeType,
+                sizeBytes: slide.sizeBytes,
+                displayDuration: mediaDetails.slideDuration || mediaItem.displayDuration,
+              });
+            }
+          }
+        } else if (!mediaDetails?.mediaType || mediaDetails.mediaType !== "document") {
+          // Regular image/video - add as is
+          expandedPlaylist.push(mediaItem);
+        }
+        // Skip documents that are not ready (pending/processing/failed)
+      }
+      
       // Use proxy URLs to avoid CORS issues with direct signed URLs
       // This ensures videos and images load correctly in the player
       const playlistWithProxyUrls = await Promise.all(
-        activePlaylist.map(async (mediaItem) => {
+        expandedPlaylist.map(async (mediaItem) => {
           try {
             // Verify file exists first
             if (mediaItem.objectPath) {
@@ -1675,9 +1705,34 @@ export async function registerRoutes(
       // Generate config version from screen's last update
       const configVersion = screen.updatedAt ? new Date(screen.updatedAt).getTime() : Date.now();
 
+      // Expand document media items into slides for device sync
+      const expandedPlaylistForDevice: typeof screen.playlist = [];
+      for (const mediaItem of screen.playlist) {
+        const mediaDetails = await storage.getMedia(mediaItem.id);
+        if (mediaDetails?.mediaType === "document" && mediaDetails.processingStatus === "ready") {
+          const slides = await storage.getMediaSlides(mediaItem.id);
+          if (slides.length > 0) {
+            for (const slide of slides) {
+              expandedPlaylistForDevice.push({
+                ...mediaItem,
+                id: slide.id,
+                filenameOriginal: slide.filenameOriginal,
+                objectPath: slide.objectPath,
+                url: slide.url,
+                mimeType: slide.mimeType,
+                sizeBytes: slide.sizeBytes,
+                displayDuration: mediaDetails.slideDuration || mediaItem.displayDuration,
+              });
+            }
+          }
+        } else if (!mediaDetails?.mediaType || mediaDetails.mediaType !== "document") {
+          expandedPlaylistForDevice.push(mediaItem);
+        }
+      }
+
       // Build playlist with download URLs (signed URLs valid for 6 hours)
       const playlistWithUrls = await Promise.all(
-        screen.playlist.map(async (mediaItem, index) => {
+        expandedPlaylistForDevice.map(async (mediaItem, index) => {
           let downloadUrl = "";
           let checksum: string | null = null;
           
