@@ -227,7 +227,7 @@ class PairingActivity : Activity() {
         retryPairingButton.visibility = View.GONE
         hideError()
         
-        val deviceId = getDeviceId()
+        val deviceId = getReputlyDeviceId()
         val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
         
         scope.launch {
@@ -269,7 +269,7 @@ class PairingActivity : Activity() {
         }
     }
     
-    private fun getDeviceId(): String {
+    private fun getReputlyDeviceId(): String {
         return try {
             Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown-${System.currentTimeMillis()}"
         } catch (e: Exception) {
