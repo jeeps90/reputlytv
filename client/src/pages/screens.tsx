@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink, Wifi, WifiOff, Lock, CreditCard } from "lucide-react";
+import { Plus, Monitor, MoreVertical, Pencil, Trash2, Copy, ExternalLink, Wifi, WifiOff, Lock, CreditCard, Tv } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -554,14 +554,25 @@ export default function ScreensPage() {
           </p>
         </div>
         {canEdit && (
-          <Button 
-            onClick={handleAddScreen} 
-            disabled={!isDataReady}
-            data-testid="button-add-screen"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            {subscriptionLoading ? "Loading..." : "Add Screen"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link href="/pair">
+              <Button 
+                variant="outline"
+                data-testid="button-link-tv"
+              >
+                <Tv className="w-4 h-4 mr-2" />
+                Link TV
+              </Button>
+            </Link>
+            <Button 
+              onClick={handleAddScreen} 
+              disabled={!isDataReady}
+              data-testid="button-add-screen"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              {subscriptionLoading ? "Loading..." : "Add Screen"}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -597,18 +608,31 @@ export default function ScreensPage() {
               Create your first screen to start displaying content on your TV or display.
             </p>
             {canEdit && (
-              <div className="space-y-3">
-                <Button 
-                  onClick={handleAddScreen} 
-                  disabled={!isDataReady}
-                  size="lg"
-                  data-testid="button-add-first-screen"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  {subscriptionLoading ? "Loading..." : "Create Screen"}
-                </Button>
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <Link href="/pair">
+                    <Button 
+                      size="lg"
+                      data-testid="button-link-first-tv"
+                    >
+                      <Tv className="w-4 h-4 mr-2" />
+                      Link TV Screen
+                    </Button>
+                  </Link>
+                  <span className="text-muted-foreground">or</span>
+                  <Button 
+                    onClick={handleAddScreen} 
+                    disabled={!isDataReady}
+                    size="lg"
+                    variant="outline"
+                    data-testid="button-add-first-screen"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    {subscriptionLoading ? "Loading..." : "Create Manually"}
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Each screen represents one TV or display device.
+                  Link your TV using the code shown on screen, or create a screen manually.
                 </p>
               </div>
             )}

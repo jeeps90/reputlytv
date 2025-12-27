@@ -29,6 +29,7 @@ import SetupPage from "@/pages/setup";
 import ReviewRewardPage from "@/pages/review-reward";
 import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
 import SupportPage from "@/pages/support";
+import PairPage from "@/pages/pair";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -80,6 +81,11 @@ function Router() {
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/reset-password/:token" component={ResetPasswordPage} />
       <Route path="/setup" component={SetupPage} />
+      <Route path="/pair">
+        <ProtectedRoute>
+          <PairPage />
+        </ProtectedRoute>
+      </Route>
       <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />
