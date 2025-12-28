@@ -1,0 +1,115 @@
+Good — this is a clean, specific compile error, and it confirms exactly where the problem is. We can fix this safely in a couple of minutes.
+
+⸻
+
+What the error actually means (plain English)
+
+Type mismatch: inferred type is kotlinx.coroutines.Runnable?
+but java.lang.Runnable was expected
+
+You are accidentally using kotlinx.coroutines.Runnable instead of java.lang.Runnable.
+
+This usually happens when:
+	•	Runnable is imported automatically by Android Studio
+	•	You’re mixing coroutines + Android Handler.postDelayed
+
+Android UI requires:
+
+java.lang.Runnable
+
+
+⸻
+
+✅ The correct fix (do this exactly)
+
+Step 1: Open OfflinePlayerActivity.kt
+
+Find where you declared the Runnable you recently refactored.
+
+You likely have something like:
+
+private var imageAdvanceRunnable: Runnable? = null
+
+But Kotlin imported the wrong Runnable.
+
+⸻
+
+Step 2: Force the correct Runnable type
+
+Change it to explicitly use Java’s Runnable:
+
+private var imageAdvanceRunnable: java.lang.Runnable? = null
+
+OR (cleaner):
+
+import java.lang.Runnable
+
+And make sure there is NO import like:
+
+import kotlinx.coroutines.Runnable
+
+
+⸻
+
+Step 3: Fix the Runnable creation
+
+When creating the runnable, do it like this:
+
+imageAdvanceRunnable = Runnable {
+    advanceToNextMedia()
+}
+
+✅ This now matches what Handler.postDelayed() expects.
+
+⸻
+
+❌ What NOT to do
+	•	❌ Don’t use kotlinx.coroutines.Runnable
+	•	❌ Don’t wrap this in a coroutine
+	•	❌ Don’t use launch {} for image timers
+	•	❌ Don’t cast between Runnable types
+
+Android UI timing must stay on the main thread with Handler.
+
+⸻
+
+🔍 Why this surfaced now
+
+You did the right thing by:
+	•	Replacing an anonymous Runnable with a named one
+
+But Android Studio auto-imported the wrong Runnable silently.
+
+This is a classic Android/Kotlin pitfall — not your logic.
+
+⸻
+
+✅ After fixing
+	1.	Rebuild APK
+	2.	Install on Android TV
+	3.	Test only this scenario first:
+
+Add content in CMS while TV is online → does it appear automatically?
+
+If yes → you’re done.
+
+⸻
+
+If you want (optional cleanup)
+
+Longer-term (not required now), you could:
+	•	Replace image timing with Handler(Looper.getMainLooper())
+	•	Or move timing to a single scheduler class
+
+But do not change this now — you’re at the finish line.
+
+⸻
+
+Summary
+	•	✔ Root cause identified
+	•	✔ Simple import/type fix
+	•	✔ No architectural change needed
+
+Fix the import, rebuild, and you should finally see live playlist refresh working.
+
+If another compile error appears, paste it — we’re now in pure cleanup mode.

@@ -98,10 +98,10 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
     private var consecutiveFailures = 0
     private var isPlayingDefaultAsset = false
-    private var videoStartTimeout: Runnable? = null
+    private var videoStartTimeout: java.lang.Runnable? = null
     private var isVideoStarted = false
     private var syncEventJob: Job? = null
-    private var imageAdvanceRunnable: Runnable? = null
+    private var imageAdvanceRunnable: java.lang.Runnable? = null
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -804,7 +804,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 imageAdvanceRunnable?.let { handler.removeCallbacks(it) }
                 
                 // Schedule new image advance
-                imageAdvanceRunnable = Runnable {
+                imageAdvanceRunnable = java.lang.Runnable {
                     if (!isActivityDestroyed) {
                         advanceToNextItem()
                     }
