@@ -1,0 +1,125 @@
+Good — this one is purely a method-signature mismatch, not logic. You’re still on track.
+Let’s fix it cleanly and permanently.
+
+⸻
+
+What the error is telling you
+
+Type mismatch: inferred type is List<String> but Int was expected
+No value passed for parameter 'errors'
+
+This means you changed a data class / function signature, but not all call sites were updated.
+
+Specifically:
+	•	You updated SyncResult (or similar) to include new fields
+	•	DeviceSyncRepository.kt is still calling it using the old parameter order or count
+
+⸻
+
+The likely root cause (very common)
+
+You probably changed something like this:
+
+Before
+
+data class SyncResult(
+    val downloaded: Int,
+    val deleted: Int
+)
+
+After (example)
+
+data class SyncResult(
+    val downloaded: Int,
+    val deleted: Int,
+    val errors: List<String>
+)
+
+But in DeviceSyncRepository.kt, you still have:
+
+return SyncResult(
+    downloadedCount,
+    deletedCount
+)
+
+❌ Kotlin now expects 3 parameters, but:
+	•	It got only 2
+	•	One of them is in the wrong position
+	•	Hence: List<String> vs Int confusion
+
+⸻
+
+✅ Correct fix (do this exactly)
+
+Step 1: Open SyncResult (or equivalent)
+
+Confirm its exact definition.
+It should look something like this:
+
+data class SyncResult(
+    val downloaded: Int,
+    val deleted: Int,
+    val errors: List<String>
+)
+
+
+⸻
+
+Step 2: Fix DeviceSyncRepository.kt
+
+Find where SyncResult(...) is constructed.
+
+Change it to use named parameters (important — prevents this forever):
+
+return SyncResult(
+    downloaded = downloadedCount,
+    deleted = deletedCount,
+    errors = emptyList()
+)
+
+✅ This resolves:
+	•	Wrong parameter order
+	•	Missing errors
+	•	Type mismatch
+
+⸻
+
+⚠️ Why named parameters matter here
+
+If you rely on positional arguments:
+
+SyncResult(downloadedCount, deletedCount, errors)
+
+Any future change will break builds again.
+
+Using named parameters:
+	•	Makes intent explicit
+	•	Prevents silent type mismatches
+	•	Is best practice for evolving models
+
+⸻
+
+❌ What NOT to do
+	•	❌ Don’t remove the errors field
+	•	❌ Don’t cast types
+	•	❌ Don’t reorder fields to “make it compile”
+
+The model change is correct — just align the callers.
+
+⸻
+
+After fixing
+	1.	Rebuild APK
+	2.	If another error appears, it will be the same pattern (another call site)
+	3.	Fix it once → done
+
+⸻
+
+Reassurance
+
+This error means:
+	•	Your architecture changes are correct
+	•	Kotlin is just enforcing correctness strictly
+	•	You are in final compile cleanup, not design trouble
+
+Paste the next error if any, and I’ll resolve it just as quickly.

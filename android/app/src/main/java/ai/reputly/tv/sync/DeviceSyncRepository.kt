@@ -96,7 +96,13 @@ class DeviceSyncRepository(private val context: Context) {
         var mediaFailed = 0
         
         try {
-            val screenConfig = syncResponse.screen ?: return SyncResult(false, 0, 0, listOf("No screen config"))
+            val screenConfig = syncResponse.screen ?: return SyncResult(
+                success = false,
+                mediaDownloaded = 0,
+                mediaFailed = 0,
+                mediaDeleted = 0,
+                errors = listOf("No screen config")
+            )
             
             val localScreen = LocalScreen(
                 id = screenConfig.id,
@@ -235,12 +241,24 @@ class DeviceSyncRepository(private val context: Context) {
             updateSyncMetadata(SyncMetadata.STATUS_SUCCESS, null)
             
             Log.d(TAG, "Sync complete: downloaded $mediaDownloaded, failed $mediaFailed, deleted $deletedCount")
-            return SyncResult(true, mediaDownloaded, mediaFailed, deletedCount, errors)
+            return SyncResult(
+                success = true,
+                mediaDownloaded = mediaDownloaded,
+                mediaFailed = mediaFailed,
+                mediaDeleted = deletedCount,
+                errors = errors
+            )
             
         } catch (e: Exception) {
             Log.e(TAG, "Sync error: ${e.message}", e)
             updateSyncMetadata(SyncMetadata.STATUS_FAILED, e.message)
-            return SyncResult(false, mediaDownloaded, mediaFailed, 0, errors + (e.message ?: "Unknown error"))
+            return SyncResult(
+                success = false,
+                mediaDownloaded = mediaDownloaded,
+                mediaFailed = mediaFailed,
+                mediaDeleted = 0,
+                errors = errors + (e.message ?: "Unknown error")
+            )
         }
     }
     
