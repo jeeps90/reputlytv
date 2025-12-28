@@ -234,13 +234,13 @@ class DeviceSyncRepository(private val context: Context) {
             
             updateSyncMetadata(SyncMetadata.STATUS_SUCCESS, null)
             
-            Log.d(TAG, "Sync complete: downloaded $mediaDownloaded, failed $mediaFailed")
-            return SyncResult(true, mediaDownloaded, mediaFailed, errors)
+            Log.d(TAG, "Sync complete: downloaded $mediaDownloaded, failed $mediaFailed, deleted $deletedCount")
+            return SyncResult(true, mediaDownloaded, mediaFailed, deletedCount, errors)
             
         } catch (e: Exception) {
             Log.e(TAG, "Sync error: ${e.message}", e)
             updateSyncMetadata(SyncMetadata.STATUS_FAILED, e.message)
-            return SyncResult(false, mediaDownloaded, mediaFailed, errors + (e.message ?: "Unknown error"))
+            return SyncResult(false, mediaDownloaded, mediaFailed, 0, errors + (e.message ?: "Unknown error"))
         }
     }
     
@@ -347,5 +347,6 @@ data class SyncResult(
     val success: Boolean,
     val mediaDownloaded: Int,
     val mediaFailed: Int,
+    val mediaDeleted: Int,
     val errors: List<String>
 )

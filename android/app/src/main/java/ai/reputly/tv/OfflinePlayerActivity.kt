@@ -32,7 +32,9 @@ import ai.reputly.tv.sync.HeartbeatRequest
 import ai.reputly.tv.sync.MediaSyncWorker
 import ai.reputly.tv.sync.NetworkConnectivityMonitor
 import ai.reputly.tv.sync.StorageCleanup
+import ai.reputly.tv.sync.SyncEvents
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -98,6 +100,8 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     private var isPlayingDefaultAsset = false
     private var videoStartTimeout: Runnable? = null
     private var isVideoStarted = false
+    private var syncEventJob: Job? = null
+    private var imageAdvanceRunnable: Runnable? = null
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -122,6 +126,89 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             if (!isActivityDestroyed) {
                 checkScheduleAndManagePower()
                 handler.postDelayed(this, SCHEDULE_CHECK_INTERVAL)
+            }
+        }
+    }
+    
+    private fun startSyncEventListener() {
+        syncEventJob?.cancel()
+        syncEventJob = scope.launch {
+            SyncEvents.syncCompleted.collectLatest { event ->
+                Log.d(TAG, "Received sync completed event: downloaded=${event.mediaDownloaded}, deleted=${event.mediaDeleted}")
+                onSyncCompleted(event.mediaDownloaded, event.mediaDeleted)
+            }
+        }
+        Log.d(TAG, "SyncEvents listener started")
+    }
+    
+    private fun onSyncCompleted(mediaDownloaded: Int, mediaDeleted: Int) {
+        Log.d(TAG, "Sync completed - reloading playlist (downloaded=$mediaDownloaded, deleted=$mediaDeleted)")
+        
+        scope.launch {
+            try {
+                if (screenId == 0) {
+                    Log.d(TAG, "No screen configured yet, skipping playlist reload")
+                    loadScreenAndStartPlayback()
+                    return@launch
+                }
+                
+                val playlist = withContext(Dispatchers.IO) {
+                    db.playlistItemDao().getPlayableItemsWithMedia(screenId)
+                }
+                
+                val filteredPlaylist = filterBySchedule(playlist)
+                
+                Log.d(TAG, "Reloaded playlist after sync: ${filteredPlaylist.size} items (was ${currentPlaylist.size})")
+                
+                if (filteredPlaylist.isEmpty()) {
+                    if (currentPlaylist.isNotEmpty() || isPlayingDefaultAsset) {
+                        Log.d(TAG, "Playlist now empty, switching to default asset")
+                        currentPlaylist = emptyList()
+                        if (!tryFallbackToDefaultAsset()) {
+                            showWaitingOverlay()
+                        }
+                    }
+                    return@launch
+                }
+                
+                // Check if playlist actually changed
+                val currentMediaIds = currentPlaylist.map { it.media.remoteId }.toSet()
+                val newMediaIds = filteredPlaylist.map { it.media.remoteId }.toSet()
+                val playlistChanged = currentMediaIds != newMediaIds || 
+                    filteredPlaylist.size != currentPlaylist.size ||
+                    isPlayingDefaultAsset
+                
+                if (playlistChanged) {
+                    Log.d(TAG, "Playlist changed - restarting playback")
+                    
+                    // Stop current playback
+                    exoPlayer?.stop()
+                    handler.removeCallbacks(imageAdvanceRunnable)
+                    cancelVideoStartTimeout()
+                    
+                    // Update state
+                    currentPlaylist = filteredPlaylist
+                    currentIndex = 0
+                    consecutiveFailures = 0
+                    isPlayingDefaultAsset = false
+                    
+                    hideWaitingOverlay()
+                    
+                    // Ensure player is initialized
+                    if (exoPlayer == null) {
+                        initializeExoPlayer()
+                    }
+                    
+                    // Start playback
+                    playCurrentItem()
+                    
+                    Log.d(TAG, "Playback restarted with new playlist")
+                } else {
+                    Log.d(TAG, "Playlist unchanged after sync - continuing current playback")
+                }
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Error reloading playlist after sync: ${e.message}", e)
             }
         }
     }
@@ -152,6 +239,9 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             start()
         }
         Log.d(TAG, "NetworkConnectivityMonitor started")
+
+        // Listen for sync completion events to reload playlist
+        startSyncEventListener()
 
         MediaSyncWorker.enqueueOneTimeSync(this)
         MediaSyncWorker.enqueuePeriodicSync(this)
@@ -710,11 +800,16 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 imageView?.visibility = View.VISIBLE
                 consecutiveFailures = 0
 
-                handler.postDelayed({
+                // Cancel any pending image advance callback
+                imageAdvanceRunnable?.let { handler.removeCallbacks(it) }
+                
+                // Schedule new image advance
+                imageAdvanceRunnable = Runnable {
                     if (!isActivityDestroyed) {
                         advanceToNextItem()
                     }
-                }, displayDuration * 1000L)
+                }
+                handler.postDelayed(imageAdvanceRunnable!!, displayDuration * 1000L)
             } else {
                 Log.e(TAG, "Failed to decode image: ${file.absolutePath}")
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
@@ -1084,7 +1179,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         handler.removeCallbacks(heartbeatRunnable)
         handler.removeCallbacks(playlistRefreshRunnable)
         handler.removeCallbacks(scheduleCheckRunnable)
+        imageAdvanceRunnable?.let { handler.removeCallbacks(it) }
         cancelVideoStartTimeout()
+        
+        syncEventJob?.cancel()
+        syncEventJob = null
 
         networkConnectivityMonitor?.stop()
         networkConnectivityMonitor = null

@@ -128,6 +128,12 @@ class MediaSyncWorker(
             
             sendHeartbeat(screenToken)
             
+            // Emit sync completed event so the player can reload its playlist
+            SyncEvents.notifySyncCompleted(
+                mediaDownloaded = syncResult.mediaDownloaded,
+                mediaDeleted = syncResult.mediaDeleted
+            )
+            
             Log.d(TAG, "Sync completed successfully")
             Result.success()
             

@@ -1,0 +1,189 @@
+Yes — your diagnosis is 100% correct, and you’ve now pinpointed the exact root cause. 👍
+This is no longer a “sync” problem. It’s a player lifecycle problem.
+
+Let me be very clear and then give you the cleanest fix.
+
+⸻
+
+What is ACTUALLY happening (confirmed)
+
+Right now your Android TV app behaves like this:
+	1.	App launches
+	2.	OfflinePlayerActivity.onCreate() runs
+	3.	Playlist is loaded once from local DB / cache
+	4.	Player starts and keeps playing that in-memory playlist
+	5.	CMS changes happen:
+	•	Media may download
+	•	DB may update
+	6.	Player is never told to reload
+	7.	Result: TV keeps playing old content forever
+
+So yes:
+
+❗ The TV is not live-fetching and not reactive
+It is a static snapshot player
+
+This explains all of your symptoms:
+	•	New content doesn’t appear
+	•	Deleted content keeps playing
+	•	Only reinstall / re-pair appears to “fix” it
+
+⸻
+
+Important clarification (this is NORMAL)
+
+Almost all signage players:
+	•	❌ Do NOT stream live from CMS
+	•	✅ Download + cache locally
+	•	❗ BUT they must refresh their playlist state
+
+So your architecture choice is fine.
+What’s missing is playlist reloading after sync.
+
+⸻
+
+The ONE rule you must add
+
+Whenever a successful sync finishes, the player must reload its playlist from the database and restart playback.
+
+Nothing else will fix this.
+
+⸻
+
+Minimal, correct fix (DO NOT overbuild)
+
+🔧 Where the fix belongs
+
+Since you confirmed:
+
+“it loads once only on create”
+
+The fix must be in OfflinePlayerActivity (or equivalent).
+
+You do not need:
+	•	WebSockets
+	•	Polling UI timers
+	•	Live CMS calls
+	•	Streaming
+
+⸻
+
+Step-by-step fix (developer instruction)
+
+1️⃣ Emit a “sync completed” event
+
+In your sync logic (Worker / SyncManager), after successful fetch + cleanup:
+
+Emit one simple signal, for example:
+	•	Local broadcast
+	•	Shared Flow
+	•	LiveData
+	•	Even a static listener callback
+
+Conceptually:
+
+SyncEvents.notifySyncCompleted()
+
+That’s it.
+
+⸻
+
+2️⃣ Listen for that event in the player
+
+In OfflinePlayerActivity:
+	•	Register a listener for SYNC_COMPLETED
+	•	When received:
+	1.	Stop current playback
+	2.	Reload playlist from DB
+	3.	Restart playback
+
+Conceptual logic:
+
+onSyncCompleted {
+    player.stop()
+    playlist = playlistRepository.loadFromDb()
+    player.load(playlist)
+    player.start()
+}
+
+⚠️ No UI changes
+⚠️ No loading screen
+⚠️ No activity restart needed (but restarting activity is acceptable if easier)
+
+⸻
+
+3️⃣ Ensure this also runs on:
+	•	Network reconnect
+	•	App launch sync
+	•	CMS-triggered updates
+
+Because all of those already trigger sync — you’re just reacting to the result.
+
+⸻
+
+What NOT to do (very important)
+
+Do NOT:
+	•	Reload playlist every X seconds
+	•	Restart playback on every file download
+	•	Kill and relaunch the app process
+	•	Block playback while syncing
+
+Only react once when sync completes successfully.
+
+⸻
+
+How to test (this will finally pass)
+
+After implementing the above:
+
+Test 1 — Add content while online
+	1.	TV running, Wi-Fi ON
+	2.	Add new media in CMS
+	3.	Wait for sync (or reconnect Wi-Fi)
+
+✅ Expected:
+	•	New content appears on TV automatically
+	•	No restart needed
+
+⸻
+
+Test 2 — Delete content
+	1.	Remove media from playlist
+	2.	Sync completes
+
+✅ Expected:
+	•	Deleted media disappears from rotation
+
+⸻
+
+Test 3 — Offline → online
+	1.	Wi-Fi OFF
+	2.	Change CMS content
+	3.	Wi-Fi ON
+
+✅ Expected:
+	•	Player refreshes playlist after sync
+
+⸻
+
+Final verdict (very clear)
+
+You were right in your instinct:
+	•	✅ Sync + download may already be working
+	•	❌ Player is state-frozen
+	•	🔧 Missing piece = post-sync playlist reload
+
+Once you add that:
+
+This entire class of bugs disappears permanently.
+
+⸻
+
+Next step (recommended)
+
+If you want, I can:
+	•	Write a very tight dev task just for “Post-sync player reload”
+	•	Or help you choose the cleanest signalling mechanism based on your current code (Worker → Activity)
+
+Just tell me which one you want.
