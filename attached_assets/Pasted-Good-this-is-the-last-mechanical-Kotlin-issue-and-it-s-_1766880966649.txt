@@ -1,0 +1,109 @@
+Good — this is the last mechanical Kotlin issue, and it’s very small. You’re right at the finish line.
+
+⸻
+
+What this error means (exactly)
+
+Type mismatch: inferred type is Runnable? but Runnable was expected
+
+This is not about the wrong Runnable class anymore.
+It’s about nullability.
+
+You are passing a nullable Runnable (Runnable?) into something that requires a non-nullable Runnable.
+
+Android APIs like:
+	•	Handler.post(...)
+	•	Handler.postDelayed(...)
+	•	removeCallbacks(...)
+
+do NOT accept null.
+
+⸻
+
+Where this is happening
+
+In OfflinePlayerActivity.kt, you likely have something like:
+
+private var imageAdvanceRunnable: Runnable? = null
+
+And later:
+
+handler.postDelayed(imageAdvanceRunnable, delay)
+
+❌ This fails because imageAdvanceRunnable is nullable.
+
+⸻
+
+✅ Correct fix (DO THIS)
+
+Option A — Make the Runnable NON-nullable (recommended)
+
+This is the cleanest and safest solution.
+
+1️⃣ Declare it as non-nullable
+
+private lateinit var imageAdvanceRunnable: Runnable
+
+2️⃣ Initialise it before use
+For example in onCreate() or setupPlayer():
+
+imageAdvanceRunnable = Runnable {
+    advanceToNextMedia()
+}
+
+3️⃣ Use it normally
+
+handler.postDelayed(imageAdvanceRunnable, delay)
+handler.removeCallbacks(imageAdvanceRunnable)
+
+✅ This is how Android expects timers to work.
+
+⸻
+
+❌ What NOT to do
+
+Do not do these (they compile but are bad practice):
+
+handler.postDelayed(imageAdvanceRunnable!!, delay)   // ❌ unsafe
+
+imageAdvanceRunnable?.let {
+    handler.postDelayed(it, delay)
+}
+
+You want a stable, always-present Runnable, not a conditional one.
+
+⸻
+
+Why this surfaced now
+
+You:
+	•	Refactored from an anonymous Runnable
+	•	Made it a property
+	•	Kotlin defaulted you into nullable land
+
+This is normal and not a logic problem.
+
+⸻
+
+After fixing
+	1.	Rebuild APK
+	2.	Reinstall on Android TV
+	3.	Run only this test first:
+
+TV running + Wi-Fi ON → add media in CMS → wait → content appears without restart
+
+If that passes, everything else (delete, offline → online) will also pass.
+
+⸻
+
+Final reassurance
+
+This is not architectural, not sync-related, not event-related.
+
+It’s simply:
+
+“Android APIs require a non-null Runnable.”
+
+Once you make it lateinit var Runnable, this compile error is gone for good.
+
+If another error pops up, paste it — but realistically, this should now build cleanly.

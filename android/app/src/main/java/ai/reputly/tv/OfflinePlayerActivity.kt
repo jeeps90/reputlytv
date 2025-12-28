@@ -101,7 +101,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     private var videoStartTimeout: java.lang.Runnable? = null
     private var isVideoStarted = false
     private var syncEventJob: Job? = null
-    private var imageAdvanceRunnable: java.lang.Runnable? = null
+    private var pendingImageAdvance: java.lang.Runnable? = null
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -183,7 +183,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     
                     // Stop current playback
                     exoPlayer?.stop()
-                    handler.removeCallbacks(imageAdvanceRunnable)
+                    pendingImageAdvance?.let { handler.removeCallbacks(it) }
                     cancelVideoStartTimeout()
                     
                     // Update state
@@ -801,15 +801,16 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 consecutiveFailures = 0
 
                 // Cancel any pending image advance callback
-                imageAdvanceRunnable?.let { handler.removeCallbacks(it) }
+                pendingImageAdvance?.let { handler.removeCallbacks(it) }
                 
                 // Schedule new image advance
-                imageAdvanceRunnable = java.lang.Runnable {
+                val advanceRunnable = java.lang.Runnable {
                     if (!isActivityDestroyed) {
                         advanceToNextItem()
                     }
                 }
-                handler.postDelayed(imageAdvanceRunnable!!, displayDuration * 1000L)
+                pendingImageAdvance = advanceRunnable
+                handler.postDelayed(advanceRunnable, displayDuration * 1000L)
             } else {
                 Log.e(TAG, "Failed to decode image: ${file.absolutePath}")
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
@@ -1179,7 +1180,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         handler.removeCallbacks(heartbeatRunnable)
         handler.removeCallbacks(playlistRefreshRunnable)
         handler.removeCallbacks(scheduleCheckRunnable)
-        imageAdvanceRunnable?.let { handler.removeCallbacks(it) }
+        pendingImageAdvance?.let { handler.removeCallbacks(it) }
         cancelVideoStartTimeout()
         
         syncEventJob?.cancel()
