@@ -172,3 +172,96 @@ data class OtaUpdateInfo(
         const val STATUS_SKIPPED = "skipped"
     }
 }
+
+@Entity(
+    tableName = "device_logs",
+    indices = [
+        Index(value = ["timestamp"]),
+        Index(value = ["level"]),
+        Index(value = ["eventType"]),
+        Index(value = ["isSynced"])
+    ]
+)
+data class DeviceLogEvent(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val timestamp: Long = System.currentTimeMillis(),
+    val level: String = LEVEL_INFO,
+    val eventType: String,
+    val appVersion: String? = null,
+    val deviceModel: String? = null,
+    val androidVersion: String? = null,
+    val payload: String? = null,
+    val isSynced: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val LEVEL_INFO = "INFO"
+        const val LEVEL_WARN = "WARN"
+        const val LEVEL_ERROR = "ERROR"
+        
+        const val EVENT_APP_STARTED = "APP_STARTED"
+        const val EVENT_APP_RESUMED = "APP_RESUMED"
+        const val EVENT_APP_PAUSED = "APP_PAUSED"
+        const val EVENT_APP_STOPPED = "APP_STOPPED"
+        const val EVENT_DEVICE_BOOT_DETECTED = "DEVICE_BOOT_DETECTED"
+        
+        const val EVENT_WIFI_CONNECTED = "WIFI_CONNECTED"
+        const val EVENT_WIFI_DISCONNECTED = "WIFI_DISCONNECTED"
+        const val EVENT_NETWORK_STATUS_CHANGED = "NETWORK_STATUS_CHANGED"
+        
+        const val EVENT_PAIRING_STARTED = "PAIRING_STARTED"
+        const val EVENT_PAIRING_SUCCESS = "PAIRING_SUCCESS"
+        const val EVENT_PAIRING_FAILED = "PAIRING_FAILED"
+        
+        const val EVENT_PLAYBACK_STARTED = "PLAYBACK_STARTED"
+        const val EVENT_PLAYBACK_ITEM_RENDERED = "PLAYBACK_ITEM_RENDERED"
+        const val EVENT_PLAYBACK_ADVANCED = "PLAYBACK_ADVANCED"
+        const val EVENT_PLAYBACK_STALLED_DETECTED = "PLAYBACK_STALLED_DETECTED"
+        const val EVENT_PLAYBACK_RECOVERED = "PLAYBACK_RECOVERED"
+        const val EVENT_PLAYBACK_LOOP_COMPLETED = "PLAYBACK_LOOP_COMPLETED"
+        
+        const val EVENT_PLAYLIST_REFRESH_STARTED = "PLAYLIST_REFRESH_STARTED"
+        const val EVENT_PLAYLIST_REFRESH_COMPLETED = "PLAYLIST_REFRESH_COMPLETED"
+        const val EVENT_PLAYLIST_UNCHANGED = "PLAYLIST_UNCHANGED"
+        
+        const val EVENT_SYNC_STARTED = "SYNC_STARTED"
+        const val EVENT_SYNC_COMPLETED = "SYNC_COMPLETED"
+        const val EVENT_SYNC_FAILED = "SYNC_FAILED"
+        
+        const val EVENT_OFFLINE_MODE_ACTIVE = "OFFLINE_MODE_ACTIVE"
+        const val EVENT_MEDIA_FILE_MISSING = "MEDIA_FILE_MISSING"
+        const val EVENT_MEDIA_DECODE_ERROR = "MEDIA_DECODE_ERROR"
+        
+        const val EVENT_STORAGE_LOW = "STORAGE_LOW"
+        const val EVENT_CACHE_CLEARED_DETECTED = "CACHE_CLEARED_DETECTED"
+        const val EVENT_FALLBACK_DEFAULT_ASSET_SHOWN = "FALLBACK_DEFAULT_ASSET_SHOWN"
+        
+        const val EVENT_TOKEN_INVALID = "TOKEN_INVALID"
+        const val EVENT_AUTH_FAILED = "AUTH_FAILED"
+        const val EVENT_DIAGNOSTICS_UPLOAD = "DIAGNOSTICS_UPLOAD"
+        
+        const val MAX_LOCAL_LOGS = 500
+    }
+}
+
+@Entity(tableName = "playback_snapshots")
+data class PlaybackSnapshot(
+    @PrimaryKey
+    val id: Int = 1,
+    val currentMediaRemoteId: Int?,
+    val currentMediaFilename: String?,
+    val playlistSize: Int,
+    val currentIndex: Int,
+    val loopCount: Int,
+    val playbackMode: String,
+    val isOfflineMode: Boolean,
+    val lastAdvanceAt: Long,
+    val stallCount: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val MODE_NORMAL = "normal"
+        const val MODE_FALLBACK = "fallback"
+    }
+}

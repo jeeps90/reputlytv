@@ -232,3 +232,63 @@ interface OtaUpdateInfoDao {
     @Query("DELETE FROM ota_update_info")
     suspend fun clear()
 }
+
+@Dao
+interface DeviceLogDao {
+    @Query("SELECT * FROM device_logs ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<DeviceLogEvent>
+    
+    @Query("SELECT * FROM device_logs WHERE isSynced = 0 ORDER BY timestamp ASC LIMIT :limit")
+    suspend fun getUnsynced(limit: Int): List<DeviceLogEvent>
+    
+    @Query("SELECT COUNT(*) FROM device_logs WHERE isSynced = 0")
+    suspend fun getUnsyncedCount(): Int
+    
+    @Query("SELECT COUNT(*) FROM device_logs")
+    suspend fun getCount(): Int
+    
+    @Query("SELECT * FROM device_logs WHERE level = :level ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getByLevel(level: String, limit: Int): List<DeviceLogEvent>
+    
+    @Query("SELECT * FROM device_logs WHERE eventType = :eventType ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getByEventType(eventType: String, limit: Int): List<DeviceLogEvent>
+    
+    @Insert
+    suspend fun insert(log: DeviceLogEvent): Long
+    
+    @Insert
+    suspend fun insertAll(logs: List<DeviceLogEvent>)
+    
+    @Query("UPDATE device_logs SET isSynced = 1 WHERE id IN (:ids)")
+    suspend fun markAsSynced(ids: List<Long>)
+    
+    @Query("DELETE FROM device_logs WHERE id IN (SELECT id FROM device_logs ORDER BY timestamp ASC LIMIT :count)")
+    suspend fun deleteOldest(count: Int)
+    
+    @Query("DELETE FROM device_logs WHERE timestamp < :before")
+    suspend fun deleteOlderThan(before: Long)
+    
+    @Query("DELETE FROM device_logs WHERE isSynced = 1 AND timestamp < :before")
+    suspend fun deleteSyncedOlderThan(before: Long)
+    
+    @Query("DELETE FROM device_logs")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface PlaybackSnapshotDao {
+    @Query("SELECT * FROM playback_snapshots WHERE id = 1")
+    suspend fun get(): PlaybackSnapshot?
+    
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(snapshot: PlaybackSnapshot)
+    
+    @Query("UPDATE playback_snapshots SET stallCount = stallCount + 1, updatedAt = :timestamp WHERE id = 1")
+    suspend fun incrementStallCount(timestamp: Long = System.currentTimeMillis())
+    
+    @Query("UPDATE playback_snapshots SET stallCount = 0, updatedAt = :timestamp WHERE id = 1")
+    suspend fun resetStallCount(timestamp: Long = System.currentTimeMillis())
+    
+    @Query("DELETE FROM playback_snapshots")
+    suspend fun clear()
+}
