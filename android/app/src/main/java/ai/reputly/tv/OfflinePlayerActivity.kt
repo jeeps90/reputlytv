@@ -49,6 +49,8 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         private const val MAX_CONSECUTIVE_FAILURES = 5
         private const val ERROR_RETENTION_HOURS = 24L
         private const val SCHEDULE_CHECK_INTERVAL = 60_000L
+        private const val STALL_THRESHOLD_MS = 300_000L // 5 minutes
+        private const val STALL_CHECK_INTERVAL_MS = 60_000L // Check every minute
     }
 
     private var rootLayout: FrameLayout? = null
@@ -102,6 +104,12 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     private var isVideoStarted = false
     private var syncEventJob: Job? = null
     private var pendingImageAdvance: java.lang.Runnable? = null
+    
+    private lateinit var deviceLogger: DeviceLogger
+    private var loopCount = 0
+    private var lastAdvanceTime = 0L
+    private var stallCheckHandler: Handler? = null
+    private var stallCount = 0
 
     private val heartbeatRunnable = object : Runnable {
         override fun run() {
@@ -240,6 +248,8 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         db = AppDatabase.getInstance(this)
         syncRepository = DeviceSyncRepository(this)
         storageCleanup = StorageCleanup(this)
+        deviceLogger = DeviceLogger.getInstance(this)
+        deviceLogger.logAppStarted()
         kioskManager = KioskManager(this).apply {
             setDiagnosticsCallback(this@OfflinePlayerActivity)
         }
@@ -570,10 +580,17 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 currentIndex = 0
                 consecutiveFailures = 0
                 isPlayingDefaultAsset = false
+                loopCount = 0
+                lastAdvanceTime = System.currentTimeMillis()
 
                 hideWaitingOverlay()
                 initializeExoPlayer()
+                
+                // Log playback started
+                deviceLogger.logPlaybackStarted(filteredPlaylist.size, !networkConnectivityMonitor!!.isOnline())
+                
                 playCurrentItem()
+                startStallDetection()
 
                 handler.post(heartbeatRunnable)
                 handler.postDelayed(playlistRefreshRunnable, PLAYLIST_REFRESH_INTERVAL)
@@ -796,12 +813,16 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         val localFile = media.localPath?.let { File(it) }
         if (localFile == null || !localFile.exists()) {
             Log.w(TAG, "Media file missing: ${media.localPath}")
+            deviceLogger.logMediaFileMissing(media.remoteId, media.filenameOriginal)
             logPlaybackError(media.remoteId, media.filenameOriginal, 
                 PlaybackError.TYPE_FILE_MISSING, "File not found: ${media.localPath}")
             consecutiveFailures++
             advanceToNextItem()
             return
         }
+        
+        // Log item rendered
+        deviceLogger.logPlaybackItemRendered(media.remoteId, media.filenameOriginal, media.isVideo)
 
         isPlayingDefaultAsset = media.isDefaultAsset
 
@@ -837,6 +858,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             } catch (e: Exception) {
                 Log.e(TAG, "Error starting video playback: ${e.message}")
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                deviceLogger.logMediaDecodeError(
+                    currentMedia?.remoteId ?: 0,
+                    currentMedia?.filenameOriginal ?: "unknown",
+                    "Failed to start video: ${e.message ?: "Unknown error"}"
+                )
                 logPlaybackError(
                     currentMedia?.remoteId ?: 0,
                     currentMedia?.filenameOriginal ?: "unknown",
@@ -877,6 +903,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             } else {
                 Log.e(TAG, "Failed to decode image: ${file.absolutePath}")
                 val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                deviceLogger.logMediaDecodeError(
+                    currentMedia?.remoteId ?: 0,
+                    currentMedia?.filenameOriginal ?: "unknown",
+                    "Failed to decode image bitmap"
+                )
                 logPlaybackError(
                     currentMedia?.remoteId ?: 0,
                     currentMedia?.filenameOriginal ?: "unknown",
@@ -889,6 +920,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         } catch (e: Exception) {
             Log.e(TAG, "Error loading image: ${e.message}")
             val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+            deviceLogger.logMediaDecodeError(
+                currentMedia?.remoteId ?: 0,
+                currentMedia?.filenameOriginal ?: "unknown",
+                "Image load exception: ${e.message ?: "Unknown error"}"
+            )
             logPlaybackError(
                 currentMedia?.remoteId ?: 0,
                 currentMedia?.filenameOriginal ?: "unknown",
@@ -914,6 +950,9 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
                 isPlayingDefaultAsset = true
                 hideWaitingOverlay()
+                
+                // Log fallback asset shown
+                deviceLogger.logFallbackAssetShown("playlist_empty_or_failed")
                 
                 playerView?.visibility = View.GONE
                 exoPlayer?.stop()
@@ -941,16 +980,82 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             return
         }
 
+        // Update last advance time for stall detection
+        lastAdvanceTime = System.currentTimeMillis()
+
         currentIndex++
         if (currentIndex >= currentPlaylist.size) {
             currentIndex = 0
-            if (BuildConfig.DEBUG) Log.d(TAG, "Playlist cycle complete, restarting from beginning")
+            loopCount++
+            if (BuildConfig.DEBUG) Log.d(TAG, "Playlist cycle complete, restarting from beginning (loop $loopCount)")
+            deviceLogger.logPlaybackLoopCompleted(loopCount, currentPlaylist.size)
             // Refresh playlist in case content changed, then play
             refreshPlaylist()
         }
         
+        // Log playback advanced
+        deviceLogger.logPlaybackAdvanced(currentIndex, currentPlaylist.size)
+        
+        // Save playback snapshot
+        savePlaybackSnapshot()
+        
         // Always play next item (including after cycle reset)
         playCurrentItem()
+    }
+    
+    private fun startStallDetection() {
+        stallCheckHandler?.removeCallbacksAndMessages(null)
+        stallCheckHandler = Handler(Looper.getMainLooper())
+        stallCheckHandler?.postDelayed(object : Runnable {
+            override fun run() {
+                if (isActivityDestroyed) return
+                
+                val timeSinceLastAdvance = System.currentTimeMillis() - lastAdvanceTime
+                if (timeSinceLastAdvance > STALL_THRESHOLD_MS && currentPlaylist.size > 1 && !isPlayingDefaultAsset) {
+                    val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+                    deviceLogger.logPlaybackStalled(currentMedia?.remoteId, timeSinceLastAdvance)
+                    stallCount++
+                    recoverFromStall()
+                }
+                stallCheckHandler?.postDelayed(this, STALL_CHECK_INTERVAL_MS)
+            }
+        }, STALL_CHECK_INTERVAL_MS)
+    }
+    
+    private fun recoverFromStall() {
+        val currentMedia = currentPlaylist.getOrNull(currentIndex)?.media
+        try {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Attempting to recover from stall by forcing advance")
+            advanceToNextItem()
+            deviceLogger.logPlaybackRecovered(currentMedia?.remoteId, "forced_advance")
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Forced advance failed, restarting playback")
+            loadScreenAndStartPlayback()
+            deviceLogger.logPlaybackRecovered(currentMedia?.remoteId, "restart_playback")
+        }
+    }
+    
+    private fun savePlaybackSnapshot() {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val currentItem = currentPlaylist.getOrNull(currentIndex)
+                val snapshot = PlaybackSnapshot(
+                    id = 1,
+                    currentMediaRemoteId = currentItem?.media?.remoteId,
+                    currentMediaFilename = currentItem?.media?.filenameOriginal,
+                    playlistSize = currentPlaylist.size,
+                    currentIndex = currentIndex,
+                    loopCount = loopCount,
+                    playbackMode = if (isPlayingDefaultAsset) PlaybackSnapshot.MODE_FALLBACK else PlaybackSnapshot.MODE_NORMAL,
+                    isOfflineMode = !(networkConnectivityMonitor?.isOnline() ?: false),
+                    lastAdvanceAt = lastAdvanceTime,
+                    stallCount = stallCount
+                )
+                db.playbackSnapshotDao().upsert(snapshot)
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "Failed to save playback snapshot: ${e.message}")
+            }
+        }
     }
 
     private fun preloadNextItem() {
@@ -1266,6 +1371,10 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         handler.removeCallbacks(scheduleCheckRunnable)
         pendingImageAdvance?.let { handler.removeCallbacks(it) }
         cancelVideoStartTimeout()
+        
+        // Cleanup stall detection handler
+        stallCheckHandler?.removeCallbacksAndMessages(null)
+        stallCheckHandler = null
         
         syncEventJob?.cancel()
         syncEventJob = null

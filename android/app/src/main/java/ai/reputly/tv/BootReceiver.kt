@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import ai.reputly.tv.data.DeviceLogger
 import ai.reputly.tv.sync.MediaSyncWorker
 
 /**
@@ -52,6 +53,10 @@ class BootReceiver : BroadcastReceiver() {
             }
             
             Log.d(TAG, "Device is paired, starting Reputly TV")
+            
+            // Log boot event
+            val deviceLogger = DeviceLogger.getInstance(context)
+            deviceLogger.logDeviceBootDetected()
             
             // Enable kiosk mode
             KioskWatchdogService.isKioskModeEnabled = true

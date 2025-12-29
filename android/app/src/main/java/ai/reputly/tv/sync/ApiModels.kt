@@ -12,7 +12,8 @@ data class DeviceSyncResponse(
     val cleanupInstructions: CleanupInstructions?,
     val latestAppVersion: String? = null,
     val updateUrl: String? = null,
-    val updateMandatory: Boolean = false
+    val updateMandatory: Boolean = false,
+    val uploadDiagnostics: Boolean? = null
 )
 
 data class ScreenConfig(

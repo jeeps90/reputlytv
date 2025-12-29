@@ -5,7 +5,10 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.util.Log
+import ai.reputly.tv.BuildConfig
+import ai.reputly.tv.data.DeviceLogger
 
 class NetworkConnectivityMonitor(private val context: Context) {
     
@@ -17,6 +20,7 @@ class NetworkConnectivityMonitor(private val context: Context) {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wasOffline = true
     private var isRegistered = false
+    private val deviceLogger = DeviceLogger.getInstance(context)
     
     fun start() {
         if (isRegistered) {
@@ -84,11 +88,48 @@ class NetworkConnectivityMonitor(private val context: Context) {
     }
     
     private fun handleNetworkChange(isOnline: Boolean) {
+        val networkType = getNetworkType()
+        deviceLogger.logNetworkStatusChanged(isOnline, networkType)
+        
+        if (isOnline) {
+            val ssid = getWifiSsid()
+            deviceLogger.logWifiConnected(ssid)
+        } else {
+            deviceLogger.logWifiDisconnected()
+        }
+        
         if (wasOffline && isOnline) {
-            Log.d(TAG, "Network changed: OFFLINE -> ONLINE, triggering sync")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Network changed: OFFLINE -> ONLINE, triggering sync")
             MediaSyncWorker.enqueueOneTimeSync(context)
         }
         wasOffline = !isOnline
+    }
+    
+    private fun getNetworkType(): String {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork ?: return "unknown"
+            val capabilities = cm.getNetworkCapabilities(network) ?: return "unknown"
+            
+            when {
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                else -> "unknown"
+            }
+        } catch (e: Exception) {
+            "unknown"
+        }
+    }
+    
+    private fun getWifiSsid(): String? {
+        return try {
+            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val wifiInfo = wifiManager.connectionInfo
+            wifiInfo?.ssid?.replace("\"", "")
+        } catch (e: Exception) {
+            null
+        }
     }
     
     private fun isCurrentlyOnline(): Boolean {

@@ -6,6 +6,7 @@ import androidx.work.*
 import ai.reputly.tv.BuildConfig
 import ai.reputly.tv.ScreenPreferences
 import ai.reputly.tv.data.AppDatabase
+import ai.reputly.tv.data.DeviceLogger
 import ai.reputly.tv.data.SyncMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,9 +83,11 @@ class MediaSyncWorker(
     private val db = AppDatabase.getInstance(applicationContext)
     private val storageCleanup = StorageCleanup(applicationContext)
     private val mediaDownloader = MediaDownloader(applicationContext)
+    private val deviceLogger = DeviceLogger.getInstance(applicationContext)
     
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (BuildConfig.DEBUG) Log.d(TAG, "Starting sync work")
+        deviceLogger.logSyncStarted()
         
         try {
             db.syncMetadataDao().upsert(
@@ -123,6 +126,7 @@ class MediaSyncWorker(
             
             if (!syncResult.success) {
                 Log.e(TAG, "Sync failed: ${syncResult.errors}")
+                deviceLogger.logSyncFailed(syncResult.errors.joinToString("; "))
                 return@withContext if (runAttemptCount < 3) Result.retry() else Result.failure()
             }
             
@@ -134,11 +138,26 @@ class MediaSyncWorker(
                 mediaDeleted = syncResult.mediaDeleted
             )
             
+            // Log sync completion
+            deviceLogger.logSyncCompleted(syncResult.mediaDownloaded, syncResult.errors.size)
+            
+            // Check if diagnostics upload was requested
+            if (syncData.uploadDiagnostics == true) {
+                if (BuildConfig.DEBUG) Log.d(TAG, "Diagnostics upload requested by server")
+                val uploader = DiagnosticsUploader(applicationContext)
+                val uploadResult = uploader.uploadLogs()
+                if (uploadResult is DiagnosticsUploader.UploadResult.Success) {
+                    uploader.clearDiagnosticsRequest()
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Diagnostics uploaded successfully")
+                }
+            }
+            
             if (BuildConfig.DEBUG) Log.d(TAG, "Sync completed successfully")
             Result.success()
             
         } catch (e: Exception) {
             Log.e(TAG, "Sync worker error: ${e.message}", e)
+            deviceLogger.logSyncFailed(e.message ?: "Unknown error")
             db.syncMetadataDao().upsert(
                 SyncMetadata(SyncMetadata.KEY_SYNC_STATUS, SyncMetadata.STATUS_FAILED)
             )
