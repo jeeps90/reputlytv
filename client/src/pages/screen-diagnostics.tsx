@@ -101,11 +101,11 @@ function HealthStatusBadge({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span data-testid="badge-health-status-wrapper">
+        <button type="button" className="cursor-default" data-testid="badge-health-status-wrapper">
           <Badge variant={variant} className={className} data-testid="badge-health-status">
             {status}
           </Badge>
-        </span>
+        </button>
       </TooltipTrigger>
       <TooltipContent data-testid="tooltip-health-status">
         <div className="text-sm space-y-1">
