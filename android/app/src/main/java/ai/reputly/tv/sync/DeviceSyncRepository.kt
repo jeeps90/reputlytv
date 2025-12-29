@@ -32,7 +32,7 @@ class DeviceSyncRepository(private val context: Context) {
     suspend fun fetchDeviceSync(screenToken: String): Result<DeviceSyncResponse> = withContext(Dispatchers.IO) {
         try {
             val url = "${BuildConfig.CMS_BASE_URL}/api/device-sync/$screenToken"
-            Log.d(TAG, "Fetching device sync from: $url")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Fetching device sync from: $url")
             
             val request = Request.Builder()
                 .url(url)
@@ -48,7 +48,7 @@ class DeviceSyncRepository(private val context: Context) {
             }
             
             val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
-            Log.d(TAG, "Sync response received: ${body.take(500)}...")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Sync response received: ${body.take(500)}...")
             
             val syncResponse = gson.fromJson(body, DeviceSyncResponse::class.java)
             Result.success(syncResponse)
@@ -62,7 +62,7 @@ class DeviceSyncRepository(private val context: Context) {
     suspend fun sendHeartbeat(request: HeartbeatRequest): Result<HeartbeatResponse> = withContext(Dispatchers.IO) {
         try {
             val url = "${BuildConfig.CMS_BASE_URL}/api/device-heartbeat"
-            Log.d(TAG, "Sending heartbeat to: $url")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Sending heartbeat to: $url")
             
             val jsonBody = gson.toJson(request)
             val requestBody = jsonBody.toRequestBody("application/json".toMediaType())
@@ -115,7 +115,7 @@ class DeviceSyncRepository(private val context: Context) {
                 lastSyncAt = System.currentTimeMillis()
             )
             db.screenDao().upsert(localScreen)
-            Log.d(TAG, "Screen config saved: ${screenConfig.id}")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Screen config saved: ${screenConfig.id}")
             
             val existingMedia = db.mediaDao().getAll().associateBy { it.remoteId }
             
@@ -143,7 +143,7 @@ class DeviceSyncRepository(private val context: Context) {
                     (item.checksum != null && savedMedia.checksum != item.checksum)
                 
                 if (needsDownload) {
-                    Log.d(TAG, "Downloading media: ${item.mediaId} with checksum: ${item.checksum}")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Downloading media: ${item.mediaId} with checksum: ${item.checksum}")
                     val downloadResult = mediaDownloader.downloadMedia(
                         media = savedMedia,
                         downloadUrl = item.downloadUrl,
@@ -178,7 +178,7 @@ class DeviceSyncRepository(private val context: Context) {
                 )
                 db.playlistItemDao().upsert(playlistItem)
             }
-            Log.d(TAG, "Playlist saved: ${syncResponse.playlist.size} items")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Playlist saved: ${syncResponse.playlist.size} items")
             
             db.scheduleRuleDao().deleteByScreenId(screenConfig.id)
             val scheduleRules = syncResponse.scheduleRules.map { rule ->
@@ -194,24 +194,24 @@ class DeviceSyncRepository(private val context: Context) {
             db.scheduleRuleDao().upsertAll(scheduleRules)
             
             val validMediaIds = syncResponse.playlist.map { it.mediaId }.toSet()
-            Log.d(TAG, "Valid media IDs from server: $validMediaIds")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Valid media IDs from server: $validMediaIds")
             
             val allLocalMedia = db.mediaDao().getAll()
             var deletedCount = 0
             for (localMedia in allLocalMedia) {
                 if (localMedia.isProtected || localMedia.isDefaultAsset) {
-                    Log.d(TAG, "Skipping protected/default media: ${localMedia.remoteId}")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Skipping protected/default media: ${localMedia.remoteId}")
                     continue
                 }
                 
                 if (localMedia.remoteId !in validMediaIds) {
-                    Log.d(TAG, "Authoritative cleanup: deleting stale media ${localMedia.remoteId} (${localMedia.filenameOriginal})")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Authoritative cleanup: deleting stale media ${localMedia.remoteId} (${localMedia.filenameOriginal})")
                     try {
                         localMedia.localPath?.let { path ->
                             val file = java.io.File(path)
                             if (file.exists()) {
                                 file.delete()
-                                Log.d(TAG, "Deleted file: $path")
+                                if (BuildConfig.DEBUG) Log.d(TAG, "Deleted file: $path")
                             }
                         }
                         db.mediaDao().delete(localMedia.id)
@@ -222,11 +222,11 @@ class DeviceSyncRepository(private val context: Context) {
                 }
             }
             if (deletedCount > 0) {
-                Log.d(TAG, "Authoritative cleanup completed: deleted $deletedCount stale media items")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Authoritative cleanup completed: deleted $deletedCount stale media items")
             }
             
             syncResponse.cleanupInstructions?.let { cleanup ->
-                Log.d(TAG, "Running additional server cleanup: ${cleanup.deleteMediaIds.size} items to delete")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Running additional server cleanup: ${cleanup.deleteMediaIds.size} items to delete")
                 storageCleanup.performCleanup(
                     deleteMediaIds = cleanup.deleteMediaIds,
                     maxStorageBytes = cleanup.maxStorageBytes,
@@ -240,7 +240,7 @@ class DeviceSyncRepository(private val context: Context) {
             
             updateSyncMetadata(SyncMetadata.STATUS_SUCCESS, null)
             
-            Log.d(TAG, "Sync complete: downloaded $mediaDownloaded, failed $mediaFailed, deleted $deletedCount")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Sync complete: downloaded $mediaDownloaded, failed $mediaFailed, deleted $deletedCount")
             return SyncResult(
                 success = true,
                 mediaDownloaded = mediaDownloaded,
@@ -285,7 +285,7 @@ class DeviceSyncRepository(private val context: Context) {
     suspend fun requestPairingCode(deviceId: String, deviceModel: String): Result<PairingCodeResponse> = withContext(Dispatchers.IO) {
         try {
             val url = "${BuildConfig.CMS_BASE_URL}/api/devices/pairing-code"
-            Log.d(TAG, "Requesting pairing code from: $url")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Requesting pairing code from: $url")
             
             val pairingRequest = PairingCodeRequest(
                 deviceId = deviceId,
@@ -310,7 +310,7 @@ class DeviceSyncRepository(private val context: Context) {
             }
             
             val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
-            Log.d(TAG, "Pairing code response: $body")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Pairing code response: $body")
             
             val pairingResponse = gson.fromJson(body, PairingCodeResponse::class.java)
             Result.success(pairingResponse)
@@ -324,7 +324,7 @@ class DeviceSyncRepository(private val context: Context) {
     suspend fun checkPairingStatus(code: String): Result<PairingStatusResponse> = withContext(Dispatchers.IO) {
         try {
             val url = "${BuildConfig.CMS_BASE_URL}/api/devices/pairing-status/$code"
-            Log.d(TAG, "Checking pairing status from: $url")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Checking pairing status from: $url")
             
             val httpRequest = Request.Builder()
                 .url(url)
@@ -340,7 +340,7 @@ class DeviceSyncRepository(private val context: Context) {
             }
             
             val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty response"))
-            Log.d(TAG, "Pairing status response: $body")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Pairing status response: $body")
             
             val statusResponse = gson.fromJson(body, PairingStatusResponse::class.java)
             Result.success(statusResponse)

@@ -23,7 +23,7 @@ class MediaSyncWorker(
         private const val SYNC_INTERVAL_MINUTES = 15L
         
         fun enqueueOneTimeSync(context: Context) {
-            Log.d(TAG, "Enqueueing one-time sync with REPLACE policy")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Enqueueing one-time sync with REPLACE policy")
             
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -47,7 +47,7 @@ class MediaSyncWorker(
         }
         
         fun enqueuePeriodicSync(context: Context) {
-            Log.d(TAG, "Enqueueing periodic sync every $SYNC_INTERVAL_MINUTES minutes")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Enqueueing periodic sync every $SYNC_INTERVAL_MINUTES minutes")
             
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -84,7 +84,7 @@ class MediaSyncWorker(
     private val mediaDownloader = MediaDownloader(applicationContext)
     
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        Log.d(TAG, "Starting sync work")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Starting sync work")
         
         try {
             db.syncMetadataDao().upsert(
@@ -118,7 +118,7 @@ class MediaSyncWorker(
             
             // Always run syncScreen to ensure authoritative cleanup happens
             // The server is always authoritative when online - we must reconcile local state
-            Log.d(TAG, "Server fetch successful, performing authoritative sync with cleanup")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Server fetch successful, performing authoritative sync with cleanup")
             val syncResult = repository.syncScreen(syncData)
             
             if (!syncResult.success) {
@@ -134,7 +134,7 @@ class MediaSyncWorker(
                 mediaDeleted = syncResult.mediaDeleted
             )
             
-            Log.d(TAG, "Sync completed successfully")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Sync completed successfully")
             Result.success()
             
         } catch (e: Exception) {

@@ -1,0 +1,312 @@
+Build a production-safe diagnostics + logging system for ReputlyTV (Android TV player + backend + admin UI) to support customer service and fast debugging.
+
+IMPORTANT SCOPE RULES
+- Implement everything in this command (no omissions).
+- Do NOT introduce heavy/continuous log streaming.
+- Do NOT store PII in logs (no user emails, names, addresses, payment details, full IP addresses).
+- Logs must be structured, searchable, and accessible to admins/support only.
+- All security checks must be enforced on the backend (not frontend-only).
+- Keep performance impact minimal on Android TV boxes.
+
+=====================================================
+A) ANDROID TV APP — LOCAL DIAGNOSTICS & LOGGING
+=====================================================
+
+A1) Implement a structured logging model (NOT plain text)
+- Create a data class like `DeviceLogEvent` with fields:
+  - id (uuid)
+  - timestamp (UTC ISO or epoch)
+  - level ("INFO" | "WARN" | "ERROR")
+  - eventType (enum/string)
+  - screenId (nullable until paired)
+  - deviceId (stable device identifier)
+  - appVersion
+  - deviceModel
+  - androidVersion
+  - payload (JSON string/map with event-specific key-values)
+- Use eventType values at minimum:
+  - APP_STARTED
+  - APP_RESUMED
+  - APP_PAUSED
+  - APP_STOPPED
+  - DEVICE_BOOT_DETECTED (if feasible)
+  - WIFI_CONNECTED
+  - WIFI_DISCONNECTED
+  - NETWORK_STATUS_CHANGED
+  - PAIRING_STARTED
+  - PAIRING_SUCCESS
+  - PAIRING_FAILED
+  - PLAYBACK_STARTED
+  - PLAYBACK_ITEM_RENDERED
+  - PLAYBACK_ADVANCED
+  - PLAYBACK_STALLED_DETECTED
+  - PLAYBACK_RECOVERED
+  - PLAYBACK_LOOP_COMPLETED
+  - PLAYLIST_REFRESH_STARTED
+  - PLAYLIST_REFRESH_COMPLETED
+  - PLAYLIST_UNCHANGED
+  - SYNC_STARTED
+  - SYNC_COMPLETED
+  - SYNC_FAILED
+  - OFFLINE_MODE_ACTIVE
+  - MEDIA_FILE_MISSING
+  - MEDIA_DECODE_ERROR
+  - STORAGE_LOW
+  - CACHE_CLEARED_DETECTED (if feasible)
+  - FALLBACK_DEFAULT_ASSET_SHOWN
+  - TOKEN_INVALID / AUTH_FAILED (when API returns 401/403)
+- Implement standardized error codes for ERROR/WARN events (e.g. MEDIA_FILE_MISSING, TIMER_NOT_ARMED, PLAYLIST_EMPTY, etc.).
+
+A2) Local persistent ring buffer (survives restarts)
+- Store logs locally using Room (preferred) or a single append-only file with rotation.
+- Implement a ring buffer policy:
+  - Keep last 500 events OR last 3 days (whichever smaller)
+  - Enforce max disk usage (e.g. 2–5 MB)
+  - Oldest events pruned automatically
+- Ensure writes are non-blocking and use a background dispatcher/thread.
+
+A3) Playback “state snapshot” logging (high signal)
+- Implement a helper to record a playback snapshot with payload:
+  - currentIndex
+  - playlistSize
+  - currentMediaId (local/remote)
+  - mediaType
+  - timerActive (true/false)
+  - displayDuration
+  - lastTransitionAt
+  - offlineMode (true/false)
+  - lastSuccessfulSyncAt
+  - cachedItemsCount
+  - validFilesCount
+  - missingFilesCount
+- Log snapshot at these moments:
+  - on playback start
+  - on resume
+  - after playlist refresh complete
+  - on stall detected
+  - on stall recovered
+  - after loop completes / wraps to index 0
+
+A4) Stall detection + self-healing (diagnostics + fix confirmation)
+- Add a lightweight “watchdog”:
+  - If no playback transition occurs for > (displayDuration + grace) OR no progress for N seconds, log PLAYBACK_STALLED_DETECTED with snapshot
+  - Attempt a recovery action (re-arm timer / re-render current item / advance safely)
+  - Log PLAYBACK_RECOVERED if recovery occurs
+- Ensure watchdog is paused/resumed correctly with Activity lifecycle.
+
+A5) Network state logging
+- Detect connectivity changes and log WIFI_CONNECTED/WIFI_DISCONNECTED and NETWORK_STATUS_CHANGED events.
+- When offline mode is used, log OFFLINE_MODE_ACTIVE once per session or state change.
+
+A6) “Report diagnostics” trigger (manual + admin driven)
+- Add a hidden “Diagnostics” screen accessible on TV (support use):
+  - Example: long-press OK + Back for 10 seconds
+  - Or a PIN-protected route (PIN in settings; default off)
+- Diagnostics screen shows:
+  - ScreenId, DeviceId, AppVersion
+  - Online/offline
+  - Last sync time
+  - Current playlist size and current index
+  - A button “Upload diagnostics” (manual)
+  - A button “Copy device info” / show QR code (optional)
+- The TV app must also support admin-driven diagnostics upload:
+  - Poll a lightweight command endpoint OR fetch a flag during normal sync
+  - Only when a command is present, upload last 100–200 log events.
+
+A7) Privacy safeguards
+- Ensure payloads never include:
+  - user email
+  - user name
+  - billing details
+  - full IP address
+- If logging IP-related info, store only a coarse hash or /24 masked value (optional).
+- Never log raw JWTs, tokens, pairing codes, or secrets:
+  - If needed, log token presence boolean or last 4 chars only.
+
+=====================================================
+B) BACKEND — LOG INGESTION, STORAGE, ACCESS CONTROL
+=====================================================
+
+B1) Database schema for logs
+- Create tables (or equivalent models):
+  1) screen_logs
+     - id
+     - screenId
+     - organizationId
+     - deviceId
+     - timestamp
+     - level
+     - eventType
+     - appVersion
+     - deviceModel
+     - androidVersion
+     - payload (JSON)
+  2) audit_logs (if not already)
+     - id
+     - actorUserId (nullable for system)
+     - organizationId
+     - action
+     - targetType
+     - targetId
+     - ip (masked/anonymized)
+     - userAgent (optional)
+     - createdAt
+- Add indexes for:
+  - screenId + timestamp desc
+  - organizationId + timestamp desc
+  - eventType
+  - level
+
+B2) Secure ingestion endpoint(s)
+- Implement endpoint to accept logs from TVs:
+  - POST /api/screens/:screenId/logs
+- Authentication:
+  - Must require a valid screen token (NOT user cookie)
+  - Verify screen belongs to org; token matches screen
+- Payload:
+  - Accept batch array of DeviceLogEvent-like objects
+  - Validate size limits (e.g. max 200 events per request)
+  - Validate timestamps (not too far in future/past)
+  - Drop any fields that look like secrets (defensive)
+- Rate limit ingestion per screen (e.g. 1 request per minute unless admin requested).
+
+B3) Admin/support retrieval endpoints
+- Implement endpoints for admin to view logs:
+  - GET /api/admin/screens/:screenId/diagnostics (summary)
+  - GET /api/admin/screens/:screenId/logs?since=&limit=&level=&eventType=
+  - POST /api/admin/screens/:screenId/request-diagnostics-upload (sets a flag/command so the TV uploads logs on next poll)
+- Access control:
+  - Only authenticated users with role Owner/Admin/Support within the org
+  - Enforce org ownership server-side
+- Ensure logs are not accessible to normal non-admin users unless explicitly allowed.
+
+B4) Diagnostics summary endpoint
+- Provide a summary JSON including:
+  - lastSeenAt
+  - onlineStatus
+  - appVersion
+  - deviceModel
+  - androidVersion
+  - lastSuccessfulSyncAt
+  - playback snapshot (last known)
+  - cachedItemsCount, missingFilesCount
+  - recentErrors (last 10 ERROR/WARN events)
+- This powers a clean admin UI without scrolling raw logs.
+
+B5) Retention & storage protection
+- Retain screen logs for:
+  - 14–30 days (configurable)
+  - Auto-delete older logs with a scheduled job
+- Keep audit logs longer (e.g. 90 days or more)
+- Enforce max storage per org if needed (soft cap with pruning oldest).
+
+B6) Rate limiting & abuse prevention for log endpoints
+- Add backend rate limits:
+  - ingestion
+  - retrieval
+  - request-diagnostics-upload
+- Ensure these endpoints are protected from brute force / scraping.
+
+=====================================================
+C) ADMIN UI — “SCREEN DIAGNOSTICS” PANEL
+=====================================================
+
+C1) Add an Admin-only diagnostics view per screen
+- In the dashboard, under each Screen details page, add a “Diagnostics” tab.
+- Page sections:
+  1) Status header:
+     - Online/Offline indicator
+     - Last seen
+     - Screen name + screenId
+     - App version + device model + android version
+  2) Playback snapshot card:
+     - current item index / playlist size
+     - media type
+     - timerActive
+     - offline mode
+     - last transition time
+     - last successful sync time
+     - cached items + missing files
+  3) Recent events list (human-readable, last 20):
+     - timestamp + eventType + short description
+  4) Recent errors list (last 10):
+     - timestamp + errorCode + actionTaken
+  5) Actions (admin-only):
+     - “Request diagnostics upload”
+     - “Download logs (JSON)”
+     - (If already built elsewhere) “Reset screen”, “Rotate token”, “Unpair”
+- Provide filters:
+  - level (INFO/WARN/ERROR)
+  - eventType
+  - time range (last hour/day/week)
+- Pagination/infinite scroll for logs.
+
+C2) Support workflow UX
+- Add a “Copy diagnostics summary” button that copies a short block:
+  - screenId, deviceId (masked), lastSeen, appVersion, offline status, lastSync, lastError
+- This helps support agents respond quickly.
+
+C3) Permissions
+- Ensure only Admin/Owner/Support roles can access Diagnostics UI and endpoints.
+- If roles don’t exist yet, implement minimal RBAC just for diagnostics:
+  - owner/admin can view
+  - normal user cannot view logs.
+
+=====================================================
+D) INTEGRATION — HEARTBEAT + LAST SEEN + HEALTH
+=====================================================
+
+D1) Screen heartbeat enhancements (already partially present)
+- Ensure the TV sends periodic heartbeat (during existing polling/sync) including:
+  - appVersion, deviceModel, androidVersion
+  - lastPlaybackTransitionAt
+  - offlineMode
+- Backend stores:
+  - lastSeenAt
+  - lastHeartbeatPayload
+- Show this data in diagnostics summary.
+
+D2) Simple Health Status
+- Compute a simple derived status:
+  - HEALTHY if online and no recent errors
+  - ATTENTION if offline > 1 hour OR missing files > 0 OR recent stalls
+  - ERROR if offline > 24 hours OR repeated stalls OR playlist empty
+- Display status badge in admin UI.
+
+=====================================================
+E) TESTS & VALIDATION
+=====================================================
+
+E1) Add backend tests
+- Unit/integration tests ensuring:
+  - TV log ingestion requires valid screen token
+  - Admin log retrieval requires admin role and correct org
+  - Payload size limits enforced
+  - Retention job deletes old logs
+
+E2) Add Android tests / manual verification checklist in repo docs
+- Add a `DIAGNOSTICS_TESTING.md` explaining how to validate:
+  - logs created on lifecycle events
+  - ring buffer pruning works
+  - offline events recorded
+  - upload diagnostics sends logs successfully
+  - admin UI shows summary and recent events
+
+=====================================================
+DELIVERABLES
+=====================================================
+
+1) Android:
+- Structured logging, ring buffer, watchdog stall detection logging, diagnostics screen, upload endpoint integration.
+2) Backend:
+- Tables, endpoints, access control, retention, rate limiting.
+3) Dashboard:
+- Screen Diagnostics UI with summary, events, filters, actions.
+4) Docs:
+- Testing + support workflow notes.
+
+After implementation, provide:
+- List of files changed
+- Example JSON output of diagnostics summary
+- Example log event payloads
+- How to request diagnostics upload and where it appears in UI

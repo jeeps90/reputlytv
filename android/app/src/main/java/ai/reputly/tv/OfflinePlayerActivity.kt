@@ -134,20 +134,20 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         syncEventJob?.cancel()
         syncEventJob = scope.launch {
             SyncEvents.syncCompleted.collectLatest { event ->
-                Log.d(TAG, "Received sync completed event: downloaded=${event.mediaDownloaded}, deleted=${event.mediaDeleted}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Received sync completed event: downloaded=${event.mediaDownloaded}, deleted=${event.mediaDeleted}")
                 onSyncCompleted(event.mediaDownloaded, event.mediaDeleted)
             }
         }
-        Log.d(TAG, "SyncEvents listener started")
+        if (BuildConfig.DEBUG) Log.d(TAG, "SyncEvents listener started")
     }
     
     private fun onSyncCompleted(mediaDownloaded: Int, mediaDeleted: Int) {
-        Log.d(TAG, "Sync completed - reloading playlist (downloaded=$mediaDownloaded, deleted=$mediaDeleted)")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Sync completed - reloading playlist (downloaded=$mediaDownloaded, deleted=$mediaDeleted)")
         
         scope.launch {
             try {
                 if (screenId == 0) {
-                    Log.d(TAG, "No screen configured yet, skipping playlist reload")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "No screen configured yet, skipping playlist reload")
                     loadScreenAndStartPlayback()
                     return@launch
                 }
@@ -164,11 +164,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 
                 val filteredPlaylist = filterBySchedule(verifiedPlaylist)
                 
-                Log.d(TAG, "Reloaded playlist after sync: ${filteredPlaylist.size} items (was ${currentPlaylist.size})")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Reloaded playlist after sync: ${filteredPlaylist.size} items (was ${currentPlaylist.size})")
                 
                 if (filteredPlaylist.isEmpty()) {
                     if (currentPlaylist.isNotEmpty() || isPlayingDefaultAsset) {
-                        Log.d(TAG, "Playlist now empty, switching to default asset")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Playlist now empty, switching to default asset")
                         currentPlaylist = emptyList()
                         if (!tryFallbackToDefaultAsset()) {
                             showWaitingOverlay()
@@ -185,7 +185,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     isPlayingDefaultAsset
                 
                 if (playlistChanged) {
-                    Log.d(TAG, "Playlist changed - restarting playback")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Playlist changed - restarting playback")
                     
                     // Stop current playback
                     exoPlayer?.stop()
@@ -208,9 +208,9 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     // Start playback
                     playCurrentItem()
                     
-                    Log.d(TAG, "Playback restarted with new playlist")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Playback restarted with new playlist")
                 } else {
-                    Log.d(TAG, "Playlist unchanged after sync - ensuring playback is active")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Playlist unchanged after sync - ensuring playback is active")
                     // Even if playlist is unchanged, ensure image timer is active
                     // This handles edge case where timer was lost but playlist stayed same
                     ensurePlaybackActive()
@@ -224,7 +224,16 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Log.d(TAG, "OfflinePlayerActivity onCreate")
+        
+        // Prevent screenshots and screen recording in production
+        if (!BuildConfig.DEBUG) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        }
+        
+        if (BuildConfig.DEBUG) Log.d(TAG, "OfflinePlayerActivity onCreate")
 
         setContentView(R.layout.activity_offline_player)
 
@@ -247,7 +256,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         networkConnectivityMonitor = NetworkConnectivityMonitor(this).apply {
             start()
         }
-        Log.d(TAG, "NetworkConnectivityMonitor started")
+        if (BuildConfig.DEBUG) Log.d(TAG, "NetworkConnectivityMonitor started")
 
         // Listen for sync completion events to reload playlist
         startSyncEventListener()
@@ -286,13 +295,13 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     
     private fun setupDiagnosticsButtons() {
         btnForceSync?.setOnClickListener {
-            Log.d(TAG, "Force sync triggered from diagnostics")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Force sync triggered from diagnostics")
             MediaSyncWorker.enqueueOneTimeSync(this)
             Toast.makeText(this, "Sync started...", Toast.LENGTH_SHORT).show()
         }
         
         btnClearCache?.setOnClickListener {
-            Log.d(TAG, "Clear cache triggered from diagnostics")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Clear cache triggered from diagnostics")
             scope.launch(Dispatchers.IO) {
                 try {
                     storageCleanup.cleanupTempFiles()
@@ -350,7 +359,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             }
         }
         db.playlistItemDao().deleteByScreenId(screenId)
-        Log.d(TAG, "All media cleared")
+        if (BuildConfig.DEBUG) Log.d(TAG, "All media cleared")
     }
     
     private fun exportLogsToFile() {
@@ -403,7 +412,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 
                 withContext(Dispatchers.Main) {
                     Toast.makeText(this@OfflinePlayerActivity, "Logs exported to: ${logFile.name}", Toast.LENGTH_LONG).show()
-                    Log.d(TAG, "Logs exported to: ${logFile.absolutePath}")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Logs exported to: ${logFile.absolutePath}")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to export logs: ${e.message}")
@@ -426,11 +435,11 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 isWithinScheduledHours = isCurrentlyWithinSchedule(rules)
                 
                 if (wasWithinSchedule && !isWithinScheduledHours) {
-                    Log.d(TAG, "Outside scheduled hours, releasing wake lock")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Outside scheduled hours, releasing wake lock")
                     releaseWakeLock()
                     exoPlayer?.pause()
                 } else if (!wasWithinSchedule && isWithinScheduledHours) {
-                    Log.d(TAG, "Within scheduled hours, acquiring wake lock")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Within scheduled hours, acquiring wake lock")
                     acquireWakeLock()
                     if (currentPlaylist.isNotEmpty()) {
                         exoPlayer?.play()
@@ -465,7 +474,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             wakeLock?.let {
                 if (it.isHeld) {
                     it.release()
-                    Log.d(TAG, "WakeLock released")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "WakeLock released")
                 }
             }
         } catch (e: Exception) {
@@ -505,7 +514,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 "ReputlyTV:OfflinePlayer"
             )
             wakeLock?.acquire(24 * 60 * 60 * 1000L)
-            Log.d(TAG, "WakeLock acquired")
+            if (BuildConfig.DEBUG) Log.d(TAG, "WakeLock acquired")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to acquire WakeLock: ${e.message}")
         }
@@ -519,7 +528,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 }
 
                 if (screen == null) {
-                    Log.d(TAG, "No screen configured, showing waiting overlay")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "No screen configured, showing waiting overlay")
                     showWaitingOverlay()
                     handler.postDelayed({ loadScreenAndStartPlayback() }, 5000)
                     return@launch
@@ -549,7 +558,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 val filteredPlaylist = filterBySchedule(verifiedPlaylist)
 
                 if (filteredPlaylist.isEmpty()) {
-                    Log.d(TAG, "No playable items, attempting fallback to default asset")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "No playable items, attempting fallback to default asset")
                     if (!tryFallbackToDefaultAsset()) {
                         showWaitingOverlay()
                     }
@@ -634,17 +643,17 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                             cancelVideoStartTimeout()
                             isVideoStarted = true
                             consecutiveFailures = 0
-                            Log.d(TAG, "Video playback started successfully")
+                            if (BuildConfig.DEBUG) Log.d(TAG, "Video playback started successfully")
                         }
                         Player.STATE_ENDED -> {
                             cancelVideoStartTimeout()
                             advanceToNextItem()
                         }
                         Player.STATE_BUFFERING -> {
-                            Log.d(TAG, "Video buffering...")
+                            if (BuildConfig.DEBUG) Log.d(TAG, "Video buffering...")
                         }
                         Player.STATE_IDLE -> {
-                            Log.d(TAG, "Player idle")
+                            if (BuildConfig.DEBUG) Log.d(TAG, "Player idle")
                         }
                     }
                 }
@@ -688,7 +697,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         logPlaybackError(mediaRemoteId, filename, PlaybackError.TYPE_EXOPLAYER_ERROR, errorMessage)
         
         consecutiveFailures++
-        Log.d(TAG, "Consecutive failures: $consecutiveFailures/$MAX_CONSECUTIVE_FAILURES")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Consecutive failures: $consecutiveFailures/$MAX_CONSECUTIVE_FAILURES")
         
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES && !isPlayingDefaultAsset) {
             Log.w(TAG, "Too many consecutive failures, falling back to default asset")
@@ -746,7 +755,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         if (currentItem.media.isImage && imageView?.visibility == View.VISIBLE) {
             // Check if timer is already pending
             if (pendingImageAdvance == null) {
-                Log.d(TAG, "ensurePlaybackActive: Re-arming lost image timer")
+                if (BuildConfig.DEBUG) Log.d(TAG, "ensurePlaybackActive: Re-arming lost image timer")
                 val displayDuration = currentItem.playlistItem.displayDuration
                 val advanceRunnable = java.lang.Runnable {
                     if (!isActivityDestroyed) {
@@ -761,7 +770,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         // If current item is a video, ensure ExoPlayer is playing
         if (currentItem.media.isVideo && playerView?.visibility == View.VISIBLE) {
             if (exoPlayer?.isPlaying != true) {
-                Log.d(TAG, "ensurePlaybackActive: Resuming paused video")
+                if (BuildConfig.DEBUG) Log.d(TAG, "ensurePlaybackActive: Resuming paused video")
                 exoPlayer?.play()
             }
         }
@@ -778,7 +787,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         val media = item.media
         val playlistItem = item.playlistItem
 
-        Log.d(TAG, "Playing item $currentIndex: ${media.filenameOriginal} (${media.mimeType})")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Playing item $currentIndex: ${media.filenameOriginal} (${media.mimeType})")
 
         scope.launch(Dispatchers.IO) {
             db.mediaDao().updateLastUsed(media.id, System.currentTimeMillis())
@@ -902,7 +911,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         if (defaultAsset != null && defaultAsset.localPath != null) {
             val file = File(defaultAsset.localPath)
             if (file.exists()) {
-                Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
                 isPlayingDefaultAsset = true
                 hideWaitingOverlay()
                 
@@ -935,7 +944,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         currentIndex++
         if (currentIndex >= currentPlaylist.size) {
             currentIndex = 0
-            Log.d(TAG, "Playlist cycle complete, restarting from beginning")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Playlist cycle complete, restarting from beginning")
             // Refresh playlist in case content changed, then play
             refreshPlaylist()
         }
@@ -950,7 +959,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         val nextIndex = (currentIndex + 1) % currentPlaylist.size
         val nextItem = currentPlaylist[nextIndex]
 
-        Log.d(TAG, "Preloading next item: ${nextItem.media.filenameOriginal}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Preloading next item: ${nextItem.media.filenameOriginal}")
     }
 
     private fun refreshPlaylist() {
@@ -979,7 +988,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     hideWaitingOverlay()
                     
                     if (isPlayingDefaultAsset && filteredPlaylist.isNotEmpty()) {
-                        Log.d(TAG, "New content available, switching from default asset")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "New content available, switching from default asset")
                         isPlayingDefaultAsset = false
                         consecutiveFailures = 0
                         currentPlaylist = filteredPlaylist
@@ -989,7 +998,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     }
 
                     if (filteredPlaylist != currentPlaylist) {
-                        Log.d(TAG, "Playlist updated: ${filteredPlaylist.size} items")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Playlist updated: ${filteredPlaylist.size} items")
 
                         val currentMediaId = currentPlaylist.getOrNull(currentIndex)?.media?.id
 
@@ -1025,7 +1034,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     errorMessage = message
                 )
                 db.playbackErrorDao().insert(error)
-                Log.d(TAG, "Logged playback error: $errorType - $message")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Logged playback error: $errorType - $message")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to log playback error: ${e.message}")
             }
@@ -1036,7 +1045,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         try {
             val cutoffTime = System.currentTimeMillis() - (ERROR_RETENTION_HOURS * 60 * 60 * 1000L)
             db.playbackErrorDao().deleteOlderThan(cutoffTime)
-            Log.d(TAG, "Cleaned up old playback errors")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Cleaned up old playback errors")
         } catch (e: Exception) {
             Log.e(TAG, "Error cleaning up old errors: ${e.message}")
         }
@@ -1077,13 +1086,13 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 if (result.isSuccess) {
                     val response = result.getOrNull()
                     if (response?.forceSync == true) {
-                        Log.d(TAG, "Force sync requested")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Force sync requested")
                         MediaSyncWorker.enqueueOneTimeSync(this@OfflinePlayerActivity)
                     }
                     
                     if (unreportedErrors.isNotEmpty()) {
                         db.playbackErrorDao().markAsReported(unreportedErrors.map { it.id })
-                        Log.d(TAG, "Marked ${unreportedErrors.size} errors as reported")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Marked ${unreportedErrors.size} errors as reported")
                     }
                 }
             } catch (e: Exception) {
@@ -1231,7 +1240,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         if (currentPlaylist.isNotEmpty() && !isActivityDestroyed) {
             val currentItem = currentPlaylist.getOrNull(currentIndex)
             if (currentItem != null && currentItem.media.isImage && imageView?.visibility == View.VISIBLE) {
-                Log.d(TAG, "onResume: Re-arming image advancement timer")
+                if (BuildConfig.DEBUG) Log.d(TAG, "onResume: Re-arming image advancement timer")
                 val displayDuration = currentItem.playlistItem.displayDuration
                 pendingImageAdvance?.let { handler.removeCallbacks(it) }
                 val advanceRunnable = java.lang.Runnable {
@@ -1263,7 +1272,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
 
         networkConnectivityMonitor?.stop()
         networkConnectivityMonitor = null
-        Log.d(TAG, "NetworkConnectivityMonitor stopped")
+        if (BuildConfig.DEBUG) Log.d(TAG, "NetworkConnectivityMonitor stopped")
 
         exoPlayer?.release()
         exoPlayer = null
@@ -1273,7 +1282,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         releaseWakeLock()
 
         super.onDestroy()
-        Log.d(TAG, "OfflinePlayerActivity destroyed")
+        if (BuildConfig.DEBUG) Log.d(TAG, "OfflinePlayerActivity destroyed")
     }
 
     override fun onBackPressed() {
