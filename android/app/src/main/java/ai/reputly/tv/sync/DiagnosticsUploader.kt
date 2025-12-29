@@ -30,11 +30,9 @@ object DiagnosticsUploader {
     
     suspend fun uploadLogs(context: Context): UploadResult = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        val database = AppDatabase.getInstance(appContext)
         val deviceLogger = DeviceLogger.getInstance(appContext)
-        val prefs = ScreenPreferences.getInstance(appContext)
         
-        val token = prefs.token
+        val token = ScreenPreferences.getScreenId(appContext)
         if (token.isNullOrBlank()) {
             if (BuildConfig.DEBUG) Log.d(TAG, "No token configured, skipping upload")
             return@withContext UploadResult.NoToken
@@ -81,9 +79,8 @@ object DiagnosticsUploader {
     suspend fun uploadPlaybackSnapshot(context: Context): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val database = AppDatabase.getInstance(appContext)
-        val prefs = ScreenPreferences.getInstance(appContext)
         
-        val token = prefs.token
+        val token = ScreenPreferences.getScreenId(appContext)
         val baseUrl = BuildConfig.CMS_BASE_URL
         if (token.isNullOrBlank() || baseUrl.isBlank()) {
             return@withContext false
@@ -122,9 +119,8 @@ object DiagnosticsUploader {
     
     suspend fun clearDiagnosticsRequest(context: Context): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        val prefs = ScreenPreferences.getInstance(appContext)
         
-        val token = prefs.token
+        val token = ScreenPreferences.getScreenId(appContext)
         val baseUrl = BuildConfig.CMS_BASE_URL
         if (token.isNullOrBlank() || baseUrl.isBlank()) {
             return@withContext false
