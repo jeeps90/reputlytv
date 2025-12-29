@@ -156,7 +156,13 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     db.playlistItemDao().getPlayableItemsWithMedia(screenId)
                 }
                 
-                val filteredPlaylist = filterBySchedule(playlist)
+                // Verify files actually exist on disk
+                val verifiedPlaylist = playlist.filter { item ->
+                    val localPath = item.media.localPath
+                    localPath != null && File(localPath).exists()
+                }
+                
+                val filteredPlaylist = filterBySchedule(verifiedPlaylist)
                 
                 Log.d(TAG, "Reloaded playlist after sync: ${filteredPlaylist.size} items (was ${currentPlaylist.size})")
                 
@@ -204,7 +210,10 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     
                     Log.d(TAG, "Playback restarted with new playlist")
                 } else {
-                    Log.d(TAG, "Playlist unchanged after sync - continuing current playback")
+                    Log.d(TAG, "Playlist unchanged after sync - ensuring playback is active")
+                    // Even if playlist is unchanged, ensure image timer is active
+                    // This handles edge case where timer was lost but playlist stayed same
+                    ensurePlaybackActive()
                 }
                 
             } catch (e: Exception) {
@@ -526,7 +535,18 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     db.playlistItemDao().getPlayableItemsWithMedia(screenId)
                 }
 
-                val filteredPlaylist = filterBySchedule(playlist)
+                // Verify files actually exist on disk (cold-start protection)
+                val verifiedPlaylist = playlist.filter { item ->
+                    val localPath = item.media.localPath
+                    if (localPath != null && File(localPath).exists()) {
+                        true
+                    } else {
+                        Log.w(TAG, "Skipping missing file: ${item.media.filenameOriginal} (${localPath})")
+                        false
+                    }
+                }
+                
+                val filteredPlaylist = filterBySchedule(verifiedPlaylist)
 
                 if (filteredPlaylist.isEmpty()) {
                     Log.d(TAG, "No playable items, attempting fallback to default asset")
@@ -713,6 +733,40 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         videoStartTimeout = null
     }
 
+    /**
+     * Ensures playback is active - re-arms image timer if needed.
+     * Called when playlist hasn't changed but we need to verify timer is running.
+     */
+    private fun ensurePlaybackActive() {
+        if (currentPlaylist.isEmpty() || isActivityDestroyed) return
+        
+        val currentItem = currentPlaylist.getOrNull(currentIndex) ?: return
+        
+        // If current item is an image and visible, ensure timer is armed
+        if (currentItem.media.isImage && imageView?.visibility == View.VISIBLE) {
+            // Check if timer is already pending
+            if (pendingImageAdvance == null) {
+                Log.d(TAG, "ensurePlaybackActive: Re-arming lost image timer")
+                val displayDuration = currentItem.playlistItem.displayDuration
+                val advanceRunnable = java.lang.Runnable {
+                    if (!isActivityDestroyed) {
+                        advanceToNextItem()
+                    }
+                }
+                pendingImageAdvance = advanceRunnable
+                handler.postDelayed(advanceRunnable, displayDuration * 1000L)
+            }
+        }
+        
+        // If current item is a video, ensure ExoPlayer is playing
+        if (currentItem.media.isVideo && playerView?.visibility == View.VISIBLE) {
+            if (exoPlayer?.isPlaying != true) {
+                Log.d(TAG, "ensurePlaybackActive: Resuming paused video")
+                exoPlayer?.play()
+            }
+        }
+    }
+    
     private fun playCurrentItem() {
         if (currentPlaylist.isEmpty() || isActivityDestroyed) return
 
@@ -838,43 +892,35 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     }
 
     private fun tryFallbackToDefaultAsset(): Boolean {
-        scope.launch {
-            try {
-                val defaultAsset = withContext(Dispatchers.IO) {
-                    storageCleanup.getDefaultAsset()
+        // Try to get default asset synchronously for immediate display
+        val defaultAsset = runCatching {
+            kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                storageCleanup.getDefaultAsset()
+            }
+        }.getOrNull()
+        
+        if (defaultAsset != null && defaultAsset.localPath != null) {
+            val file = File(defaultAsset.localPath)
+            if (file.exists()) {
+                Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
+                isPlayingDefaultAsset = true
+                hideWaitingOverlay()
+                
+                playerView?.visibility = View.GONE
+                exoPlayer?.stop()
+                exoPlayer?.clearMediaItems()
+                
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                if (bitmap != null) {
+                    imageView?.setImageBitmap(bitmap)
+                    imageView?.visibility = View.VISIBLE
+                    return true
                 }
-                
-                if (defaultAsset != null && defaultAsset.localPath != null) {
-                    val file = File(defaultAsset.localPath)
-                    if (file.exists()) {
-                        Log.d(TAG, "Falling back to default asset: ${defaultAsset.localPath}")
-                        isPlayingDefaultAsset = true
-                        hideWaitingOverlay()
-                        
-                        withContext(Dispatchers.Main) {
-                            playerView?.visibility = View.GONE
-                            exoPlayer?.stop()
-                            exoPlayer?.clearMediaItems()
-                            
-                            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                            if (bitmap != null) {
-                                imageView?.setImageBitmap(bitmap)
-                                imageView?.visibility = View.VISIBLE
-                            }
-                        }
-                        return@launch
-                    }
-                }
-                
-                Log.w(TAG, "Default asset not available")
-                showWaitingOverlay()
-                
-            } catch (e: Exception) {
-                Log.e(TAG, "Error showing default asset: ${e.message}")
-                showWaitingOverlay()
             }
         }
-        return true
+        
+        Log.w(TAG, "Default asset not available")
+        return false
     }
 
     private fun advanceToNextItem() {
@@ -889,10 +935,13 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
         currentIndex++
         if (currentIndex >= currentPlaylist.size) {
             currentIndex = 0
+            Log.d(TAG, "Playlist cycle complete, restarting from beginning")
+            // Refresh playlist in case content changed, then play
             refreshPlaylist()
-        } else {
-            playCurrentItem()
         }
+        
+        // Always play next item (including after cycle reset)
+        playCurrentItem()
     }
 
     private fun preloadNextItem() {
@@ -911,7 +960,13 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                     db.playlistItemDao().getPlayableItemsWithMedia(screenId)
                 }
 
-                val filteredPlaylist = filterBySchedule(playlist)
+                // Verify files actually exist on disk
+                val verifiedPlaylist = playlist.filter { item ->
+                    val localPath = item.media.localPath
+                    localPath != null && File(localPath).exists()
+                }
+
+                val filteredPlaylist = filterBySchedule(verifiedPlaylist)
 
                 if (filteredPlaylist.isEmpty() && currentPlaylist.isEmpty() && !isPlayingDefaultAsset) {
                     if (!tryFallbackToDefaultAsset()) {
@@ -1167,7 +1222,27 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
     override fun onResume() {
         super.onResume()
         setupFullscreen()
+        
+        // Resume video playback if applicable
         exoPlayer?.play()
+        
+        // Re-arm image advancement timer if we're displaying an image
+        // This is critical when returning from background or after app restart
+        if (currentPlaylist.isNotEmpty() && !isActivityDestroyed) {
+            val currentItem = currentPlaylist.getOrNull(currentIndex)
+            if (currentItem != null && currentItem.media.isImage && imageView?.visibility == View.VISIBLE) {
+                Log.d(TAG, "onResume: Re-arming image advancement timer")
+                val displayDuration = currentItem.playlistItem.displayDuration
+                pendingImageAdvance?.let { handler.removeCallbacks(it) }
+                val advanceRunnable = java.lang.Runnable {
+                    if (!isActivityDestroyed) {
+                        advanceToNextItem()
+                    }
+                }
+                pendingImageAdvance = advanceRunnable
+                handler.postDelayed(advanceRunnable, displayDuration * 1000L)
+            }
+        }
     }
 
     override fun onPause() {
