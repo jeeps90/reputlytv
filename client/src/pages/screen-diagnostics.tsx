@@ -97,7 +97,7 @@ function ExpandablePayload({ payload }: { payload: string | null }) {
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-auto p-0 font-normal">
+        <Button variant="ghost" size="sm" className="h-auto p-0 font-normal" data-testid="button-expand-payload">
           <code className="text-xs bg-muted px-1 py-0.5 rounded mr-1">{preview}</code>
           {isOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
         </Button>
@@ -155,7 +155,7 @@ function PlaybackSnapshotCard({ snapshot, snapshotAt }: { snapshot: string | nul
       <CardContent>
         <Collapsible open={isOpen} onOpenChange={setIsOpen}>
           <CollapsibleTrigger asChild>
-            <Button variant="outline" size="sm" className="w-full justify-between">
+            <Button variant="outline" size="sm" className="w-full justify-between" data-testid="button-toggle-snapshot">
               <span>{isOpen ? "Hide" : "Show"} snapshot data</span>
               {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
             </Button>
@@ -266,7 +266,7 @@ export default function ScreenDiagnosticsPage() {
             The screen you're looking for doesn't exist or has been deleted.
           </p>
           <Link href="/screens">
-            <Button>Back to Screens</Button>
+            <Button data-testid="button-back-to-screens">Back to Screens</Button>
           </Link>
         </Card>
       </div>
@@ -451,7 +451,7 @@ export default function ScreenDiagnosticsPage() {
                   />
                   {sinceDate && (
                     <div className="p-2 border-t">
-                      <Button variant="ghost" size="sm" className="w-full" onClick={() => setSinceDate(undefined)}>
+                      <Button variant="ghost" size="sm" className="w-full" onClick={() => setSinceDate(undefined)} data-testid="button-clear-date">
                         Clear
                       </Button>
                     </div>
