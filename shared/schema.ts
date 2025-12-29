@@ -60,6 +60,13 @@ export const screens = pgTable("screens", {
   appVersion: text("app_version"),
   isPaired: boolean("is_paired").default(false).notNull(),
   pairedAt: timestamp("paired_at"),
+  deviceModel: text("device_model"),
+  androidVersion: text("android_version"),
+  lastHeartbeatPayload: text("last_heartbeat_payload"),
+  lastPlaybackSnapshot: text("last_playback_snapshot"),
+  lastPlaybackSnapshotAt: timestamp("last_playback_snapshot_at"),
+  diagnosticsRequestedAt: timestamp("diagnostics_requested_at"),
+  lastSuccessfulSyncAt: timestamp("last_successful_sync_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -656,3 +663,55 @@ export const insertEmailVerificationTokenSchema = createInsertSchema(emailVerifi
 
 export type InsertEmailVerificationToken = z.infer<typeof insertEmailVerificationTokenSchema>;
 export type EmailVerificationToken = typeof emailVerificationTokens.$inferSelect;
+
+// Screen log levels
+export const screenLogLevels = ["INFO", "WARN", "ERROR"] as const;
+export type ScreenLogLevel = typeof screenLogLevels[number];
+
+// Screen log event types
+export const screenLogEventTypes = [
+  "APP_STARTED", "APP_RESUMED", "APP_PAUSED", "APP_STOPPED", "DEVICE_BOOT_DETECTED",
+  "WIFI_CONNECTED", "WIFI_DISCONNECTED", "NETWORK_STATUS_CHANGED",
+  "PAIRING_STARTED", "PAIRING_SUCCESS", "PAIRING_FAILED",
+  "PLAYBACK_STARTED", "PLAYBACK_ITEM_RENDERED", "PLAYBACK_ADVANCED",
+  "PLAYBACK_STALLED_DETECTED", "PLAYBACK_RECOVERED", "PLAYBACK_LOOP_COMPLETED",
+  "PLAYLIST_REFRESH_STARTED", "PLAYLIST_REFRESH_COMPLETED", "PLAYLIST_UNCHANGED",
+  "SYNC_STARTED", "SYNC_COMPLETED", "SYNC_FAILED",
+  "OFFLINE_MODE_ACTIVE", "MEDIA_FILE_MISSING", "MEDIA_DECODE_ERROR",
+  "STORAGE_LOW", "CACHE_CLEARED_DETECTED", "FALLBACK_DEFAULT_ASSET_SHOWN",
+  "TOKEN_INVALID", "AUTH_FAILED", "DIAGNOSTICS_UPLOAD"
+] as const;
+export type ScreenLogEventType = typeof screenLogEventTypes[number];
+
+// Screen health statuses
+export const screenHealthStatuses = ["HEALTHY", "ATTENTION", "ERROR"] as const;
+export type ScreenHealthStatus = typeof screenHealthStatuses[number];
+
+// Screen logs table for device diagnostics
+export const screenLogs = pgTable("screen_logs", {
+  id: serial("id").primaryKey(),
+  screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  deviceId: text("device_id"),
+  timestamp: timestamp("timestamp").notNull(),
+  level: text("level").notNull().$type<ScreenLogLevel>(),
+  eventType: text("event_type").notNull().$type<ScreenLogEventType>(),
+  appVersion: text("app_version"),
+  deviceModel: text("device_model"),
+  androidVersion: text("android_version"),
+  payload: text("payload"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const screenLogsRelations = relations(screenLogs, ({ one }) => ({
+  screen: one(screens, { fields: [screenLogs.screenId], references: [screens.id] }),
+  organization: one(organizations, { fields: [screenLogs.organizationId], references: [organizations.id] }),
+}));
+
+export const insertScreenLogSchema = createInsertSchema(screenLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertScreenLog = z.infer<typeof insertScreenLogSchema>;
+export type ScreenLog = typeof screenLogs.$inferSelect;

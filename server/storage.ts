@@ -3,7 +3,7 @@ import {
   playbackEvents, screenStatusEvents, mediaSchedules,
   appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
   supportTickets, supportMessages, conversations, messages,
-  auditLogs, loginAttempts, emailVerificationTokens,
+  auditLogs, loginAttempts, emailVerificationTokens, screenLogs,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -27,6 +27,7 @@ import {
   type AuditLog, type InsertAuditLog,
   type LoginAttempt, type InsertLoginAttempt,
   type EmailVerificationToken, type InsertEmailVerificationToken,
+  type ScreenLog, type InsertScreenLog,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -179,6 +180,17 @@ export interface IStorage {
   rotateScreenToken(screenId: number): Promise<Screen>;
   unpairScreen(screenId: number): Promise<Screen>;
   updateScreenHeartbeatWithVersion(screenId: number, appVersion: string): Promise<void>;
+  
+  // Screen logs storage methods
+  createScreenLog(log: InsertScreenLog): Promise<ScreenLog>;
+  createScreenLogs(logs: InsertScreenLog[]): Promise<ScreenLog[]>;
+  getScreenLogs(screenId: number, options?: { limit?: number; since?: Date; level?: string; eventType?: string }): Promise<ScreenLog[]>;
+  getRecentScreenErrors(screenId: number, limit?: number): Promise<ScreenLog[]>;
+  deleteOldScreenLogs(retentionDays: number): Promise<void>;
+  updateScreenDiagnosticsRequested(screenId: number): Promise<void>;
+  clearScreenDiagnosticsRequest(screenId: number): Promise<void>;
+  updateScreenPlaybackSnapshot(screenId: number, snapshot: string): Promise<void>;
+  updateScreenHeartbeatFull(screenId: number, data: { appVersion?: string; deviceModel?: string; androidVersion?: string; lastHeartbeatPayload?: string }): Promise<void>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -1182,6 +1194,93 @@ export class DatabaseStorage implements IStorage {
         appVersion: appVersion,
         updatedAt: new Date()
       })
+      .where(eq(screens.id, screenId));
+  }
+
+  // Screen logs storage methods
+  async createScreenLog(log: InsertScreenLog): Promise<ScreenLog> {
+    const [created] = await db.insert(screenLogs).values(log).returning();
+    return created;
+  }
+
+  async createScreenLogs(logs: InsertScreenLog[]): Promise<ScreenLog[]> {
+    if (logs.length === 0) return [];
+    const created = await db.insert(screenLogs).values(logs).returning();
+    return created;
+  }
+
+  async getScreenLogs(screenId: number, options?: { limit?: number; since?: Date; level?: string; eventType?: string }): Promise<ScreenLog[]> {
+    const conditions = [eq(screenLogs.screenId, screenId)];
+    
+    if (options?.since) {
+      conditions.push(gte(screenLogs.timestamp, options.since));
+    }
+    if (options?.level) {
+      conditions.push(eq(screenLogs.level, options.level as any));
+    }
+    if (options?.eventType) {
+      conditions.push(eq(screenLogs.eventType, options.eventType as any));
+    }
+
+    const limit = Math.min(options?.limit || 100, 200);
+    
+    return db.select().from(screenLogs)
+      .where(and(...conditions))
+      .orderBy(desc(screenLogs.timestamp))
+      .limit(limit);
+  }
+
+  async getRecentScreenErrors(screenId: number, limit: number = 10): Promise<ScreenLog[]> {
+    return db.select().from(screenLogs)
+      .where(and(
+        eq(screenLogs.screenId, screenId),
+        eq(screenLogs.level, "ERROR")
+      ))
+      .orderBy(desc(screenLogs.timestamp))
+      .limit(limit);
+  }
+
+  async deleteOldScreenLogs(retentionDays: number): Promise<void> {
+    const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+    await db.delete(screenLogs).where(lt(screenLogs.timestamp, cutoffDate));
+  }
+
+  async updateScreenDiagnosticsRequested(screenId: number): Promise<void> {
+    await db.update(screens)
+      .set({ diagnosticsRequestedAt: new Date(), updatedAt: new Date() })
+      .where(eq(screens.id, screenId));
+  }
+
+  async clearScreenDiagnosticsRequest(screenId: number): Promise<void> {
+    await db.update(screens)
+      .set({ diagnosticsRequestedAt: null, updatedAt: new Date() })
+      .where(eq(screens.id, screenId));
+  }
+
+  async updateScreenPlaybackSnapshot(screenId: number, snapshot: string): Promise<void> {
+    await db.update(screens)
+      .set({ 
+        lastPlaybackSnapshot: snapshot, 
+        lastPlaybackSnapshotAt: new Date(),
+        updatedAt: new Date() 
+      })
+      .where(eq(screens.id, screenId));
+  }
+
+  async updateScreenHeartbeatFull(screenId: number, data: { appVersion?: string; deviceModel?: string; androidVersion?: string; lastHeartbeatPayload?: string }): Promise<void> {
+    const updates: Record<string, any> = {
+      lastHeartbeat: new Date(),
+      isOnline: true,
+      updatedAt: new Date()
+    };
+    
+    if (data.appVersion) updates.appVersion = data.appVersion;
+    if (data.deviceModel) updates.deviceModel = data.deviceModel;
+    if (data.androidVersion) updates.androidVersion = data.androidVersion;
+    if (data.lastHeartbeatPayload) updates.lastHeartbeatPayload = data.lastHeartbeatPayload;
+    
+    await db.update(screens)
+      .set(updates)
       .where(eq(screens.id, screenId));
   }
 }

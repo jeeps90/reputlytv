@@ -25,7 +25,8 @@ import {
 import { 
   insertScreenSchema, insertScheduleRuleSchema, loginSchema, registerSchema,
   forgotPasswordSchema, resetPasswordSchema, userRoles, type UserRole,
-  organizations, users, passwordResetTokens
+  organizations, users, passwordResetTokens, insertScreenLogSchema,
+  type Screen, type ScreenLog, type ScreenHealthStatus
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
@@ -216,6 +217,55 @@ function isMediaScheduleActive(
   }
 
   return false;
+}
+
+function computeScreenHealthStatus(screen: Screen, recentErrors: ScreenLog[]): ScreenHealthStatus {
+  const now = Date.now();
+  const lastSeen = screen.lastHeartbeat ? new Date(screen.lastHeartbeat).getTime() : 0;
+  const offlineHours = (now - lastSeen) / (1000 * 60 * 60);
+  
+  if (offlineHours > 24) return "ERROR";
+  if (offlineHours > 1) return "ATTENTION";
+  
+  const criticalErrors = recentErrors.filter(e => 
+    e.eventType === "PLAYBACK_STALLED_DETECTED" || 
+    e.eventType === "MEDIA_FILE_MISSING" ||
+    e.level === "ERROR"
+  );
+  if (criticalErrors.length >= 3) return "ERROR";
+  if (criticalErrors.length > 0) return "ATTENTION";
+  
+  return "HEALTHY";
+}
+
+const SENSITIVE_FIELD_PATTERNS = /jwt|token|password|api_key|secret|credential|auth/i;
+
+function sanitizeLogPayload(payload: string | null | undefined): string | null {
+  if (!payload) return null;
+  try {
+    const parsed = JSON.parse(payload);
+    const sanitized = sanitizeObject(parsed);
+    return JSON.stringify(sanitized);
+  } catch {
+    return payload;
+  }
+}
+
+function sanitizeObject(obj: any): any {
+  if (typeof obj !== 'object' || obj === null) return obj;
+  if (Array.isArray(obj)) return obj.map(sanitizeObject);
+  
+  const result: Record<string, any> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (SENSITIVE_FIELD_PATTERNS.test(key)) {
+      result[key] = "[REDACTED]";
+    } else if (typeof value === 'object') {
+      result[key] = sanitizeObject(value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
 }
 
 export async function registerRoutes(
@@ -2057,6 +2107,10 @@ export async function registerRoutes(
       const updateUrl = latestAppVersion ? `${process.env.APP_URL || ''}/downloads/reputly-tv.apk` : null;
       const updateMandatory = process.env.REPUTLY_TV_UPDATE_MANDATORY === 'true';
 
+      // Check if diagnostics upload is requested (within last hour)
+      const uploadDiagnostics = screen.diagnosticsRequestedAt && 
+        (Date.now() - new Date(screen.diagnosticsRequestedAt).getTime()) < 60 * 60 * 1000;
+
       return res.json({
         success: true,
         screen: {
@@ -2079,6 +2133,7 @@ export async function registerRoutes(
         latestAppVersion: latestAppVersion,
         updateUrl: updateUrl,
         updateMandatory: updateMandatory,
+        uploadDiagnostics: uploadDiagnostics || false,
       });
     } catch (error) {
       console.error("Device sync error:", error);
@@ -2157,6 +2212,214 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Get screens status error:", error);
       return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // B2: Secure log ingestion endpoint for TV devices
+  app.post("/api/screens/:token/logs", async (req, res) => {
+    const { token } = req.params;
+    
+    // Rate limit: 1 request per 60 seconds per screen
+    if (!checkRateLimit(`screen-logs-ingest:${token}`, 1, 60000)) {
+      return res.status(429).json({ error: "Too many log uploads. Please wait before retrying." });
+    }
+    
+    try {
+      // Authenticate using screen token (NOT user session)
+      const screen = await storage.getScreenByToken(token);
+      if (!screen) {
+        return res.status(404).json({ error: "Invalid screen token" });
+      }
+
+      const { logs } = req.body;
+      
+      if (!Array.isArray(logs)) {
+        return res.status(400).json({ error: "logs must be an array" });
+      }
+
+      // Limit batch size to 200
+      const logsToProcess = logs.slice(0, 200);
+      const now = Date.now();
+      const oneHourFromNow = now + 60 * 60 * 1000;
+      const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+
+      const validLogs: any[] = [];
+      
+      for (const log of logsToProcess) {
+        // Validate timestamp
+        const timestamp = log.timestamp ? new Date(log.timestamp).getTime() : now;
+        if (timestamp > oneHourFromNow || timestamp < thirtyDaysAgo) {
+          continue; // Skip invalid timestamps
+        }
+
+        // Sanitize payload to drop sensitive fields
+        const sanitizedPayload = sanitizeLogPayload(log.payload);
+
+        validLogs.push({
+          screenId: screen.id,
+          organizationId: screen.organizationId,
+          deviceId: screen.deviceId || log.deviceId || null,
+          timestamp: new Date(timestamp),
+          level: log.level || "INFO",
+          eventType: log.eventType || "APP_STARTED",
+          appVersion: log.appVersion || screen.appVersion || null,
+          deviceModel: log.deviceModel || screen.deviceModel || null,
+          androidVersion: log.androidVersion || screen.androidVersion || null,
+          payload: sanitizedPayload,
+        });
+      }
+
+      if (validLogs.length > 0) {
+        await storage.createScreenLogs(validLogs);
+      }
+
+      // Clear diagnostics request after successful upload
+      if (screen.diagnosticsRequestedAt) {
+        await storage.clearScreenDiagnosticsRequest(screen.id);
+      }
+
+      return res.json({ success: true, accepted: validLogs.length });
+    } catch (error) {
+      console.error("Screen logs ingestion error:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // B3: Admin diagnostics summary endpoint
+  app.get("/api/admin/screens/:id/diagnostics", isAuthenticated, isAdmin, async (req, res) => {
+    const clientIp = getClientIp(req);
+    
+    // Rate limit: 60 requests per minute per IP
+    if (!checkRateLimit(`admin-diagnostics:${clientIp}`, 60, 60000)) {
+      return res.status(429).json({ error: "Too many requests" });
+    }
+    
+    try {
+      const screenId = parseInt(req.params.id);
+      const screen = await storage.getScreen(screenId);
+      
+      if (!screen) {
+        return res.status(404).json({ error: "Screen not found" });
+      }
+
+      // Verify screen belongs to user's org (unless super admin)
+      if (req.session.organizationId && screen.organizationId !== req.session.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const recentErrors = await storage.getRecentScreenErrors(screenId, 10);
+      const healthStatus = computeScreenHealthStatus(screen, recentErrors);
+
+      return res.json({
+        screen: {
+          id: screen.id,
+          name: screen.name,
+          token: screen.token,
+          isOnline: screen.isOnline,
+          isPaired: screen.isPaired,
+        },
+        lastHeartbeat: screen.lastHeartbeat,
+        appVersion: screen.appVersion,
+        deviceModel: screen.deviceModel,
+        androidVersion: screen.androidVersion,
+        lastPlaybackSnapshot: screen.lastPlaybackSnapshot,
+        lastPlaybackSnapshotAt: screen.lastPlaybackSnapshotAt,
+        diagnosticsRequestedAt: screen.diagnosticsRequestedAt,
+        recentErrors: recentErrors,
+        healthStatus: healthStatus,
+      });
+    } catch (error) {
+      console.error("Get diagnostics error:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // B3: Admin logs retrieval endpoint
+  app.get("/api/admin/screens/:id/logs", isAuthenticated, isAdmin, async (req, res) => {
+    const clientIp = getClientIp(req);
+    
+    // Rate limit: 60 requests per minute per IP
+    if (!checkRateLimit(`admin-diagnostics:${clientIp}`, 60, 60000)) {
+      return res.status(429).json({ error: "Too many requests" });
+    }
+    
+    try {
+      const screenId = parseInt(req.params.id);
+      const screen = await storage.getScreen(screenId);
+      
+      if (!screen) {
+        return res.status(404).json({ error: "Screen not found" });
+      }
+
+      // Verify screen belongs to user's org (unless super admin)
+      if (req.session.organizationId && screen.organizationId !== req.session.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const { since, limit, level, eventType } = req.query;
+      
+      const options: { limit?: number; since?: Date; level?: string; eventType?: string } = {};
+      
+      if (limit) {
+        options.limit = Math.min(parseInt(limit as string) || 100, 200);
+      }
+      if (since) {
+        options.since = new Date(since as string);
+      }
+      if (level) {
+        options.level = level as string;
+      }
+      if (eventType) {
+        options.eventType = eventType as string;
+      }
+
+      const logs = await storage.getScreenLogs(screenId, options);
+      return res.json(logs);
+    } catch (error) {
+      console.error("Get screen logs error:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // B3: Request diagnostics upload from TV device
+  app.post("/api/admin/screens/:id/request-diagnostics-upload", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.id);
+      const screen = await storage.getScreen(screenId);
+      
+      if (!screen) {
+        return res.status(404).json({ error: "Screen not found" });
+      }
+
+      // Verify screen belongs to user's org (unless super admin)
+      if (req.session.organizationId && screen.organizationId !== req.session.organizationId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      await storage.updateScreenDiagnosticsRequested(screenId);
+      
+      return res.json({ success: true, message: "Diagnostics upload requested. TV will upload logs on next sync." });
+    } catch (error) {
+      console.error("Request diagnostics error:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Clear diagnostics request (called by TV after upload)
+  app.post("/api/screens/:token/clear-diagnostics-request", async (req, res) => {
+    try {
+      const { token } = req.params;
+      const screen = await storage.getScreenByToken(token);
+      
+      if (!screen) {
+        return res.status(404).json({ error: "Invalid screen token" });
+      }
+
+      await storage.clearScreenDiagnosticsRequest(screen.id);
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Clear diagnostics request error:", error);
+      return res.status(500).json({ error: "Internal server error" });
     }
   });
 
@@ -3915,13 +4178,20 @@ Product context (use naturally, don't recite):
     }
   });
 
-  // Schedule periodic cleanup of old login attempts (every hour)
+  // Schedule periodic cleanup (every hour)
   setInterval(async () => {
     try {
       await storage.cleanupOldLoginAttempts();
       console.log("Cleaned up old login attempts");
     } catch (error) {
       console.error("Failed to cleanup old login attempts:", error);
+    }
+    
+    try {
+      await storage.deleteOldScreenLogs(14); // Keep 14 days of screen logs
+      console.log("Cleaned up old screen logs");
+    } catch (error) {
+      console.error("Failed to cleanup old screen logs:", error);
     }
   }, 60 * 60 * 1000); // Every hour
 
