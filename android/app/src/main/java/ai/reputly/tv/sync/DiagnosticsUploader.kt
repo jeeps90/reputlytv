@@ -20,21 +20,20 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-class DiagnosticsUploader(private val context: Context) {
+object DiagnosticsUploader {
     
-    companion object {
-        private const val TAG = "DiagnosticsUploader"
-        private const val UPLOAD_BATCH_SIZE = 200
-        private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
+    private const val TAG = "DiagnosticsUploader"
+    private const val UPLOAD_BATCH_SIZE = 200
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
     }
     
-    private val database = AppDatabase.getInstance(context)
-    private val deviceLogger = DeviceLogger.getInstance(context)
-    private val prefs = ScreenPreferences.getInstance(context)
-    
-    suspend fun uploadLogs(): UploadResult = withContext(Dispatchers.IO) {
+    suspend fun uploadLogs(context: Context): UploadResult = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val database = AppDatabase.getInstance(appContext)
+        val deviceLogger = DeviceLogger.getInstance(appContext)
+        val prefs = ScreenPreferences.getInstance(appContext)
+        
         val token = prefs.token
         if (token.isNullOrBlank()) {
             if (BuildConfig.DEBUG) Log.d(TAG, "No token configured, skipping upload")
@@ -79,7 +78,11 @@ class DiagnosticsUploader(private val context: Context) {
         }
     }
     
-    suspend fun uploadPlaybackSnapshot(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun uploadPlaybackSnapshot(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val database = AppDatabase.getInstance(appContext)
+        val prefs = ScreenPreferences.getInstance(appContext)
+        
         val token = prefs.token
         val baseUrl = BuildConfig.CMS_BASE_URL
         if (token.isNullOrBlank() || baseUrl.isBlank()) {
@@ -117,7 +120,10 @@ class DiagnosticsUploader(private val context: Context) {
         }
     }
     
-    suspend fun clearDiagnosticsRequest(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun clearDiagnosticsRequest(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val prefs = ScreenPreferences.getInstance(appContext)
+        
         val token = prefs.token
         val baseUrl = BuildConfig.CMS_BASE_URL
         if (token.isNullOrBlank() || baseUrl.isBlank()) {

@@ -144,10 +144,9 @@ class MediaSyncWorker(
             // Check if diagnostics upload was requested
             if (syncData.uploadDiagnostics == true) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Diagnostics upload requested by server")
-                val uploader = DiagnosticsUploader(applicationContext)
-                val uploadResult = uploader.uploadLogs()
+                val uploadResult = DiagnosticsUploader.uploadLogs(applicationContext)
                 if (uploadResult is DiagnosticsUploader.UploadResult.Success) {
-                    uploader.clearDiagnosticsRequest()
+                    DiagnosticsUploader.clearDiagnosticsRequest(applicationContext)
                     if (BuildConfig.DEBUG) Log.d(TAG, "Diagnostics uploaded successfully")
                 }
             }
