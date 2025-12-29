@@ -1,0 +1,288 @@
+This is a strong foundation. The UI is clean, readable, and already far better than most first-pass diagnostics panels. You’re clearly on the right track.
+
+Below is an architect + support-lead review of what you have as-is, followed by very specific, low-effort improvements that will massively increase usefulness for customer support and admins.
+
+⸻
+
+Overall verdict (short)
+
+✅ Clean
+✅ Not overwhelming
+✅ Clearly scoped per screen
+✅ Good separation of sections
+
+Right now this is “technically correct but under-utilised”. With a few tweaks, it becomes support gold.
+
+⸻
+
+1️⃣ Header section (top of page)
+
+What’s good
+	•	Screen name + diagnostics label ✔
+	•	Health badge ✔
+	•	Screen ID visible ✔
+	•	Clear refresh + diagnostics upload actions ✔
+
+Improvements (high priority)
+
+🔹 A. Health badge should be actionable
+Instead of just HEALTHY, add a hover / tooltip:
+
+Healthy
+Last seen: < 1 min
+No recent errors
+Playback active
+
+This prevents:
+
+“It says healthy but nothing’s playing?”
+
+⸻
+
+🔹 B. Don’t show full token in UI
+Right now:
+
+Token: FbgIjW3A
+
+This is not dangerous, but unnecessary.
+
+Change to:
+
+Token: ****W3A
+
+Admins don’t need the full token; exposing it increases risk and support confusion.
+
+⸻
+
+2️⃣ Device Information card
+
+What’s good
+	•	Online/offline clearly shown ✔
+	•	Last heartbeat shown ✔
+
+Issues to fix (important)
+
+❌ “Paired: No” while screen is clearly active
+This is confusing and will cause support issues.
+
+Paired should mean one of:
+	•	“Paired to device”
+	•	“Linked to TV”
+
+If this screen is playing content, this should be Yes.
+
+👉 Fix:
+	•	Rename to “Device linked”
+	•	Or derive it from screenToken exists + lastSeen < threshold
+
+⸻
+
+🔹 Missing critical fields (add these)
+Add without cluttering:
+	•	App Version → currently - (this must populate)
+	•	Android Version → must populate
+	•	Device Model → must populate
+
+If these are missing because logs haven’t uploaded yet, show:
+
+“Awaiting diagnostics upload”
+
+⸻
+
+3️⃣ Recent Errors card
+
+What’s good
+	•	Clear “No recent errors” message ✔
+	•	Count visible ✔
+
+Improvement (easy win)
+
+Add a time scope indicator, e.g.:
+
+“No errors in the last 24 hours”
+
+Otherwise admins will ask:
+
+“Is this all time? Today? Since install?”
+
+⸻
+
+4️⃣ Last Playback Snapshot (CRITICAL SECTION)
+
+Right now this says:
+
+No playback snapshot available
+
+This is the biggest gap in the UI.
+
+⸻
+
+Why this matters
+
+This section should answer, instantly:
+
+“Is the screen actively playing or stuck?”
+
+Right now, it answers nothing.
+
+⸻
+
+What this section MUST show (minimum)
+
+Once logs are flowing, this card should display:
+	•	Current item: X / Y
+	•	Media type: Image / Video
+	•	Timer active: Yes / No
+	•	Offline mode: Active / Inactive
+	•	Last transition: N seconds ago
+	•	Cached files: N
+	•	Missing files: N
+
+Example:
+
+Current item: 3 / 6
+Media type: Image
+Timer active: Yes
+Offline mode: Active
+Last transition: 8 seconds ago
+Cached files: 6
+Missing files: 0
+
+👉 This single card will solve 70% of support tickets.
+
+⸻
+
+UX suggestion
+
+If snapshot is missing, show:
+
+“No playback snapshot yet.
+Request diagnostics upload or wait for next playback cycle.”
+
+⸻
+
+5️⃣ Device Logs section
+
+What’s good
+	•	Filters are present ✔
+	•	Levels + events ✔
+	•	Limit selector ✔
+	•	Clear empty state ✔
+
+Improvements (high value)
+
+🔹 A. Empty state copy improvement
+Current:
+
+“No logs found”
+
+Better:
+
+“No logs available yet.
+Request diagnostics upload or wait for the device to report activity.”
+
+This guides action.
+
+⸻
+
+🔹 B. Default filter behaviour
+On first load:
+	•	Default to last 1 hour
+	•	Default to WARN + ERROR only
+
+Admins don’t want a wall of INFO by default.
+
+⸻
+
+🔹 C. Human-readable log rows
+When logs appear, make sure each row shows:
+
+[10:41] PLAYBACK_STALLED_DETECTED
+No transition for 18s → Recovery attempted
+
+If logs are JSON-only → add a formatted summary line.
+
+⸻
+
+6️⃣ “Request Diagnostics Upload” button (VERY GOOD)
+
+This is excellent — most platforms don’t have this.
+
+Improvements
+
+🔹 A. Show status after clicking
+After click:
+	•	Disable button
+	•	Show: “Waiting for device to upload diagnostics…”
+
+When received:
+	•	Show toast: “Diagnostics received”
+
+This avoids repeated clicks.
+
+⸻
+
+🔹 B. Rate limit + visibility
+If device is offline:
+	•	Disable button
+	•	Tooltip: “Device offline — diagnostics will upload when it reconnects”
+
+⸻
+
+7️⃣ Permissions & scope (important)
+
+This UI is powerful — ensure:
+	•	Only Admin / Owner / Support can see:
+	•	Logs
+	•	Tokens
+	•	Diagnostics upload button
+
+Normal users should see:
+	•	Status
+	•	Online/offline
+	•	Health badge
+
+Nothing more.
+
+⸻
+
+8️⃣ One small but powerful addition
+
+“Copy diagnostics summary” button
+
+One-click copy:
+
+Screen: Screen 3 (ID 5)
+Status: Online
+Health: Healthy
+Last seen: < 1 min
+App version: 1.0.4
+Offline mode: Active
+Last error: None
+
+Support teams will love you for this.
+
+⸻
+
+Final assessment
+
+As it stands:
+
+7.5 / 10 — solid, clean, usable
+
+With the above changes:
+
+9.5 / 10 — enterprise-grade diagnostics UI
+
+You are very close to something that:
+	•	Reduces support cost
+	•	Protects you from blame
+	•	Scales cleanly with customers
+
+If you want, next I can:
+	•	Redline this UI section-by-section with exact copy
+	•	Define which logs populate which UI fields
+	•	Help you design a support workflow using this page
+	•	Help you decide what customers vs internal staff see
+
+This is genuinely good work — now it’s about extracting maximum value from it.
