@@ -4,7 +4,7 @@ import { useParams, Link } from "wouter";
 import { 
   ArrowLeft, Monitor, Copy, ExternalLink, Plus, Trash2, 
   GripVertical, Clock, ChevronUp, ChevronDown, Play, Image as ImageIcon,
-  Calendar, RotateCw, Settings, FileText, Loader2
+  Calendar, RotateCw, Settings, FileText, Loader2, Activity
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -1242,6 +1242,26 @@ export default function ScreenDetailPage() {
               </SelectContent>
             </Select>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Activity className="w-5 h-5 text-muted-foreground" />
+            <CardTitle className="text-lg">Device Diagnostics</CardTitle>
+          </div>
+          <CardDescription>
+            View device logs, health status, and troubleshoot issues
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href={`/screens/${screenId}/diagnostics`}>
+            <Button variant="outline" data-testid="button-view-diagnostics">
+              <Activity className="w-4 h-4 mr-2" />
+              View Diagnostics
+            </Button>
+          </Link>
         </CardContent>
       </Card>
 

@@ -16,6 +16,7 @@ import ResetPasswordPage from "@/pages/reset-password";
 import DashboardPage from "@/pages/dashboard";
 import ScreensPage from "@/pages/screens";
 import ScreenDetailPage from "@/pages/screen-detail";
+import ScreenDiagnosticsPage from "@/pages/screen-diagnostics";
 import MediaPage from "@/pages/media";
 import PlayerPage from "@/pages/player";
 import UsersPage from "@/pages/users";
@@ -89,6 +90,11 @@ function Router() {
       <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/screens/:id/diagnostics">
+        <ProtectedAdminRoute>
+          <ScreenDiagnosticsPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/screens/:id">
