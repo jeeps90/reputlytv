@@ -1792,6 +1792,13 @@ export async function registerRoutes(
   });
 
   app.get("/api/player-config/:token", async (req, res) => {
+    const clientIp = getClientIp(req);
+    
+    // Rate limiting: max 60 requests per IP per minute for player polling
+    if (!checkRateLimit(`player-config:${clientIp}`, 60, 60000)) {
+      return res.status(429).json({ message: "Too many requests. Please try again later." });
+    }
+    
     try {
       const { token } = req.params;
       const screen = await storage.getScreenWithMediaByToken(token);
@@ -2081,6 +2088,13 @@ export async function registerRoutes(
 
   // OFFLINE-FIRST: Device heartbeat endpoint for status reporting
   app.post("/api/device-heartbeat", async (req, res) => {
+    const clientIp = getClientIp(req);
+    
+    // Rate limiting: max 120 requests per IP per minute for device heartbeat
+    if (!checkRateLimit(`device-heartbeat:${clientIp}`, 120, 60000)) {
+      return res.status(429).json({ success: false, error: "Too many requests" });
+    }
+    
     try {
       const { 
         screenId, 
@@ -2102,8 +2116,12 @@ export async function registerRoutes(
         return res.status(404).json({ success: false, error: "Screen not found" });
       }
 
-      // Update heartbeat
-      await storage.updateScreenHeartbeat(screen.id);
+      // Update heartbeat with app version tracking
+      if (appVersion) {
+        await storage.updateScreenHeartbeatWithVersion(screen.id, appVersion);
+      } else {
+        await storage.updateScreenHeartbeat(screen.id);
+      }
 
       // Log device status for monitoring (in production, store this in analytics)
       console.log(`Device heartbeat: screen=${screenId}, version=${appVersion}, storage=${Math.round((storageUsedBytes || 0) / 1024 / 1024)}MB/${Math.round((storageTotalBytes || 0) / 1024 / 1024)}MB, status=${playbackStatus}`);
@@ -3896,6 +3914,16 @@ Product context (use naturally, don't recite):
       return res.status(500).json({ message: "Failed to get conversation" });
     }
   });
+
+  // Schedule periodic cleanup of old login attempts (every hour)
+  setInterval(async () => {
+    try {
+      await storage.cleanupOldLoginAttempts();
+      console.log("Cleaned up old login attempts");
+    } catch (error) {
+      console.error("Failed to cleanup old login attempts:", error);
+    }
+  }, 60 * 60 * 1000); // Every hour
 
   return httpServer;
 }
