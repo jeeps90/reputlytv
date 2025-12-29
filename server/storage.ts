@@ -3,6 +3,7 @@ import {
   playbackEvents, screenStatusEvents, mediaSchedules,
   appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
   supportTickets, supportMessages, conversations, messages,
+  auditLogs, loginAttempts, emailVerificationTokens,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -23,6 +24,9 @@ import {
   type SupportMessage, type InsertSupportMessage,
   type Conversation, type InsertConversation,
   type Message, type InsertMessage,
+  type AuditLog, type InsertAuditLog,
+  type LoginAttempt, type InsertLoginAttempt,
+  type EmailVerificationToken, type InsertEmailVerificationToken,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -155,6 +159,26 @@ export interface IStorage {
   deleteConversation(id: number): Promise<void>;
   getMessagesByConversation(conversationId: number): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
+  
+  // Audit Logs
+  createAuditLog(data: InsertAuditLog): Promise<AuditLog>;
+  getAuditLogs(organizationId: number, limit?: number): Promise<AuditLog[]>;
+  
+  // Login Attempts (rate limiting)
+  createLoginAttempt(data: InsertLoginAttempt): Promise<LoginAttempt>;
+  getRecentLoginAttempts(ipAddress: string, minutesAgo: number): Promise<LoginAttempt[]>;
+  cleanupOldLoginAttempts(): Promise<void>;
+  
+  // Email Verification
+  createEmailVerificationToken(data: InsertEmailVerificationToken): Promise<EmailVerificationToken>;
+  getEmailVerificationToken(token: string): Promise<EmailVerificationToken | undefined>;
+  markEmailVerified(userId: number): Promise<void>;
+  deleteEmailVerificationTokensByUserId(userId: number): Promise<void>;
+  
+  // Screen Management (for lockdown/reset)
+  rotateScreenToken(screenId: number): Promise<Screen>;
+  unpairScreen(screenId: number): Promise<Screen>;
+  updateScreenHeartbeatWithVersion(screenId: number, appVersion: string): Promise<void>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -1068,6 +1092,97 @@ export class DatabaseStorage implements IStorage {
   async createMessage(message: InsertMessage): Promise<Message> {
     const [created] = await db.insert(messages).values(message).returning();
     return created;
+  }
+
+  // Audit Logs
+  async createAuditLog(data: InsertAuditLog): Promise<AuditLog> {
+    const [created] = await db.insert(auditLogs).values(data).returning();
+    return created;
+  }
+
+  async getAuditLogs(organizationId: number, limit: number = 100): Promise<AuditLog[]> {
+    return db.select().from(auditLogs)
+      .where(eq(auditLogs.organizationId, organizationId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(limit);
+  }
+
+  // Login Attempts (rate limiting)
+  async createLoginAttempt(data: InsertLoginAttempt): Promise<LoginAttempt> {
+    const [created] = await db.insert(loginAttempts).values(data).returning();
+    return created;
+  }
+
+  async getRecentLoginAttempts(ipAddress: string, minutesAgo: number): Promise<LoginAttempt[]> {
+    const cutoffTime = new Date(Date.now() - minutesAgo * 60 * 1000);
+    return db.select().from(loginAttempts)
+      .where(and(
+        eq(loginAttempts.ipAddress, ipAddress),
+        gte(loginAttempts.createdAt, cutoffTime)
+      ))
+      .orderBy(desc(loginAttempts.createdAt));
+  }
+
+  async cleanupOldLoginAttempts(): Promise<void> {
+    const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await db.delete(loginAttempts).where(lt(loginAttempts.createdAt, cutoffTime));
+  }
+
+  // Email Verification
+  async createEmailVerificationToken(data: InsertEmailVerificationToken): Promise<EmailVerificationToken> {
+    const [created] = await db.insert(emailVerificationTokens).values(data).returning();
+    return created;
+  }
+
+  async getEmailVerificationToken(token: string): Promise<EmailVerificationToken | undefined> {
+    const [result] = await db.select().from(emailVerificationTokens)
+      .where(eq(emailVerificationTokens.token, token));
+    return result;
+  }
+
+  async markEmailVerified(userId: number): Promise<void> {
+    await db.update(users)
+      .set({ emailVerified: true })
+      .where(eq(users.id, userId));
+  }
+
+  async deleteEmailVerificationTokensByUserId(userId: number): Promise<void> {
+    await db.delete(emailVerificationTokens)
+      .where(eq(emailVerificationTokens.userId, userId));
+  }
+
+  // Screen Management (for lockdown/reset)
+  async rotateScreenToken(screenId: number): Promise<Screen> {
+    const newToken = generateScreenToken();
+    const [updated] = await db.update(screens)
+      .set({ token: newToken, updatedAt: new Date() })
+      .where(eq(screens.id, screenId))
+      .returning();
+    return updated;
+  }
+
+  async unpairScreen(screenId: number): Promise<Screen> {
+    const [updated] = await db.update(screens)
+      .set({ 
+        deviceId: null, 
+        isPaired: false, 
+        pairedAt: null,
+        updatedAt: new Date() 
+      })
+      .where(eq(screens.id, screenId))
+      .returning();
+    return updated;
+  }
+
+  async updateScreenHeartbeatWithVersion(screenId: number, appVersion: string): Promise<void> {
+    await db.update(screens)
+      .set({ 
+        lastHeartbeat: new Date(),
+        isOnline: true,
+        appVersion: appVersion,
+        updatedAt: new Date()
+      })
+      .where(eq(screens.id, screenId));
   }
 }
 

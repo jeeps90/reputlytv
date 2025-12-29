@@ -248,26 +248,110 @@ export async function registerRoutes(
     })
   );
 
+  // Rate limiting helper - track requests by IP
+  const rateLimiters = new Map<string, { count: number; resetAt: number }>();
+
+  function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+    const now = Date.now();
+    const limiter = rateLimiters.get(key);
+    
+    if (!limiter || now > limiter.resetAt) {
+      rateLimiters.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    
+    if (limiter.count >= maxRequests) {
+      return false;
+    }
+    
+    limiter.count++;
+    return true;
+  }
+
+  // Helper to get client IP
+  function getClientIp(req: Request): string {
+    return (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || 
+           req.socket.remoteAddress || 
+           'unknown';
+  }
+
+  // Helper to create audit log
+  async function createAuditLog(
+    action: string,
+    req: Request,
+    targetType?: string,
+    targetId?: string,
+    targetName?: string,
+    metadata?: Record<string, any>
+  ) {
+    try {
+      await storage.createAuditLog({
+        action: action as any,
+        actorUserId: req.session.userId || null,
+        actorEmail: req.session.userEmail || null,
+        targetType,
+        targetId,
+        targetName,
+        organizationId: req.session.organizationId || null,
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'] || null,
+        metadata: metadata ? JSON.stringify(metadata) : null,
+      });
+    } catch (e) {
+      console.error('Failed to create audit log:', e);
+    }
+  }
+
   await storage.seedAdminUser();
 
   app.post("/api/auth/login", async (req, res) => {
+    const clientIp = getClientIp(req);
+    
+    // Rate limiting: max 5 attempts per IP per minute
+    if (!checkRateLimit(`login:${clientIp}`, 5, 60000)) {
+      return res.status(429).json({ message: "Too many login attempts. Please try again later." });
+    }
+    
     try {
       const data = loginSchema.parse(req.body);
       const user = await storage.getUserByEmail(data.email);
       
       if (!user) {
+        // Log failed attempt
+        await storage.createLoginAttempt({
+          ipAddress: clientIp,
+          email: data.email,
+          success: false,
+        });
+        await createAuditLog("user.login_failed", req, "user", undefined, data.email, { reason: "user_not_found" });
         return res.status(401).json({ message: "Invalid credentials" });
       }
 
       const isValid = await bcrypt.compare(data.password, user.password);
       if (!isValid) {
+        // Log failed attempt
+        await storage.createLoginAttempt({
+          ipAddress: clientIp,
+          email: data.email,
+          success: false,
+        });
+        await createAuditLog("user.login_failed", req, "user", String(user.id), data.email, { reason: "invalid_password" });
         return res.status(401).json({ message: "Invalid credentials" });
       }
+
+      // Log successful attempt
+      await storage.createLoginAttempt({
+        ipAddress: clientIp,
+        email: data.email,
+        success: true,
+      });
 
       req.session.userId = user.id;
       req.session.userEmail = user.email;
       req.session.userRole = user.role as UserRole;
       req.session.organizationId = user.organizationId;
+      
+      await createAuditLog("user.login", req, "user", String(user.id), user.email);
       
       return res.json({ 
         user: { 
@@ -318,6 +402,20 @@ export async function registerRoutes(
       req.session.userEmail = user.email;
       req.session.userRole = user.role as UserRole;
       req.session.organizationId = user.organizationId;
+
+      // Create email verification token
+      const verificationToken = nanoid(32);
+      await storage.createEmailVerificationToken({
+        userId: user.id,
+        token: verificationToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+      });
+
+      // Audit log for registration
+      await createAuditLog("user.registered", req, "user", String(user.id), user.email, {
+        organizationId: organization.id,
+        organizationName: organization.name,
+      });
 
       // Send welcome email (async, don't block response)
       sendWelcomeEmail(user.email, user.name || data.name).catch(err => 
@@ -414,7 +512,15 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/auth/logout", (req, res) => {
+  app.post("/api/auth/logout", async (req, res) => {
+    const userId = req.session.userId;
+    const userEmail = req.session.userEmail;
+    
+    // Audit log before destroying session
+    if (userId) {
+      await createAuditLog("user.logout", req, "user", String(userId), userEmail);
+    }
+    
     req.session.destroy((err) => {
       if (err) {
         return res.status(500).json({ message: "Failed to logout" });
@@ -939,6 +1045,80 @@ export async function registerRoutes(
     }
   });
 
+  // Rotate screen token (generates new token, invalidates old)
+  app.post("/api/screens/:id/rotate-token", isAuthenticated, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const updatedScreen = await storage.rotateScreenToken(screenId);
+      
+      await createAuditLog("screen.token_rotated", req, "screen", String(screenId), screen.name);
+      
+      return res.json(updatedScreen);
+    } catch (error) {
+      console.error("Rotate screen token error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Unpair screen (clears device association)
+  app.post("/api/screens/:id/unpair", isAuthenticated, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const updatedScreen = await storage.unpairScreen(screenId);
+      
+      await createAuditLog("screen.unpaired", req, "screen", String(screenId), screen.name, {
+        previousDeviceId: screen.deviceId,
+      });
+      
+      return res.json({ success: true, screen: updatedScreen });
+    } catch (error) {
+      console.error("Unpair screen error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Reset screen (unpair + rotate token)
+  app.post("/api/screens/:id/reset", isAuthenticated, async (req, res) => {
+    try {
+      const screenId = parseInt(req.params.id);
+      const organizationId = req.session.organizationId;
+      
+      const screen = await storage.getScreen(screenId);
+      if (!screen || screen.organizationId !== organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Unpair first
+      await storage.unpairScreen(screenId);
+      await createAuditLog("screen.unpaired", req, "screen", String(screenId), screen.name, {
+        previousDeviceId: screen.deviceId,
+      });
+      
+      // Then rotate token
+      const updatedScreen = await storage.rotateScreenToken(screenId);
+      await createAuditLog("screen.token_rotated", req, "screen", String(screenId), screen.name);
+      
+      return res.json({ success: true, screen: updatedScreen });
+    } catch (error) {
+      console.error("Reset screen error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/screens/:screenId/media/:mediaId/schedules", isAuthenticated, async (req, res) => {
     try {
       const screenId = parseInt(req.params.screenId);
@@ -1064,6 +1244,12 @@ export async function registerRoutes(
   });
 
   app.post("/api/objects/upload", canManageContent, async (req, res) => {
+    // Rate limiting: 30 requests per IP per minute
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`upload:${clientIp}`, 30, 60000)) {
+      return res.status(429).json({ message: "Too many upload requests. Please try again later." });
+    }
+    
     console.log("Upload URL request - org:", req.session.organizationId, "user:", req.session.userId);
     try {
       const organizationId = req.session.organizationId;
@@ -1724,15 +1910,27 @@ export async function registerRoutes(
   });
 
   app.post("/api/heartbeat/:token", async (req, res) => {
+    // Rate limiting: 120 requests per IP per minute
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`heartbeat:${clientIp}`, 120, 60000)) {
+      return res.status(429).json({ message: "Too many heartbeat requests." });
+    }
+    
     try {
       const { token } = req.params;
+      const { appVersion } = req.body || {};
       const screen = await storage.getScreenByToken(token);
       
       if (!screen) {
         return res.status(404).json({ message: "Screen not found" });
       }
 
-      await storage.updateScreenHeartbeat(screen.id);
+      // Update heartbeat with version if provided
+      if (appVersion && typeof appVersion === "string") {
+        await storage.updateScreenHeartbeatWithVersion(screen.id, appVersion);
+      } else {
+        await storage.updateScreenHeartbeat(screen.id);
+      }
       return res.json({ success: true, timestamp: new Date().toISOString() });
     } catch (error) {
       console.error("Heartbeat error:", error);
@@ -2296,6 +2494,18 @@ export async function registerRoutes(
   });
 
   // Admin endpoints for managing app versions
+  // Get audit logs for dashboard
+  app.get("/api/audit-logs", isAuthenticated, isAdmin, async (req, res) => {
+    try {
+      const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+      const logs = await storage.getAuditLogs(req.session.organizationId!, limit);
+      return res.json(logs);
+    } catch (error) {
+      console.error("Get audit logs error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/admin/app-versions", isAdmin, async (_req, res) => {
     try {
       const versions = await storage.getAllAppVersions();
@@ -3023,6 +3233,12 @@ export async function registerRoutes(
 
   // Generate a new 6-digit pairing code (called by device)
   app.post("/api/devices/pairing-code", async (req, res) => {
+    // Rate limiting: 10 requests per IP per minute
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`pairing-code:${clientIp}`, 10, 60000)) {
+      return res.status(429).json({ message: "Too many pairing code requests. Please try again later." });
+    }
+    
     try {
       const { deviceId } = req.body;
       
@@ -3083,6 +3299,12 @@ export async function registerRoutes(
 
   // Check pairing status (polled by device)
   app.get("/api/devices/pairing-status/:code", async (req, res) => {
+    // Rate limiting: 60 requests per IP per minute
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`pairing-status:${clientIp}`, 60, 60000)) {
+      return res.status(429).json({ message: "Too many status check requests. Please try again later." });
+    }
+    
     try {
       const { code } = req.params;
       
@@ -3133,6 +3355,12 @@ export async function registerRoutes(
 
   // Pair a device with a screen (called from CMS)
   app.post("/api/devices/pair", isAuthenticated, async (req, res) => {
+    // Rate limiting: 10 requests per IP per minute
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`pair:${clientIp}`, 10, 60000)) {
+      return res.status(429).json({ message: "Too many pairing requests. Please try again later." });
+    }
+    
     try {
       const { code, screenId } = req.body;
       const organizationId = req.session.organizationId;
@@ -3214,13 +3442,26 @@ export async function registerRoutes(
         targetScreenId = screen.id;
       }
 
-      // Update the pairing code to paired status
+      // Update the pairing code to paired status (mark as used immediately)
       await storage.updateDevicePairingCode(pairing.id, {
         status: "paired",
         screenId: targetScreenId,
         organizationId,
         userId,
         pairedAt: new Date(),
+      });
+
+      // Update the screen with pairing info
+      await storage.updateScreen(targetScreenId!, {
+        isPaired: true,
+        pairedAt: new Date(),
+        deviceId: pairing.deviceId,
+      });
+
+      // Audit log for screen paired event
+      await createAuditLog("screen.paired", req, "screen", String(targetScreenId), screen?.name, {
+        deviceId: pairing.deviceId,
+        pairingCode: code,
       });
 
       return res.json({

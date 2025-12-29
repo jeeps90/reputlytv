@@ -1,0 +1,86 @@
+Implement the following security improvements for ReputlyTV. 
+Only implement the items listed below — do not add extra scope.
+
+========================
+1) DISPLAY (TV) SECURITY
+========================
+
+1B. One-time pairing codes
+- Ensure pairing codes are:
+  - Single-use
+  - Expire after 5–10 minutes
+  - Invalidated immediately after successful pairing
+- Reject reused or expired codes at backend level
+
+1C. Screen lockdown after pairing
+- Once a TV is paired:
+  - Do NOT allow re-pairing automatically
+  - Do NOT show pairing screen again on app restart
+- Require an explicit reset to re-pair:
+  - Reset should be triggered only via dashboard action OR protected TV gesture/PIN
+- Add backend support for:
+  - Reset screen
+  - Rotate screen token
+  - Unpair device
+
+1E. Android TV app hardening
+- Disable debug logs in release builds
+- Ensure ProGuard/R8 obfuscation is enabled
+- Prevent sensitive screens from being screenshotted if applicable
+- Do NOT allow adb/debug flags in production builds
+
+========================
+2) CMS / DASHBOARD SECURITY
+========================
+
+2A. Strong authentication baseline
+- Require email verification for new accounts
+- Enforce password length + entropy rules
+- Expire sessions after a defined period
+- Invalidate session on logout
+- Rate-limit login attempts (e.g. max 5 per minute per IP)
+
+2D. Rate limiting & abuse prevention
+- Apply backend rate limits to:
+  - Login
+  - Pairing requests
+  - Pairing-status polling
+  - Media uploads
+  - Screen sync / heartbeat endpoints
+- Use conservative defaults to prevent brute force or abuse
+
+========================
+3) CONTENT SAFETY
+========================
+- Do nothing in this area for now (explicitly skip)
+
+========================
+4) MONITORING & AUDIT
+========================
+
+4A. Audit logs
+- Log the following events:
+  - Screen paired
+  - Screen reset / unpaired
+  - Screen token rotated
+  - User login (especially new device/IP)
+  - Content published
+- Store actor, action, target, IP, timestamp
+
+4B. Screen heartbeat & health monitoring
+- Extend screen polling to report:
+  - screenId
+  - app version
+  - last seen timestamp
+  - basic status (online/offline/error)
+- Persist last_seen and status in backend
+- Ensure dashboard can reflect screen health
+
+========================
+GOAL
+========================
+- Secure public TV displays against takeover
+- Prevent pairing abuse and brute force
+- Protect CMS accounts
+- Maintain lightweight auditability
+- No over-engineering or extra features

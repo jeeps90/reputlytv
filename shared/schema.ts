@@ -30,6 +30,7 @@ export const users = pgTable("users", {
   name: text("name"),
   role: text("role").notNull().default("viewer").$type<UserRole>(),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  emailVerified: boolean("email_verified").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -55,6 +56,10 @@ export const screens = pgTable("screens", {
   preventSleep: boolean("prevent_sleep").default(true).notNull(),
   adminPin: text("admin_pin"),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  deviceId: text("device_id"),
+  appVersion: text("app_version"),
+  isPaired: boolean("is_paired").default(false).notNull(),
+  pairedAt: timestamp("paired_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -274,7 +279,11 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   email: z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number"),
   name: z.string().min(1, "Name is required"),
   organizationName: z.string().min(1, "Organization name is required"),
 });
@@ -568,3 +577,82 @@ export type InsertConversation = z.infer<typeof insertConversationSchema>;
 export type Conversation = typeof conversations.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Message = typeof messages.$inferSelect;
+
+// Audit logs for security events
+export const auditLogActions = [
+  "screen.paired",
+  "screen.unpaired", 
+  "screen.reset",
+  "screen.token_rotated",
+  "user.login",
+  "user.login_failed",
+  "user.logout",
+  "user.registered",
+  "content.published",
+  "content.uploaded",
+] as const;
+export type AuditLogAction = typeof auditLogActions[number];
+
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  action: text("action").notNull().$type<AuditLogAction>(),
+  actorUserId: integer("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  actorEmail: text("actor_email"),
+  targetType: text("target_type"),
+  targetId: text("target_id"),
+  targetName: text("target_name"),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  metadata: text("metadata"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  actorUser: one(users, { fields: [auditLogs.actorUserId], references: [users.id] }),
+  organization: one(organizations, { fields: [auditLogs.organizationId], references: [organizations.id] }),
+}));
+
+export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
+export type AuditLog = typeof auditLogs.$inferSelect;
+
+// Login rate limiting tracking
+export const loginAttempts = pgTable("login_attempts", {
+  id: serial("id").primaryKey(),
+  ipAddress: text("ip_address").notNull(),
+  email: text("email"),
+  success: boolean("success").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertLoginAttemptSchema = createInsertSchema(loginAttempts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertLoginAttempt = z.infer<typeof insertLoginAttemptSchema>;
+export type LoginAttempt = typeof loginAttempts.$inferSelect;
+
+// Email verification tokens
+export const emailVerificationTokens = pgTable("email_verification_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  verifiedAt: timestamp("verified_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertEmailVerificationTokenSchema = createInsertSchema(emailVerificationTokens).omit({
+  id: true,
+  createdAt: true,
+  verifiedAt: true,
+});
+
+export type InsertEmailVerificationToken = z.infer<typeof insertEmailVerificationTokenSchema>;
+export type EmailVerificationToken = typeof emailVerificationTokens.$inferSelect;
