@@ -1,8 +1,8 @@
-# Reputly Display - Digital Signage CMS
+# Exibit - Digital Signage CMS
 
 ## Overview
 
-Reputly Display is a cloud-based digital signage Content Management System (CMS) that allows users to manage digital displays, media files, and content scheduling. It enables administrators to upload images and videos, create and manage screens, assign media to custom playlists, and schedule content based on time and day. Each screen has a unique player URL accessible via web browsers or WebView-enabled devices like Android boxes. The system is designed as a modern SaaS application featuring a React-based admin dashboard and a fullscreen player interface. The business vision is to provide an intuitive and powerful tool for digital signage management, offering market potential in various industries requiring dynamic content display.
+Exibit is a cloud-based digital signage Content Management System (CMS) that allows users to manage digital displays, media files, and content scheduling. It enables administrators to upload images and videos, create and manage screens, assign media to custom playlists, and schedule content based on time and day. Each screen has a unique player URL accessible via web browsers or WebView-enabled devices like Android boxes. The system is designed as a modern SaaS application featuring a React-based admin dashboard and a fullscreen player interface. The business vision is to provide an intuitive and powerful tool for digital signage management, offering market potential in various industries requiring dynamic content display.
 
 ## User Preferences
 
@@ -27,7 +27,7 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
 - **Content Scheduling:** Supports both screen-level and media-level scheduling with time-based rules, day-of-week selections, and start/end times. Timezone-aware calculations are performed server-side.
 - **Multi-Tenancy:** Organization-based isolation for data and user access, with role-based access control (Admin, Editor, Viewer).
 - **Analytics:** Tracks playback events (start, complete, duration) and screen status, providing dashboard metrics like total screens, media library size, playback events, and top-performing content.
-- **Email System:** Integration with SendGrid for transactional emails (welcome, password reset, subscription notifications) with Reputly branding.
+- **Email System:** Integration with SendGrid for transactional emails (welcome, password reset, subscription notifications) with Exibit branding.
 - **Android TV App (v2.0.0 - Offline-First):** A Kotlin-based native media player for Android TV and HK1 RBOX devices. Features an offline-first architecture that downloads and stores content locally for reliable playback without internet dependency. Key features include:
   - **Offline-First Playback**: All media downloaded and played from local storage using ExoPlayer (native video) and ImageView (images)
   - **SQLite Local Database**: Room database stores screen config, playlist, media metadata, schedules, and sync status

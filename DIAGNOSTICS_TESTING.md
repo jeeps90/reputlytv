@@ -1,6 +1,6 @@
-# Reputly Display - Diagnostics & Logging System Testing Guide
+# Exibit - Diagnostics & Logging System Testing Guide
 
-This document describes how to test the production-safe diagnostics and logging system for ReputlyTV.
+This document describes how to test the production-safe diagnostics and logging system for Exibit TV.
 
 ## Overview
 

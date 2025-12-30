@@ -1,7 +1,7 @@
-# Design Guidelines: Reputly Digital Signage CMS
+# Design Guidelines: Exibit Digital Signage CMS
 
 ## Design Approach
-**System:** Reputly-branded modern SaaS aesthetic with clean, utility-focused dashboard patterns inspired by Linear's clarity and Notion's content organization.
+**System:** Exibit-branded modern SaaS aesthetic with clean, utility-focused dashboard patterns inspired by Linear's clarity and Notion's content organization.
 
 ## Core Design Principles
 - **Clean Utility**: Prioritize functionality and clarity over decorative elements
@@ -39,7 +39,7 @@
 
 ### Navigation
 **Top Bar:**
-- Fixed header with "Reputly Display" logo/text (left)
+- Fixed header with "Exibit" logo/text (left)
 - User email + logout button (right)
 - Height: h-16, white bg with subtle bottom border
 - Primary green accent on logo
