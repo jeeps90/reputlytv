@@ -69,7 +69,7 @@ function CommandBlock({ command, label }: { command: string; label: string }) {
   );
 }
 
-export default function ReputlyTvPage() {
+export default function ExibitTvPage() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -101,7 +101,6 @@ export default function ReputlyTvPage() {
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            // Try to parse error message from response
             let errorMsg = "Upload failed";
             try {
               const response = JSON.parse(xhr.responseText);
@@ -117,8 +116,8 @@ export default function ReputlyTvPage() {
         xhr.addEventListener("timeout", () => reject(new Error("Upload timed out")));
         
         xhr.open("POST", "/api/upload-apk");
-        xhr.withCredentials = true; // Send cookies with request
-        xhr.timeout = 300000; // 5 minute timeout for large files
+        xhr.withCredentials = true;
+        xhr.timeout = 300000;
         xhr.send(formData);
       });
       
@@ -217,7 +216,7 @@ export default function ReputlyTvPage() {
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold" data-testid="heading-page-title">
-              Reputly TV App
+              Exibit TV App
             </h1>
             <Badge variant="secondary">Android</Badge>
           </div>
@@ -235,7 +234,7 @@ export default function ReputlyTvPage() {
               <CardTitle className="text-lg">App Download</CardTitle>
             </div>
             <CardDescription>
-              Download the Reputly TV app for your signage devices
+              Download the Exibit TV app for your signage devices
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -380,7 +379,7 @@ export default function ReputlyTvPage() {
               <CardTitle className="text-lg">Installation Guide</CardTitle>
             </div>
             <CardDescription>
-              How to install Reputly TV on your Fire TV device
+              How to install Exibit TV on your Fire TV device
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -410,7 +409,7 @@ export default function ReputlyTvPage() {
               <div>
                 <p className="font-medium text-sm mb-2">4. Install the APK</p>
                 <CommandBlock 
-                  command="adb install reputly-tv.apk"
+                  command="adb install exibit-tv.apk"
                   label="ADB Install"
                 />
               </div>
@@ -418,7 +417,7 @@ export default function ReputlyTvPage() {
               <div>
                 <p className="font-medium text-sm mb-2">5. Update Existing Installation</p>
                 <CommandBlock 
-                  command="adb install -r reputly-tv.apk"
+                  command="adb install -r exibit-tv.apk"
                   label="ADB Update"
                 />
               </div>

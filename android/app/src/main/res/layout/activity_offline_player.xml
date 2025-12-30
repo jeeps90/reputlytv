@@ -37,7 +37,7 @@
             android:id="@+id/waitingTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Reputly TV"
+            android:text="Exibit TV"
             android:textSize="36sp"
             android:textColor="#00C46B"
             android:textStyle="bold"

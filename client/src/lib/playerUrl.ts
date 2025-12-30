@@ -1,4 +1,4 @@
-const PRODUCTION_DOMAIN = "tv.reputly.ai";
+const PRODUCTION_DOMAIN = "tv.exibit.ai";
 
 export function getPlayerUrl(token: string): string {
   const isProduction = import.meta.env.PROD;

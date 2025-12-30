@@ -127,7 +127,7 @@ class KioskWatchdogService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Reputly TV Player",
+                "Exibit TV Player",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Keeps the digital signage player running"
@@ -151,7 +151,7 @@ class KioskWatchdogService : Service() {
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Reputly TV")
+                .setContentTitle("Exibit TV")
                 .setContentText("Digital signage player active")
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentIntent(pendingIntent)
@@ -160,7 +160,7 @@ class KioskWatchdogService : Service() {
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setContentTitle("Reputly TV")
+                .setContentTitle("Exibit TV")
                 .setContentText("Digital signage player active")
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentIntent(pendingIntent)

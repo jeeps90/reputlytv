@@ -52,7 +52,7 @@ class BootReceiver : BroadcastReceiver() {
                 return
             }
             
-            Log.d(TAG, "Device is paired, starting Reputly TV")
+            Log.d(TAG, "Device is paired, starting Exibit TV")
             
             // Log boot event
             val deviceLogger = DeviceLogger.getInstance(context)

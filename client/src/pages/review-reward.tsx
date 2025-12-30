@@ -258,7 +258,7 @@ export default function ReviewRewardPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground text-center">
-              If you believe this was a mistake, please contact support@reputly.ai
+              If you believe this was a mistake, please contact support@exibit.ai
             </p>
             <Button 
               className="w-full" 
@@ -312,7 +312,7 @@ export default function ReviewRewardPage() {
             Get {rewardStatus.months} Month{rewardStatus.months > 1 ? 's' : ''} Free!
           </h1>
           <p className="text-muted-foreground">
-            Leave an Amazon review for Reputly TV Player and receive free membership
+            Leave an Amazon review for Exibit TV Player and receive free membership
           </p>
         </div>
 
@@ -345,7 +345,7 @@ export default function ReviewRewardPage() {
               {step === 3 && "Step 3: Upload Your Proof"}
             </CardTitle>
             <CardDescription>
-              {step === 1 && "Visit Amazon and leave a review for Reputly TV Player"}
+              {step === 1 && "Visit Amazon and leave a review for Exibit TV Player"}
               {step === 2 && "Take a screenshot showing your review is visible"}
               {step === 3 && "Upload your screenshot and submit your claim"}
             </CardDescription>
@@ -356,7 +356,7 @@ export default function ReviewRewardPage() {
                 <div className="bg-muted p-4 rounded-lg">
                   <h4 className="font-medium mb-2">Instructions:</h4>
                   <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground">
-                    <li>Go to Amazon and find "Reputly TV Player" or the Fire TV Stick you purchased</li>
+                    <li>Go to Amazon and find "Exibit TV Player" or the Fire TV Stick you purchased</li>
                     <li>Write an honest review about your experience</li>
                     <li>Submit your review on Amazon</li>
                     <li>Come back here and continue to the next step</li>

@@ -22,7 +22,7 @@ import PlayerPage from "@/pages/player";
 import UsersPage from "@/pages/users";
 import OrganizationsPage from "@/pages/organizations";
 import AnalyticsPage from "@/pages/analytics";
-import ReputlyTvPage from "@/pages/reputly-tv";
+import ExibitTvPage from "@/pages/exibit-tv";
 import AppUpdatesPage from "@/pages/app-updates";
 import SubscriptionPage from "@/pages/subscription";
 import SubscriptionSuccessPage from "@/pages/subscription-success";
@@ -142,9 +142,9 @@ function Router() {
           <SupportPage />
         </ProtectedAdminRoute>
       </Route>
-      <Route path="/admin/reputly-tv">
+      <Route path="/admin/exibit-tv">
         <ProtectedAdminRoute>
-          <ReputlyTvPage />
+          <ExibitTvPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/admin/app-updates">

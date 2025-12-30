@@ -249,7 +249,7 @@ class KioskManager(private val activity: Activity) {
     private fun closeApp() {
         AlertDialog.Builder(activity)
             .setTitle("Close App")
-            .setMessage("This will close the Reputly TV app. Are you sure?")
+            .setMessage("This will close the Exibit TV app. Are you sure?")
             .setPositiveButton("Close") { _, _ ->
                 // Disable kiosk mode first
                 KioskWatchdogService.isKioskModeEnabled = false

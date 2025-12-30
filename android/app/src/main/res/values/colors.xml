@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Reputly brand colors -->
+    <!-- Exibit brand colors -->
     <color name="reputly_green">#00C46B</color>
     <color name="reputly_green_dark">#00A85A</color>
     <color name="black">#000000</color>

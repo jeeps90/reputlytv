@@ -379,7 +379,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
                 val logFile = File(logDir, "reputly_tv_logs_${System.currentTimeMillis()}.txt")
                 
                 val logBuilder = StringBuilder()
-                logBuilder.appendLine("=== Reputly TV Diagnostic Log ===")
+                logBuilder.appendLine("=== Exibit TV Diagnostic Log ===")
                 logBuilder.appendLine("Exported: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
                 logBuilder.appendLine("App Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 logBuilder.appendLine()
@@ -521,7 +521,7 @@ class OfflinePlayerActivity : Activity(), KioskManager.DiagnosticsCallback {
             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = powerManager.newWakeLock(
                 PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "ReputlyTV:OfflinePlayer"
+                "ExibitTV:OfflinePlayer"
             )
             wakeLock?.acquire(24 * 60 * 60 * 1000L)
             if (BuildConfig.DEBUG) Log.d(TAG, "WakeLock acquired")

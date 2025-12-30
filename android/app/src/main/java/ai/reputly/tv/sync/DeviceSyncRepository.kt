@@ -36,7 +36,7 @@ class DeviceSyncRepository(private val context: Context) {
             
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .header("User-Agent", "ExibitTV/${BuildConfig.VERSION_NAME} Android")
                 .get()
                 .build()
             
@@ -69,7 +69,7 @@ class DeviceSyncRepository(private val context: Context) {
             
             val httpRequest = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .header("User-Agent", "ExibitTV/${BuildConfig.VERSION_NAME} Android")
                 .post(requestBody)
                 .build()
             
@@ -298,7 +298,7 @@ class DeviceSyncRepository(private val context: Context) {
             
             val httpRequest = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .header("User-Agent", "ExibitTV/${BuildConfig.VERSION_NAME} Android")
                 .post(requestBody)
                 .build()
             
@@ -328,7 +328,7 @@ class DeviceSyncRepository(private val context: Context) {
             
             val httpRequest = Request.Builder()
                 .url(url)
-                .header("User-Agent", "ReputlyTV/${BuildConfig.VERSION_NAME} Android")
+                .header("User-Agent", "ExibitTV/${BuildConfig.VERSION_NAME} Android")
                 .get()
                 .build()
             

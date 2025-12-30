@@ -59,7 +59,7 @@ function CreateVersionDialog() {
   const [open, setOpen] = useState(false);
   const [versionCode, setVersionCode] = useState("");
   const [versionName, setVersionName] = useState("");
-  const [apkUrl, setApkUrl] = useState("https://tv.reputly.ai/downloads/reputly-tv.apk");
+  const [apkUrl, setApkUrl] = useState("https://tv.exibit.ai/downloads/exibit-tv.apk");
   const [forceUpdate, setForceUpdate] = useState(false);
   const [releaseNotes, setReleaseNotes] = useState("");
   const [isActive, setIsActive] = useState(true);
@@ -96,7 +96,7 @@ function CreateVersionDialog() {
   const resetForm = () => {
     setVersionCode("");
     setVersionName("");
-    setApkUrl("https://tv.reputly.ai/downloads/reputly-tv.apk");
+    setApkUrl("https://tv.exibit.ai/downloads/exibit-tv.apk");
     setForceUpdate(false);
     setReleaseNotes("");
     setIsActive(true);
@@ -145,7 +145,7 @@ function CreateVersionDialog() {
             <Label htmlFor="apkUrl">APK Download URL</Label>
             <Input
               id="apkUrl"
-              placeholder="https://tv.reputly.ai/downloads/reputly-tv.apk"
+              placeholder="https://tv.exibit.ai/downloads/exibit-tv.apk"
               value={apkUrl}
               onChange={(e) => setApkUrl(e.target.value)}
               data-testid="input-apk-url"
@@ -276,7 +276,7 @@ export default function AppUpdatesPage() {
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
       <div className="flex items-center gap-4">
-        <Link href="/admin/reputly-tv">
+        <Link href="/admin/exibit-tv">
           <Button variant="ghost" size="icon" data-testid="button-back">
             <ArrowLeft className="w-4 h-4" />
           </Button>
@@ -284,7 +284,7 @@ export default function AppUpdatesPage() {
         <div className="flex-1">
           <h1 className="text-2xl font-semibold">App Updates</h1>
           <p className="text-muted-foreground">
-            Manage OTA updates for deployed Reputly TV devices
+            Manage OTA updates for deployed Exibit TV devices
           </p>
         </div>
         <CreateVersionDialog />

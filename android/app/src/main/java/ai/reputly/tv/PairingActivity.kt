@@ -32,7 +32,7 @@ import kotlinx.coroutines.*
 class PairingActivity : Activity() {
 
     companion object {
-        private const val TAG = "ReputlyTV"
+        private const val TAG = "ExibitTv"
         private const val PAIRING_POLL_INTERVAL = 5000L
         private const val SYNC_CHECK_INTERVAL = 2000L
         private const val MAX_SYNC_WAIT_TIME = 120000L

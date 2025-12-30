@@ -800,7 +800,7 @@ export class DatabaseStorage implements IStorage {
 
   async seedAdminUser(): Promise<void> {
     const defaultOrg = await this.seedDefaultOrganization();
-    const adminEmail = process.env.ADMIN_EMAIL || "admin@reputly.com";
+    const adminEmail = process.env.ADMIN_EMAIL || "admin@exibit.ai";
     const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
     
     const existing = await this.getUserByEmail(adminEmail);

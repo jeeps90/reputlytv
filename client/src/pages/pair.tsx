@@ -312,7 +312,7 @@ export default function PairPage() {
             <ol className="text-sm text-muted-foreground space-y-2">
               <li className="flex gap-2">
                 <span className="font-medium text-foreground">1.</span>
-                Open the Reputly TV app on your TV
+                Open the Exibit TV app on your TV
               </li>
               <li className="flex gap-2">
                 <span className="font-medium text-foreground">2.</span>

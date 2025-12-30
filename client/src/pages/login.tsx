@@ -88,7 +88,7 @@ export default function LoginPage() {
             </div>
           </div>
           <div>
-            <CardTitle className="text-2xl font-bold">Reputly Display</CardTitle>
+            <CardTitle className="text-2xl font-bold">Exibit</CardTitle>
             <CardDescription className="mt-2">
               Sign in to manage your digital signage
             </CardDescription>

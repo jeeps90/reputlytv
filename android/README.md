@@ -1,4 +1,4 @@
-# Reputly TV - Android Digital Signage Player
+# Exibit TV - Android Digital Signage Player
 
 A fully resilient, offline-first digital signage player for Android TV and HK1 RBOX devices. Designed for zero manual intervention after initial pairing.
 
@@ -152,7 +152,7 @@ Access via 5-second BACK button long-press:
 ### First-Time Setup
 
 1. Install the APK on your TV
-2. Open the Reputly TV app
+2. Open the Exibit TV app
 3. A pairing screen appears with "Link this screen"
 4. Enter the Screen ID from your CMS (e.g., `abc123`)
 5. Press "Connect"
@@ -351,4 +351,4 @@ ai.reputly.tv/
 
 ## Support
 
-For questions or issues, contact Reputly support.
+For questions or issues, contact Exibit support at support@exibit.ai.

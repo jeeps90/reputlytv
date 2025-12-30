@@ -278,7 +278,7 @@ export default function SubscriptionPage() {
       <div className="text-center space-y-2">
         <h1 className="text-3xl font-bold" data-testid="heading-subscription">Subscription</h1>
         <p className="text-muted-foreground">
-          Manage your Reputly Display subscription
+          Manage your Exibit subscription
         </p>
       </div>
 
@@ -319,7 +319,7 @@ export default function SubscriptionPage() {
                       </span>
                     </TooltipTrigger>
                     <TooltipContent className="max-w-xs">
-                      <p>A screen represents one TV or display device running Reputly Display.</p>
+                      <p>A screen represents one TV or display device running Exibit.</p>
                     </TooltipContent>
                   </Tooltip>
                 </CardDescription>
@@ -380,7 +380,7 @@ export default function SubscriptionPage() {
                       <Info className="h-4 w-4 text-muted-foreground cursor-help" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-xs">
-                      <p>A screen represents one TV, monitor, or display device running Reputly Display.</p>
+                      <p>A screen represents one TV, monitor, or display device running Exibit.</p>
                     </TooltipContent>
                   </Tooltip>
                 </div>
@@ -526,7 +526,7 @@ export default function SubscriptionPage() {
                   </span>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
-                  <p>A screen represents one TV or display device running Reputly Display.</p>
+                  <p>A screen represents one TV or display device running Exibit.</p>
                 </TooltipContent>
               </Tooltip>
             </div>

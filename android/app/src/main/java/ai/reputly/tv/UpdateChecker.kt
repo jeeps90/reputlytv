@@ -139,7 +139,7 @@ class UpdateChecker(private val activity: Activity) {
             if (versionInfo.forceUpdate) {
                 builder.setTitle("Required Update")
                 builder.setMessage(
-                    "A required update (v${versionInfo.latestVersionName}) is available to continue using Reputly TV.\n\n" +
+                    "A required update (v${versionInfo.latestVersionName}) is available to continue using Exibit TV.\n\n" +
                     (versionInfo.releaseNotes ?: "")
                 )
                 builder.setCancelable(false)
@@ -150,7 +150,7 @@ class UpdateChecker(private val activity: Activity) {
             } else {
                 builder.setTitle("Update Available")
                 builder.setMessage(
-                    "A new version of Reputly TV (v${versionInfo.latestVersionName}) is available.\n\n" +
+                    "A new version of Exibit TV (v${versionInfo.latestVersionName}) is available.\n\n" +
                     (versionInfo.releaseNotes ?: "")
                 )
                 builder.setPositiveButton("Update Now") { dialog, _ ->
@@ -183,7 +183,7 @@ class UpdateChecker(private val activity: Activity) {
             }
             
             val request = DownloadManager.Request(Uri.parse(apkUrl))
-                .setTitle("Reputly TV Update")
+                .setTitle("Exibit TV Update")
                 .setDescription("Downloading update...")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, APK_FILENAME)
@@ -248,7 +248,7 @@ class UpdateChecker(private val activity: Activity) {
         layout.addView(textView)
         
         return AlertDialog.Builder(activity)
-            .setTitle("Updating Reputly TV")
+            .setTitle("Updating Exibit TV")
             .setView(layout)
             .setCancelable(false)
             .create()
@@ -287,7 +287,7 @@ class UpdateChecker(private val activity: Activity) {
         try {
             AlertDialog.Builder(activity)
                 .setTitle("Update Installing")
-                .setMessage("Please complete the installation when prompted, then reopen Reputly TV.")
+                .setMessage("Please complete the installation when prompted, then reopen Exibit TV.")
                 .setPositiveButton("OK", null)
                 .show()
         } catch (e: Exception) {

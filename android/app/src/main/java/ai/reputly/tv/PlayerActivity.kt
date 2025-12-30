@@ -62,7 +62,7 @@ import kotlin.concurrent.thread
 class PlayerActivity : Activity() {
 
     companion object {
-        private const val TAG = "ReputlyTV"
+        private const val TAG = "ExibitTv"
     }
 
     private var mainLayout: FrameLayout? = null
@@ -369,7 +369,7 @@ class PlayerActivity : Activity() {
             displayZoomControls = false
             setSupportZoom(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            userAgentString = "$userAgentString ReputlyTV/${BuildConfig.VERSION_NAME}"
+            userAgentString = "$userAgentString ExibitTV/${BuildConfig.VERSION_NAME}"
         }
 
         webViewClient = object : WebViewClient() {
@@ -513,7 +513,7 @@ class PlayerActivity : Activity() {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
             wakeLock = powerManager.newWakeLock(
                 PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "ReputlyTV::WakeLock"
+                "ExibitTV::WakeLock"
             )
             wakeLock?.acquire()
             Log.d(TAG, "Wake lock acquired")

@@ -1,4 +1,4 @@
-const DB_NAME = 'reputly-player-cache';
+const DB_NAME = 'exibit-player-cache';
 const DB_VERSION = 1;
 const CONFIG_STORE = 'player-config';
 const MEDIA_STORE = 'media-cache';

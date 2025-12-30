@@ -16,7 +16,7 @@ android {
         versionName = "1.7.3"
 
         // CMS base URL for player content
-        buildConfigField("String", "CMS_BASE_URL", "\"https://tv.reputly.ai\"")
+        buildConfigField("String", "CMS_BASE_URL", "\"https://tv.exibit.ai\"")
     }
 
     buildTypes {

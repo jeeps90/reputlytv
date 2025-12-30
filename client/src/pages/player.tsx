@@ -124,8 +124,8 @@ function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
     
-    // Detect Fire TV WebView (contains "ReputlyTV" in user agent)
-    const isFireTV = navigator.userAgent.includes('ReputlyTV');
+    // Detect Fire TV WebView (contains "ExibitTv" in user agent)
+    const isFireTV = navigator.userAgent.includes('ExibitTv');
     const playDelay = isFireTV ? 500 : 300; // 500ms for Fire TV, 300ms for others
     
     console.log(`[VideoPlayer] Initializing for ${media.filenameOriginal}, isFireTV: ${isFireTV}`);

@@ -1,4 +1,4 @@
-# ProGuard rules for Reputly TV
+# ProGuard rules for Exibit TV
 
 # Keep WebView JavaScript interface
 -keepclassmembers class * {

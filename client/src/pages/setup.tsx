@@ -184,7 +184,7 @@ export default function SetupPage() {
           </div>
           <h1 className="text-3xl font-bold" data-testid="heading-setup">Set Up Your Display</h1>
           <p className="text-muted-foreground max-w-md mx-auto">
-            Follow these steps to connect your Fire TV or Android device to Reputly Display
+            Follow these steps to connect your Fire TV or Android device to Exibit
           </p>
         </div>
 
@@ -286,7 +286,7 @@ export default function SetupPage() {
             <CardHeader>
               <CardTitle>Step 2: Enter the Code on Your TV</CardTitle>
               <CardDescription>
-                On your Fire TV or Android device, open the Reputly TV app and enter this code
+                On your Fire TV or Android device, open the Exibit TV app and enter this code
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">

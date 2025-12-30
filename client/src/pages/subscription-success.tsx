@@ -77,7 +77,7 @@ export default function SubscriptionSuccessPage() {
             {isVerifying
               ? "Activating Your Subscription..."
               : verified
-              ? "Welcome to Reputly Display!"
+              ? "Welcome to Exibit!"
               : "Subscription Processing"}
           </CardTitle>
           <CardDescription className="text-base">

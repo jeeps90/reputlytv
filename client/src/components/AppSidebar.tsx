@@ -61,8 +61,8 @@ const adminNavItems = [
     icon: Building2,
   },
   {
-    title: "Reputly TV",
-    url: "/admin/reputly-tv",
+    title: "Exibit TV",
+    url: "/admin/exibit-tv",
     icon: Tv,
   },
   {
@@ -84,7 +84,7 @@ export function AppSidebar() {
             <Monitor className="w-4 h-4 text-primary-foreground" />
           </div>
           <span className="font-semibold text-lg text-sidebar-foreground">
-            Reputly Display
+            Exibit
           </span>
         </Link>
       </SidebarHeader>

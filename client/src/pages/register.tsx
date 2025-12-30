@@ -74,7 +74,7 @@ export default function RegisterPage() {
       
       toast({
         title: "Account created!",
-        description: "Welcome to Reputly Display. Let's set up your first screen.",
+        description: "Welcome to Exibit. Let's set up your first screen.",
       });
       setLocation("/dashboard");
     } catch (error) {

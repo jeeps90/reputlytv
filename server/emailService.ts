@@ -46,10 +46,10 @@ async function getUncachableSendGridClient() {
   };
 }
 
-const APP_NAME = "Reputly Display";
+const APP_NAME = "Exibit";
 const APP_URL = process.env.REPLIT_DEV_DOMAIN 
   ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-  : "https://tv.reputly.ai";
+  : "https://tv.exibit.ai";
 
 export async function sendWelcomeEmail(to: string, name: string): Promise<void> {
   try {
@@ -75,7 +75,7 @@ export async function sendWelcomeEmail(to: string, name: string): Promise<void> 
             <a href="${APP_URL}/dashboard" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Go to Dashboard</a>
           </div>
           <p style="margin-top: 32px; color: #666; font-size: 14px;">
-            Need help? Reply to this email or contact support@reputly.ai
+            Need help? Reply to this email or contact support@exibit.ai
           </p>
         </div>
       `,
@@ -240,7 +240,7 @@ export async function sendPaymentFailedEmail(to: string, amount: number): Promis
             <a href="${APP_URL}/subscription" style="background: #00C46B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Update Payment Method</a>
           </div>
           <p style="margin-top: 24px; color: #666; font-size: 14px;">
-            If you're having trouble, contact support@reputly.ai
+            If you're having trouble, contact support@exibit.ai
           </p>
         </div>
       `,
@@ -301,7 +301,7 @@ export async function sendReviewClaimSubmittedEmail(to: string, name: string): P
             </p>
           </div>
           <p style="margin-top: 24px; color: #666; font-size: 14px;">
-            Questions? Reply to this email or contact support@reputly.ai
+            Questions? Reply to this email or contact support@exibit.ai
           </p>
         </div>
       `,
@@ -377,7 +377,7 @@ export async function sendReviewClaimRejectedEmail(
           </div>
           <p>If you believe this was a mistake or would like to submit a new claim with the correct information, please reply to this email and we'll be happy to help.</p>
           <p style="margin-top: 24px; color: #666; font-size: 14px;">
-            Questions? Contact support@reputly.ai
+            Questions? Contact support@exibit.ai
           </p>
         </div>
       `,

@@ -101,7 +101,7 @@ class OtaUpdateManager(private val context: Context) {
             }
 
             val request = DownloadManager.Request(Uri.parse(updateUrl)).apply {
-                setTitle("Reputly TV Update v$version")
+                setTitle("Exibit TV Update v$version")
                 setDescription("Downloading app update...")
                 setDestinationUri(Uri.fromFile(apkFile))
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)

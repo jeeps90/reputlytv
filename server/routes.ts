@@ -2631,7 +2631,7 @@ export async function registerRoutes(
         const sha256 = metadata.metadata?.sha256 || "";
         
         return res.json({
-          name: "Reputly TV",
+          name: "Exibit TV",
           version: "1.0.0",
           versionCode: 1,
           filename: "reputly-tv.apk",
@@ -2643,7 +2643,7 @@ export async function registerRoutes(
       } catch (err) {
         // APK not found in object storage
         return res.json({
-          name: "Reputly TV",
+          name: "Exibit TV",
           version: "1.0.0",
           versionCode: 1,
           filename: "reputly-tv.apk",
@@ -2747,7 +2747,7 @@ export async function registerRoutes(
       
       // Build the base URL for the APK download
       const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-      const host = req.headers['x-forwarded-host'] || req.headers.host || 'tv.reputly.ai';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || 'tv.exibit.ai';
       const baseUrl = `${protocol}://${host}`;
       
       if (!latest) {
@@ -4027,7 +4027,7 @@ export async function registerRoutes(
       }
       
       // System prompt with product context
-      const systemPrompt = `You are a senior technical support engineer for Reputly Display.
+      const systemPrompt = `You are a senior technical support engineer for Exibit.
 
 You must:
 - Speak like a real human support agent, calm and conversational.
