@@ -1,0 +1,195 @@
+Perform a FULL, SAFE, SYSTEM-WIDE REBRAND from "Reputly TV" / "ReputlyTv" / "reputly.tv" to "Exibit.ai" / "Exibit" across the entire codebase.
+
+THIS IS A CRITICAL, NON-BREAKING REFACTOR.
+DO NOT SKIP ANY LAYER.
+DO NOT CHANGE BEHAVIOUR.
+DO NOT INTRODUCE NEW FEATURES.
+
+----------------------------------
+PRIMARY GOAL
+----------------------------------
+Rebrand the product cleanly from Reputly TV to Exibit.ai while preserving:
+- App functionality
+- Pairing logic
+- Diagnostics
+- Offline playback
+- Security & ownership checks
+- Existing data structures
+
+----------------------------------
+BRAND DEFINITIONS (USE EXACTLY)
+----------------------------------
+Product name (user-facing): Exibit
+Company / platform name: Exibit.ai
+Android app name: Exibit TV
+Package identifiers: KEEP UNCHANGED (do NOT rename applicationId)
+Backend service name: Exibit
+Internal code references: migrate from ReputlyTv → Exibit where safe
+
+----------------------------------
+SCOPE — MUST COVER ALL OF THESE
+----------------------------------
+
+### 1) ANDROID TV APP (VERY IMPORTANT)
+
+Update ALL user-facing strings:
+- App name shown on launcher
+- Welcome / setup screens
+- Pairing instructions
+- Error messages
+- Diagnostics UI text
+- Offline / fallback messages
+
+Files to check:
+- res/values/strings.xml
+- res/values-*/strings.xml
+- Any hardcoded strings in Kotlin files
+
+Replace:
+- "Reputly TV"
+- "ReputlyTv"
+- "Reputly"
+WITH:
+- "Exibit TV" (for app)
+- "Exibit" (generic)
+- "Exibit.ai" (URLs / branding)
+
+DO NOT:
+- Rename applicationId
+- Rename package names
+- Rename Room entities
+- Rename database tables
+- Rename shared preferences keys
+
+----------------------------------
+
+### 2) BACKEND (API + SERVICES)
+
+Update:
+- Service name references
+- Branding strings
+- Email templates
+- Logs and diagnostics labels
+- Public API responses that mention Reputly
+
+Check:
+- server routes
+- auth / pairing responses
+- diagnostics metadata
+- audit logs
+- notification text
+- environment config files
+
+KEEP:
+- All endpoint paths
+- Database schema
+- Tokens
+- IDs
+- Security logic
+
+----------------------------------
+
+### 3) CMS / DASHBOARD (FRONTEND)
+
+Update:
+- Logo / product name
+- Navigation titles
+- Headings
+- Empty states
+- Error states
+- Diagnostics page
+- Billing / subscription copy
+- Pairing instructions
+
+Ensure:
+- DEV and LIVE environment labels still appear
+- No broken imports
+- No missing translations
+- No stale Reputly references
+
+----------------------------------
+
+### 4) URLS & LINKS (CRITICAL)
+
+Replace all user-facing URLs:
+- reputly.ai → exibit.ai
+- reputly.ai/pair → exibit.ai/pair
+- Any help / docs links
+
+DO NOT:
+- Change internal API base paths unless explicitly required
+- Break backward compatibility where devices already paired
+
+If backward compatibility is required:
+- Support BOTH old and new URLs temporarily
+- Add redirects where appropriate
+
+----------------------------------
+
+### 5) DIAGNOSTICS & LOGGING
+
+Update:
+- Diagnostics payload branding
+- Log headers
+- Device metadata (appName field)
+- Admin diagnostics UI labels
+
+Ensure:
+- Log ingestion continues to work
+- No schema changes
+- No renamed fields that would break parsing
+
+----------------------------------
+
+### 6) CONFIG & ENVIRONMENT VARIABLES
+
+Search and update:
+- ENV vars referencing Reputly
+- App config constants
+- Feature flags
+- Build-time branding
+
+DO NOT:
+- Change secret names
+- Rotate keys
+- Touch credentials
+
+----------------------------------
+
+### 7) SEARCH & VERIFICATION STEP (MANDATORY)
+
+After changes, perform a GLOBAL SEARCH for:
+- "Reputly"
+- "ReputlyTv"
+- "reputly"
+- "REPUTLY"
+
+There must be ZERO remaining user-facing references.
+
+Internal identifiers may remain ONLY if they are:
+- database-safe
+- migration-sensitive
+- explicitly marked as legacy
+
+----------------------------------
+
+### 8) REGRESSION SAFETY CHECKS
+
+Before marking complete, ensure:
+- Android app builds successfully
+- Pairing still works
+- Diagnostics upload still works
+- Offline playback still cycles
+- DEV and LIVE environments remain isolated
+- Existing paired devices are unaffected
+
+----------------------------------
+OUTPUT REQUIRED
+----------------------------------
+Provide:
+1) Summary of all areas updated
+2) Explicit confirmation of what was intentionally NOT renamed
+3) Any backward compatibility handling added
+4) Confirmation that no database or package identifiers were changed
+
+This must be treated as a HIGH-RISK CHANGE and handled with care.
