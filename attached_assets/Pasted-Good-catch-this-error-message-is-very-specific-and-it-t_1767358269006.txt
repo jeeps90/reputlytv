@@ -1,0 +1,186 @@
+Good catch — this error message is very specific, and it tells us exactly what is wrong. This is not a frontend bug and not a file issue.
+
+I’ll break it down clearly, then give you the exact fix.
+
+⸻
+
+🔴 What the error actually means
+
+write EPROTO ... SSL alert handshake failure (alert number 40)
+
+This is a TLS / SSL handshake failure occurring server → storage, not browser → server.
+
+Key points:
+	•	The browser successfully sent the file to your backend
+	•	The backend then tried to upload the file to R2 (or S3-compatible storage)
+	•	That outbound request failed during SSL negotiation
+	•	Node.js aborted the upload and surfaced this error
+
+So the new server-side upload endpoint is being hit correctly, but the server cannot establish a secure TLS connection to the storage endpoint.
+
+⸻
+
+✅ Why this is happening now
+
+This surfaced immediately after the rebrand + domain changes because one of these is now true:
+
+Most likely causes (in order)
+
+1️⃣ Incorrect R2 endpoint or protocol
+
+Your server is likely using:
+	•	http:// instead of https://, OR
+	•	a malformed R2 endpoint hostname, OR
+	•	an endpoint copied from a dashboard UI that is not meant for SDK usage
+
+Cloudflare R2 requires HTTPS with proper SNI.
+
+⸻
+
+2️⃣ Wrong region / account-bound endpoint
+
+R2 endpoints are account-specific.
+
+If the endpoint looks like:
+
+https://<bucket>.r2.cloudflarestorage.com
+
+…but your SDK config is using:
+
+https://<account-id>.r2.cloudflarestorage.com
+
+(or vice versa), TLS will fail.
+
+This exactly produces alert 40.
+
+⸻
+
+3️⃣ Node TLS version mismatch
+
+If your runtime is:
+	•	Node 16 (older OpenSSL)
+	•	or a custom TLS config forcing TLS 1.0 / 1.1
+
+Cloudflare rejects the handshake.
+
+(This happens often on older Replit runtimes.)
+
+⸻
+
+4️⃣ Invalid or rotated R2 credentials
+
+If:
+	•	Access key was rotated
+	•	Secret is incorrect
+	•	Key belongs to another account
+
+Cloudflare may drop the handshake before auth even occurs.
+
+⸻
+
+🔍 Why the error shows up in the UI
+
+Because your server-side upload endpoint likely does:
+
+await r2Client.send(new PutObjectCommand(...))
+
+That throws → bubbles → frontend sees a generic failure.
+
+The frontend is fine.
+
+⸻
+
+✅ The correct fix (do this, in this order)
+
+✅ Step 1 — Verify R2 endpoint (MOST IMPORTANT)
+
+In your backend storage config (env or code), confirm:
+
+Correct format (example):
+
+R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+
+❌ NOT:
+	•	http://
+	•	a bucket URL copied from the dashboard
+	•	a public object URL
+
+If you’re using AWS SDK v3, this endpoint must be explicitly set.
+
+⸻
+
+✅ Step 2 — Force TLS 1.2+ (safe fix)
+
+In Node, add this once at server startup:
+
+process.env.NODE_OPTIONS = '--tls-min-v1.2'
+
+or ensure you are on Node 18+.
+
+This alone fixes many Cloudflare handshake issues.
+
+⸻
+
+✅ Step 3 — Double-check credentials
+
+Confirm:
+	•	R2 access key belongs to the same account as the bucket
+	•	Secret key has no whitespace
+	•	No quotes accidentally included in env vars
+
+⸻
+
+✅ Step 4 — Add backend logging (recommended)
+
+Wrap the upload with structured logging:
+
+try {
+  await r2.send(cmd)
+} catch (err) {
+  console.error('R2 upload failed', {
+    code: err.code,
+    message: err.message,
+    endpoint: process.env.R2_ENDPOINT
+  })
+  throw err
+}
+
+This will make future issues obvious in seconds.
+
+⸻
+
+🧠 Why this is actually good news
+	•	✅ Your new upload architecture is correct
+	•	✅ Auth & session issues are resolved
+	•	❌ This is not a product flaw
+	•	❌ This is not a customer-facing bug long-term
+
+This is a one-time infrastructure correction.
+
+Once fixed:
+	•	Uploads will be rock-solid
+	•	No more CORS issues
+	•	No domain sensitivity
+	•	Much easier support & debugging
+
+⸻
+
+🔐 Quick sanity check
+
+After the fix, test in this order:
+	1.	Upload small JPG
+	2.	Upload PNG
+	3.	Upload MP4
+	4.	Confirm appears in Media Library
+	5.	Assign to screen → plays on TV
+
+⸻
+
+If you want next
+
+I can:
+	•	give you a one-shot Replit Agent command to fix this cleanly
+	•	audit your entire R2 config for production safety
+	•	add retry + backoff so uploads never silently fail
+
+Just tell me how far you want to go.

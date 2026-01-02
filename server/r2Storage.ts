@@ -1,8 +1,6 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { randomUUID, createHash } from "crypto";
-import https from "https";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID || "";
@@ -24,12 +22,9 @@ function getR2Client(): S3Client {
     const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
     console.log(`[R2] Initializing client with endpoint: ${endpoint}`);
     console.log(`[R2] Bucket: ${R2_BUCKET}`);
+    console.log(`[R2] Node version: ${process.version}`);
     
-    const httpsAgent = new https.Agent({
-      rejectUnauthorized: true,
-      minVersion: "TLSv1.2",
-    });
-    
+    // Use default HTTPS handling - AWS SDK v3 handles TLS correctly
     r2Client = new S3Client({
       region: "auto",
       endpoint,
@@ -38,11 +33,6 @@ function getR2Client(): S3Client {
         secretAccessKey: R2_SECRET_ACCESS_KEY.trim(),
       },
       forcePathStyle: true,
-      requestHandler: new NodeHttpHandler({
-        httpsAgent,
-        connectionTimeout: 30000,
-        socketTimeout: 60000,
-      }),
     });
   }
   return r2Client;
@@ -90,7 +80,21 @@ export async function uploadMediaToR2(
     ContentType: mimeType,
   });
   
-  await client.send(command);
+  try {
+    console.log(`[R2] Uploading ${key} (${fileBuffer.length} bytes, ${mimeType})`);
+    await client.send(command);
+    console.log(`[R2] Upload successful: ${key}`);
+  } catch (err: any) {
+    console.error('[R2] Upload failed', {
+      code: err.code,
+      message: err.message,
+      name: err.name,
+      key,
+      bucket: R2_BUCKET,
+      endpoint: `https://${R2_ACCOUNT_ID.trim()}.r2.cloudflarestorage.com`,
+    });
+    throw err;
+  }
   
   const publicUrl = `${getR2PublicBaseUrl()}/${key}`;
   
