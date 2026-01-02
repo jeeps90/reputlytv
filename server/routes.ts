@@ -30,7 +30,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -1307,6 +1307,15 @@ export async function registerRoutes(
     console.log("Upload URL request - org:", req.session.organizationId, "user:", req.session.userId);
     try {
       const organizationId = req.session.organizationId;
+      
+      // Use R2 for production (R2 is configured) - Replit object storage sidecar not available in production
+      if (isR2Configured()) {
+        const { uploadUrl, objectKey, publicUrl } = await getPresignedUploadUrl(organizationId);
+        console.log("R2 Upload URL generated:", objectKey);
+        return res.json({ uploadURL: uploadUrl, objectPath: objectKey, publicUrl });
+      }
+      
+      // Fallback to Replit object storage for development
       const { uploadURL, objectPath } = await objectStorageService.getObjectEntityUploadURL(organizationId);
       console.log("Upload URL generated:", objectPath);
       return res.json({ uploadURL, objectPath });
@@ -1327,16 +1336,30 @@ export async function registerRoutes(
       }
 
       // CRITICAL FIX: Verify the file actually exists before creating DB record
-      try {
-        const file = await objectStorageService.getObjectEntityFile(objectPath);
-        const [exists] = await file.exists();
-        if (!exists) {
-          console.error(`File not found in storage: ${objectPath}`);
-          return res.status(400).json({ message: "Upload failed - file not found in storage. Please try again." });
+      // Use R2 for production, Replit object storage for development
+      if (isR2Configured()) {
+        try {
+          const exists = await objectExists(objectPath);
+          if (!exists) {
+            console.error(`File not found in R2 storage: ${objectPath}`);
+            return res.status(400).json({ message: "Upload failed - file not found in storage. Please try again." });
+          }
+        } catch (verifyError) {
+          console.error(`R2 file verification failed: ${objectPath}`, verifyError);
+          return res.status(400).json({ message: "Upload verification failed. Please try again." });
         }
-      } catch (verifyError) {
-        console.error(`File verification failed: ${objectPath}`, verifyError);
-        return res.status(400).json({ message: "Upload verification failed. Please try again." });
+      } else {
+        try {
+          const file = await objectStorageService.getObjectEntityFile(objectPath);
+          const [exists] = await file.exists();
+          if (!exists) {
+            console.error(`File not found in storage: ${objectPath}`);
+            return res.status(400).json({ message: "Upload failed - file not found in storage. Please try again." });
+          }
+        } catch (verifyError) {
+          console.error(`File verification failed: ${objectPath}`, verifyError);
+          return res.status(400).json({ message: "Upload verification failed. Please try again." });
+        }
       }
 
       // CRITICAL FIX: Use correct MIME type based on file extension, not browser-provided
@@ -1355,13 +1378,19 @@ export async function registerRoutes(
         mediaType = "video";
       }
       
-      // Generate a fresh signed URL for initial display (will be regenerated on player access)
-      const signedUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
+      // Generate URL for initial display
+      // For R2, use public URL; for Replit storage, use signed URL
+      let mediaUrl: string;
+      if (isR2Configured()) {
+        mediaUrl = getPublicUrl(objectPath);
+      } else {
+        mediaUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
+      }
       
       const mediaItem = await storage.createMedia({
         filenameOriginal: filename,
         objectPath: objectPath,
-        url: signedUrl,
+        url: mediaUrl,
         mimeType: correctMimeType,
         sizeBytes: size || 0,
         organizationId,

@@ -1,4 +1,5 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { randomUUID, createHash } from "crypto";
 import https from "https";
@@ -170,4 +171,41 @@ export async function getMediaChecksum(key: string): Promise<string | null> {
 
 export function clearChecksumCache(): void {
   checksumCache.clear();
+}
+
+// Generate a presigned URL for direct client upload to R2
+export async function getPresignedUploadUrl(
+  organizationId?: number | null,
+  expiresIn: number = 900 // 15 minutes
+): Promise<{ uploadUrl: string; objectKey: string; publicUrl: string }> {
+  const client = getR2Client();
+  const objectKey = generateMediaKey("upload", organizationId);
+  
+  const command = new PutObjectCommand({
+    Bucket: R2_BUCKET,
+    Key: objectKey,
+  });
+  
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn });
+  const publicUrl = `${getR2PublicBaseUrl()}/${objectKey}`;
+  
+  return { uploadUrl, objectKey, publicUrl };
+}
+
+// Check if an object exists in R2
+export async function objectExists(key: string): Promise<boolean> {
+  try {
+    const client = getR2Client();
+    const command = new HeadObjectCommand({
+      Bucket: R2_BUCKET,
+      Key: key,
+    });
+    await client.send(command);
+    return true;
+  } catch (error: any) {
+    if (error.name === "NotFound" || error.$metadata?.httpStatusCode === 404) {
+      return false;
+    }
+    throw error;
+  }
 }
