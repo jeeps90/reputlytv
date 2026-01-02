@@ -522,8 +522,17 @@ export default function ScreensPage() {
   const isAtLimit = screenCount >= screenLimit;
   const isSubscribed = subscription?.status === "active" || subscription?.status === "trialing";
   const isDataReady = !subscriptionLoading && subscription !== undefined;
+  
+  // Admin users are exempt from all subscription requirements
+  const isAdmin = user?.role === "admin";
 
   const handleAddScreen = () => {
+    // Admin users can always add screens without subscription
+    if (isAdmin) {
+      setShowCreateDialog(true);
+      return;
+    }
+    
     // Wait for subscription data before making decisions
     if (!isDataReady) return;
     
@@ -546,7 +555,7 @@ export default function ScreensPage() {
           <h1 className="text-2xl font-bold" data-testid="heading-screens">Screens</h1>
           <p className="text-muted-foreground mt-1">
             {canEdit ? "Manage your digital display screens" : "View your digital display screens"}
-            {isSubscribed && screenLimit > 0 && (
+            {!isAdmin && isSubscribed && screenLimit > 0 && (
               <span className="ml-2 text-xs">
                 ({screenCount} of {screenLimit} used)
               </span>
@@ -566,11 +575,11 @@ export default function ScreensPage() {
             </Link>
             <Button 
               onClick={handleAddScreen} 
-              disabled={!isDataReady}
+              disabled={!isAdmin && !isDataReady}
               data-testid="button-add-screen"
             >
               <Plus className="w-4 h-4 mr-2" />
-              {subscriptionLoading ? "Loading..." : "Add Screen"}
+              {!isAdmin && subscriptionLoading ? "Loading..." : "Add Screen"}
             </Button>
           </div>
         )}

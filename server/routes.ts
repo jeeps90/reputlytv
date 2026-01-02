@@ -873,11 +873,15 @@ export async function registerRoutes(
   app.post("/api/screens", canManageContent, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
+      const userRole = req.session.userRole;
       
-      if (organizationId) {
+      // Admin users are exempt from all subscription requirements
+      const isAdmin = userRole === 'admin';
+      
+      if (organizationId && !isAdmin) {
         const org = await storage.getOrganization(organizationId);
         if (org) {
-          // Default organization (admin) is exempt from subscription requirements
+          // Default organization is also exempt from subscription requirements
           const isDefaultOrg = org.slug === 'default';
           
           if (!isDefaultOrg) {
@@ -3660,9 +3664,14 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Organization not found" });
       }
 
-      // Default organization (admin) is exempt from subscription requirements
-      const isDefaultOrg = org.name === "Default Organization";
-      if (!isDefaultOrg) {
+      // Admin users are exempt from all subscription requirements
+      const userRole = req.session.userRole;
+      const isAdmin = userRole === 'admin';
+      
+      // Default organization is also exempt from subscription requirements
+      const isDefaultOrg = org.name === "Default Organization" || org.slug === 'default';
+      
+      if (!isDefaultOrg && !isAdmin) {
         const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
         if (!isActive) {
           return res.status(403).json({ 
