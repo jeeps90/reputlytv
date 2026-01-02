@@ -1,0 +1,215 @@
+Perfect — now we’re asking the right question 👍
+This tells us something very specific:
+
+✅ Stripe Test mode works in Dev
+❌ Stripe Test mode fails in Live
+👉 Therefore Stripe itself is fine
+👉 The failure is environment / config / request-specific
+
+So our goal is not to guess, but to add surgical debugging so the error becomes obvious in one attempt.
+
+Below is a clear, safe, step-by-step plan to add debugging and identify the exact failure point.
+
+⸻
+
+1️⃣ What this difference (Dev works, Live fails) almost always means
+
+One (or more) of these differs between Dev and Live:
+	1.	❌ Missing or different ENV variables in Live
+	2.	❌ Wrong price ID in Live
+	3.	❌ Wrong Stripe key pair alignment (pk/sk mismatch)
+	4.	❌ Checkout endpoint failing before Stripe is called
+	5.	❌ Stripe rejecting request due to URL / domain / metadata
+
+We will now instrument each step.
+
+⸻
+
+2️⃣ Add FULL backend Stripe debugging (must-do)
+
+🎯 Goal
+
+See exactly where the failure happens:
+	•	before Stripe call
+	•	during Stripe call
+	•	after Stripe call
+
+✅ Update your checkout endpoint like this
+
+In /api/stripe/create-checkout (or equivalent):
+
+console.log("STRIPE_CHECKOUT_DEBUG_START", {
+  env: process.env.NODE_ENV,
+  domain: req.headers.origin,
+  priceId: priceIdFromRequest,
+  hasStripeSecret: !!process.env.STRIPE_SECRET_KEY,
+  stripeKeyPrefix: process.env.STRIPE_SECRET_KEY?.slice(0, 7),
+});
+
+try {
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    line_items: [
+      {
+        price: priceIdFromRequest,
+        quantity: 1,
+      },
+    ],
+    success_url: "https://exibit.tv/subscription/success?session_id={CHECKOUT_SESSION_ID}",
+    cancel_url: "https://exibit.tv/subscription/cancel",
+  });
+
+  console.log("STRIPE_CHECKOUT_CREATED", {
+    sessionId: session.id,
+    url: session.url,
+  });
+
+  return res.json({ url: session.url });
+} catch (err: any) {
+  console.error("STRIPE_CHECKOUT_ERROR", {
+    message: err.message,
+    type: err.type,
+    code: err.code,
+    param: err.param,
+    statusCode: err.statusCode,
+    raw: err.raw,
+  });
+
+  return res.status(500).json({
+    error: "Stripe checkout failed",
+    stripeMessage: err.message,
+    stripeCode: err.code,
+  });
+}
+
+🔍 What this gives you
+
+In Live logs, you will immediately see:
+	•	Are env vars present?
+	•	Which price ID is being sent?
+	•	Did Stripe get called?
+	•	Why Stripe rejected it (if it did)
+
+⸻
+
+3️⃣ Add frontend debugging (temporary but crucial)
+
+Right now the UI just says “Checkout failed” — that hides the truth.
+
+Update frontend error handling (temporarily):
+
+const res = await fetch("/api/stripe/create-checkout", {...});
+const data = await res.json();
+
+if (!res.ok) {
+  alert(
+    `Checkout failed\n\nStripe message: ${data.stripeMessage || "unknown"}\nCode: ${data.stripeCode || "n/a"}`
+  );
+  return;
+}
+
+window.location.href = data.url;
+
+Now the UI will show:
+	•	price_not_found
+	•	invalid_request_error
+	•	resource_missing
+	•	domain_not_allowed
+etc.
+
+This alone usually reveals the issue immediately.
+
+⸻
+
+4️⃣ Compare Dev vs Live ENV variables (critical)
+
+In Replit → Secrets, compare Dev vs Live side by side.
+
+Pay special attention to:
+
+Variable	Common Live mistake
+STRIPE_SECRET_KEY	missing or empty
+STRIPE_PUBLISHABLE_KEY	still test/live mismatch
+STRIPE_PRICE_ID_*	using test ID that doesn’t exist
+APP_URL / BASE_URL	still pointing to reputly.ai
+NODE_ENV	unexpected value
+
+⚠️ Dev and Live secrets are NOT shared in Replit — this catches many people.
+
+⸻
+
+5️⃣ Check Stripe Dashboard → Logs (authoritative source)
+
+After one failed attempt in Live:
+	1.	Go to Stripe Dashboard
+	2.	Switch to Test mode
+	3.	Go to Developers → Logs
+	4.	Find the failed request
+
+Stripe will tell you exactly why it rejected it.
+
+Examples:
+	•	No such price: price_...
+	•	You must supply either customer or customer_email
+	•	Invalid success_url
+	•	This API key is not allowed to access this resource
+
+⸻
+
+6️⃣ Most likely causes (ranked, based on your symptoms)
+
+Given:
+	•	Dev works
+	•	Live fails
+	•	Same Stripe mode (test)
+
+The top 3 most likely causes are:
+
+🥇 Live is missing the price ID
+
+👉 price_xxx env var exists in Dev but not Live
+
+🥈 Live is missing STRIPE_SECRET_KEY entirely
+
+👉 backend call never reaches Stripe
+
+🥉 Frontend uses pk_test_ but backend secretly uses sk_live_ or vice versa
+
+The logging above will confirm this instantly.
+
+⸻
+
+7️⃣ After debugging: how we fix cleanly
+
+Once you see the error, the fix is usually one line:
+	•	update env var
+	•	correct price ID
+	•	fix URL
+	•	align keys
+
+No refactor needed.
+
+⸻
+
+8️⃣ Strong recommendation (next step)
+
+Once fixed, I recommend you keep permanent Stripe diagnostics:
+	•	Log checkout attempts (success/fail)
+	•	Save Stripe error codes to DB
+	•	Show them in Admin → Billing Diagnostics
+
+You’re already doing this well for TV diagnostics — Stripe should get the same treatment.
+
+⸻
+
+✅ Next action for you
+	1.	Add the backend logging above
+	2.	Deploy
+	3.	Trigger one failed checkout in Live
+	4.	Paste:
+	•	the STRIPE_CHECKOUT_ERROR log
+	•	or the Stripe error code
+
+I will tell you exactly what to change next — no guessing.
+
+You’re very close now.

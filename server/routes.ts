@@ -3046,6 +3046,16 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Price ID is required" });
       }
 
+      console.log("STRIPE_CHECKOUT_DEBUG_START", {
+        env: process.env.NODE_ENV,
+        domain: req.headers.origin,
+        priceId,
+        quantity,
+        organizationId,
+        userEmail,
+        replitDomains: process.env.REPLIT_DOMAINS?.slice(0, 50),
+      });
+
       const org = await storage.getOrganization(organizationId);
       if (!org) {
         return res.status(404).json({ message: "Organization not found" });
@@ -3057,7 +3067,18 @@ export async function registerRoutes(
         organizationId
       );
 
+      console.log("STRIPE_CHECKOUT_CUSTOMER", {
+        customerId: customer.id,
+        orgName: org.name,
+      });
+
       const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      console.log("STRIPE_CHECKOUT_URLS", {
+        baseUrl,
+        successUrl: `${baseUrl}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/subscription/cancel`,
+      });
+
       const session = await stripeService.createCheckoutSession(
         customer.id as string,
         priceId,
@@ -3067,11 +3088,26 @@ export async function registerRoutes(
         organizationId
       );
 
+      console.log("STRIPE_CHECKOUT_CREATED", {
+        sessionId: session.id,
+        url: session.url?.slice(0, 80),
+      });
+
       res.json({ url: session.url });
     } catch (error: any) {
-      console.error("Create checkout session error:", error?.message || error);
-      console.error("Full error:", JSON.stringify(error, null, 2));
-      res.status(500).json({ message: "Failed to create checkout session", error: error?.message });
+      console.error("STRIPE_CHECKOUT_ERROR", {
+        message: error?.message,
+        type: error?.type,
+        code: error?.code,
+        param: error?.param,
+        statusCode: error?.statusCode,
+      });
+      res.status(500).json({ 
+        message: "Failed to create checkout session", 
+        stripeMessage: error?.message,
+        stripeCode: error?.code,
+        stripeType: error?.type,
+      });
     }
   });
 
