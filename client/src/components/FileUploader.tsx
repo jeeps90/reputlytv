@@ -54,15 +54,47 @@ function getFileIcon(mimeType: string) {
   return File;
 }
 
-async function getUploadUrl(): Promise<{ uploadURL: string; objectPath: string }> {
-  const response = await fetch("/api/objects/upload", {
-    method: "POST",
-    credentials: "include",
+// Server-side upload - bypasses CORS issues with cloud storage
+async function uploadFileToServer(file: File, onProgress?: (progress: number) => void): Promise<Media> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable && onProgress) {
+        const progress = Math.round((e.loaded / e.total) * 100);
+        onProgress(progress);
+      }
+    });
+
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const media = JSON.parse(xhr.responseText);
+          resolve(media);
+        } catch {
+          reject(new Error("Invalid response from server"));
+        }
+      } else {
+        try {
+          const error = JSON.parse(xhr.responseText);
+          reject(new Error(error.message || `Upload failed with status ${xhr.status}`));
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      }
+    });
+
+    xhr.addEventListener("error", () => {
+      reject(new Error("Upload failed - network error"));
+    });
+
+    xhr.open("POST", "/api/media/upload");
+    xhr.withCredentials = true;
+    xhr.send(formData);
   });
-  if (!response.ok) {
-    throw new Error("Failed to get upload URL");
-  }
-  return response.json();
 }
 
 async function confirmUpload(data: {
@@ -199,39 +231,17 @@ export function FileUploader({
       ));
 
       try {
-        const { uploadURL, objectPath } = await getUploadUrl();
-
-        await new Promise<void>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          
-          xhr.upload.addEventListener("progress", (e) => {
-            if (e.lengthComputable) {
-              const progress = Math.round((e.loaded / e.total) * 100);
-              setFiles(prev => prev.map((f, idx) => 
-                idx === i ? { ...f, progress } : f
-              ));
-            }
-          });
-
-          xhr.addEventListener("load", () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve();
-            } else {
-              reject(new Error(`Upload failed with status ${xhr.status}`));
-            }
-          });
-
-          xhr.addEventListener("error", () => {
-            reject(new Error("Upload failed - network error"));
-          });
-
-          xhr.open("PUT", uploadURL);
-          xhr.setRequestHeader("Content-Type", fileItem.file.type);
-          xhr.send(fileItem.file);
+        // Use server-side upload to bypass CORS issues with cloud storage
+        const mediaResult = await uploadFileToServer(fileItem.file, (progress) => {
+          setFiles(prev => prev.map((f, idx) => 
+            idx === i ? { ...f, progress } : f
+          ));
         });
 
+        const objectPath = mediaResult.objectPath || "";
+
         // For video files, check codec compatibility
-        if (fileItem.file.type.startsWith("video/")) {
+        if (fileItem.file.type.startsWith("video/") && objectPath) {
           setFiles(prev => prev.map((f, idx) => 
             idx === i ? { ...f, status: "checking" as const, progress: 100, objectPath } : f
           ));
@@ -246,23 +256,16 @@ export function FileUploader({
                   ...f, 
                   status: "needs_conversion" as const, 
                   objectPath,
+                  media: mediaResult,
                   codecIssue: codecResult.reason || "Video codec not compatible with web browsers"
                 } : f
               ));
-              continue; // Don't confirm upload yet, wait for conversion
+              continue;
             }
           } catch (codecError) {
             console.warn("Codec check failed, proceeding with upload:", codecError);
-            // If codec check fails, proceed anyway - better to have the file than not
           }
         }
-
-        const mediaResult = await confirmUpload({
-          objectPath,
-          filename: fileItem.file.name,
-          mimeType: fileItem.file.type,
-          size: fileItem.file.size,
-        });
 
         // Auto-trigger processing for documents (PDF/PPT)
         if (isDocumentType(fileItem.file.type) && mediaResult.id) {

@@ -30,7 +30,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2 } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -60,6 +60,26 @@ const apkUpload = multer({
       cb(null, true);
     } else {
       cb(new Error("Only .apk files are allowed"));
+    }
+  },
+});
+
+// Media upload uses memory storage for server-side upload to R2
+const mediaUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB max
+  fileFilter: (_req, file, cb) => {
+    const allowedMimes = [
+      "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp",
+      "video/mp4", "video/webm", "video/quicktime",
+      "application/pdf",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    ];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`File type ${file.mimetype} not allowed`));
     }
   },
 });
@@ -1323,6 +1343,85 @@ export async function registerRoutes(
       console.error("Get upload URL error:", error);
       const message = error?.message || "Failed to get upload URL";
       return res.status(500).json({ message });
+    }
+  });
+
+  // Server-side upload endpoint - bypasses CORS issues with R2 presigned URLs
+  app.post("/api/media/upload", canManageContent, mediaUpload.single("file"), async (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`upload:${clientIp}`, 30, 60000)) {
+      return res.status(429).json({ message: "Too many upload requests. Please try again later." });
+    }
+
+    try {
+      const organizationId = req.session.organizationId;
+      const file = req.file;
+
+      if (!file) {
+        return res.status(400).json({ message: "No file provided" });
+      }
+
+      console.log(`Server-side upload: ${file.originalname}, size: ${file.size}, type: ${file.mimetype}`);
+
+      const correctMimeType = getCorrectMimeType(file.originalname, file.mimetype);
+      let objectPath: string;
+      let mediaUrl: string;
+
+      // Upload to R2 for production, Replit object storage for development
+      if (isR2Configured()) {
+        const result = await uploadMediaToR2(file.buffer, file.originalname, correctMimeType, organizationId);
+        objectPath = result.key;
+        mediaUrl = result.url;
+        console.log(`Uploaded to R2: ${objectPath}`);
+      } else {
+        // Fallback to Replit object storage
+        const { uploadURL, objectPath: path } = await objectStorageService.getObjectEntityUploadURL(organizationId);
+        objectPath = path;
+        
+        // Upload file to the signed URL
+        const uploadResponse = await fetch(uploadURL, {
+          method: "PUT",
+          body: file.buffer,
+          headers: { "Content-Type": correctMimeType },
+        });
+        
+        if (!uploadResponse.ok) {
+          throw new Error(`Failed to upload to storage: ${uploadResponse.status}`);
+        }
+        
+        mediaUrl = await objectStorageService.getSignedReadUrl(objectPath, 86400);
+        console.log(`Uploaded to Replit storage: ${objectPath}`);
+      }
+
+      // Determine media type and processing status
+      const isDocument = isDocumentMimeType(correctMimeType);
+      const isVideo = correctMimeType.startsWith("video/");
+      let mediaType: "image" | "video" | "document" = "image";
+      let processingStatus: "pending" | "ready" = "ready";
+
+      if (isDocument) {
+        mediaType = "document";
+        processingStatus = "pending";
+      } else if (isVideo) {
+        mediaType = "video";
+      }
+
+      const mediaItem = await storage.createMedia({
+        filenameOriginal: file.originalname,
+        objectPath: objectPath,
+        url: mediaUrl,
+        mimeType: correctMimeType,
+        sizeBytes: file.size,
+        organizationId,
+        mediaType,
+        processingStatus,
+      });
+
+      console.log(`Media created via server upload: id=${mediaItem.id}, filename=${file.originalname}`);
+      return res.status(201).json(mediaItem);
+    } catch (error: any) {
+      console.error("Server upload error:", error);
+      return res.status(500).json({ message: error?.message || "Upload failed" });
     }
   });
 
