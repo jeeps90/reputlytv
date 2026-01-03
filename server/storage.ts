@@ -4,6 +4,7 @@ import {
   appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
   supportTickets, supportMessages, conversations, messages,
   auditLogs, loginAttempts, emailVerificationTokens, screenLogs,
+  tvAppVersions, appUpdateEvents,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -28,6 +29,9 @@ import {
   type LoginAttempt, type InsertLoginAttempt,
   type EmailVerificationToken, type InsertEmailVerificationToken,
   type ScreenLog, type InsertScreenLog,
+  type TvAppVersion, type InsertTvAppVersion,
+  type AppUpdateEvent, type InsertAppUpdateEvent,
+  type AppUpdateStatus,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -191,6 +195,19 @@ export interface IStorage {
   clearScreenDiagnosticsRequest(screenId: number): Promise<void>;
   updateScreenPlaybackSnapshot(screenId: number, snapshot: string): Promise<void>;
   updateScreenHeartbeatFull(screenId: number, data: { appVersion?: string; deviceModel?: string; androidVersion?: string; lastHeartbeatPayload?: string }): Promise<void>;
+  
+  // TV App OTA Update methods
+  getTvAppVersions(): Promise<TvAppVersion[]>;
+  getTvAppVersion(id: number): Promise<TvAppVersion | undefined>;
+  getLatestActiveTvAppVersion(): Promise<TvAppVersion | undefined>;
+  createTvAppVersion(version: InsertTvAppVersion): Promise<TvAppVersion>;
+  updateTvAppVersion(id: number, updates: Partial<TvAppVersion>): Promise<TvAppVersion | undefined>;
+  deleteTvAppVersion(id: number): Promise<void>;
+  getVersionAdoptionStats(): Promise<{ versionCode: number; screenCount: number }[]>;
+  updateScreenOtaStatus(screenId: number, updates: { lastUpdateCheckAt?: Date; lastUpdateStatus?: AppUpdateStatus; lastUpdateError?: string | null; appVersionCode?: number }): Promise<void>;
+  createAppUpdateEvent(event: InsertAppUpdateEvent): Promise<AppUpdateEvent>;
+  getConfigValue(key: string): Promise<string | undefined>;
+  setConfigValue(key: string, value: string, description?: string): Promise<void>;
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
@@ -1282,6 +1299,95 @@ export class DatabaseStorage implements IStorage {
     await db.update(screens)
       .set(updates)
       .where(eq(screens.id, screenId));
+  }
+
+  // TV App OTA Update methods
+  async getTvAppVersions(): Promise<TvAppVersion[]> {
+    return db.select().from(tvAppVersions).orderBy(desc(tvAppVersions.versionCode));
+  }
+
+  async getTvAppVersion(id: number): Promise<TvAppVersion | undefined> {
+    const [version] = await db.select().from(tvAppVersions).where(eq(tvAppVersions.id, id));
+    return version;
+  }
+
+  async getLatestActiveTvAppVersion(): Promise<TvAppVersion | undefined> {
+    const [version] = await db.select()
+      .from(tvAppVersions)
+      .where(eq(tvAppVersions.isActive, true))
+      .orderBy(desc(tvAppVersions.versionCode))
+      .limit(1);
+    return version;
+  }
+
+  async createTvAppVersion(version: InsertTvAppVersion): Promise<TvAppVersion> {
+    const [created] = await db.insert(tvAppVersions).values(version).returning();
+    return created;
+  }
+
+  async updateTvAppVersion(id: number, updates: Partial<TvAppVersion>): Promise<TvAppVersion | undefined> {
+    const [updated] = await db.update(tvAppVersions)
+      .set(updates)
+      .where(eq(tvAppVersions.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteTvAppVersion(id: number): Promise<void> {
+    await db.delete(tvAppVersions).where(eq(tvAppVersions.id, id));
+  }
+
+  async getVersionAdoptionStats(): Promise<{ versionCode: number; screenCount: number }[]> {
+    const result = await db.select({
+      versionCode: screens.appVersionCode,
+      screenCount: count(screens.id),
+    })
+      .from(screens)
+      .where(and(
+        eq(screens.isPaired, true),
+        sql`${screens.appVersionCode} IS NOT NULL`
+      ))
+      .groupBy(screens.appVersionCode)
+      .orderBy(desc(screens.appVersionCode));
+    
+    return result.map(r => ({
+      versionCode: r.versionCode as number,
+      screenCount: Number(r.screenCount),
+    }));
+  }
+
+  async updateScreenOtaStatus(screenId: number, updates: { lastUpdateCheckAt?: Date; lastUpdateStatus?: AppUpdateStatus; lastUpdateError?: string | null; appVersionCode?: number }): Promise<void> {
+    const setData: Record<string, any> = { updatedAt: new Date() };
+    
+    if (updates.lastUpdateCheckAt !== undefined) setData.lastUpdateCheckAt = updates.lastUpdateCheckAt;
+    if (updates.lastUpdateStatus !== undefined) setData.lastUpdateStatus = updates.lastUpdateStatus;
+    if (updates.lastUpdateError !== undefined) setData.lastUpdateError = updates.lastUpdateError;
+    if (updates.appVersionCode !== undefined) setData.appVersionCode = updates.appVersionCode;
+    
+    await db.update(screens)
+      .set(setData)
+      .where(eq(screens.id, screenId));
+  }
+
+  async createAppUpdateEvent(event: InsertAppUpdateEvent): Promise<AppUpdateEvent> {
+    const [created] = await db.insert(appUpdateEvents).values(event).returning();
+    return created;
+  }
+
+  async getConfigValue(key: string): Promise<string | undefined> {
+    const [config] = await db.select().from(siteConfig).where(eq(siteConfig.key, key));
+    return config?.value;
+  }
+
+  async setConfigValue(key: string, value: string, description?: string): Promise<void> {
+    const existing = await this.getConfigValue(key);
+    if (existing !== undefined) {
+      await db.update(siteConfig)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(siteConfig.key, key));
+    } else {
+      await db.insert(siteConfig).values({ key, value });
+    }
   }
 }
 

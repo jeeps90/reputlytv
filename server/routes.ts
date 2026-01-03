@@ -6,6 +6,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import crypto from "crypto";
 import { storage } from "./storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { checkVideoCompatibility, convertVideoForBrowser, type CodecCheckResult } from "./videoCodecCheck";
@@ -4348,6 +4349,135 @@ Product context (use naturally, don't recite):
     } catch (error) {
       console.error("Get conversation error:", error);
       return res.status(500).json({ message: "Failed to get conversation" });
+    }
+  });
+
+  // TV App OTA Update API Endpoints
+  
+  // Helper function for rollout eligibility check
+  function isScreenEligibleForRollout(screenId: number, rolloutPercentage: number): boolean {
+    const hash = crypto.createHash('md5').update(screenId.toString()).digest('hex');
+    const hashValue = parseInt(hash.substring(0, 8), 16) % 100;
+    return hashValue < rolloutPercentage;
+  }
+
+  // GET /api/tv/app-latest - Check for app updates (authenticated by screen token)
+  app.get("/api/tv/app-latest", async (req, res) => {
+    try {
+      // Get screen token from Authorization header (Bearer token)
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ message: "Missing or invalid authorization" });
+      }
+      const token = authHeader.substring(7);
+      
+      const screen = await storage.getScreenByToken(token);
+      if (!screen) {
+        return res.status(401).json({ message: "Invalid screen token" });
+      }
+      
+      // Check if OTA updates are enabled via feature flag
+      const otaEnabled = await storage.getConfigValue("tv_ota_enabled");
+      if (otaEnabled !== "true") {
+        return res.status(204).send();
+      }
+      
+      // Get the latest active version
+      const latestVersion = await storage.getLatestActiveTvAppVersion();
+      if (!latestVersion) {
+        return res.status(204).send();
+      }
+      
+      // Update last check timestamp
+      await storage.updateScreenOtaStatus(screen.id, {
+        lastUpdateCheckAt: new Date(),
+      });
+      
+      // Check rollout eligibility
+      if (!isScreenEligibleForRollout(screen.id, latestVersion.rolloutPercentage)) {
+        return res.status(204).send();
+      }
+      
+      // Check if screen needs update
+      const currentVersionCode = screen.appVersionCode || 0;
+      if (latestVersion.versionCode <= currentVersionCode) {
+        return res.status(204).send();
+      }
+      
+      // Return version info for update
+      return res.json({
+        versionCode: latestVersion.versionCode,
+        versionName: latestVersion.versionName,
+        apkUrl: latestVersion.apkUrl,
+        checksumSha256: latestVersion.checksumSha256,
+        mandatory: latestVersion.mandatory,
+        releaseNotes: latestVersion.releaseNotes,
+        sizeBytes: latestVersion.sizeBytes,
+      });
+    } catch (error) {
+      console.error("TV app latest version error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // POST /api/tv/app-update-status - Report update status (authenticated by screen token)
+  app.post("/api/tv/app-update-status", async (req, res) => {
+    try {
+      // Get screen token from Authorization header (Bearer token)
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ message: "Missing or invalid authorization" });
+      }
+      const token = authHeader.substring(7);
+      
+      const screen = await storage.getScreenByToken(token);
+      if (!screen) {
+        return res.status(401).json({ message: "Invalid screen token" });
+      }
+      
+      // Validate request body
+      const updateStatusSchema = z.object({
+        status: z.enum(["checking", "downloading", "installing", "failed", "updated"]),
+        versionCode: z.number().optional(),
+        error: z.string().optional(),
+      });
+      
+      const result = updateStatusSchema.safeParse(req.body);
+      if (!result.success) {
+        return res.status(400).json({ message: "Invalid request data", errors: result.error.errors });
+      }
+      
+      const { status, versionCode, error } = result.data;
+      
+      // Build update object for screen OTA status
+      const updates: {
+        lastUpdateStatus?: any;
+        lastUpdateError?: string | null;
+        appVersionCode?: number;
+      } = {
+        lastUpdateStatus: status,
+        lastUpdateError: error || null,
+      };
+      
+      // If update was successful, update the app version code
+      if (status === "updated" && versionCode) {
+        updates.appVersionCode = versionCode;
+      }
+      
+      await storage.updateScreenOtaStatus(screen.id, updates);
+      
+      // Log the update event
+      await storage.createAppUpdateEvent({
+        screenId: screen.id,
+        status: status,
+        versionCode: versionCode || null,
+        error: error || null,
+      });
+      
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("TV app update status error:", error);
+      return res.status(500).json({ message: "Internal server error" });
     }
   });
 
