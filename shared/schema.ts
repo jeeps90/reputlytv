@@ -43,6 +43,9 @@ export type MediaType = typeof mediaTypes[number];
 export const processingStatuses = ["pending", "processing", "ready", "failed"] as const;
 export type ProcessingStatus = typeof processingStatuses[number];
 
+export const appUpdateStatuses = ["up_to_date", "update_available", "downloading", "installing", "failed", "updated"] as const;
+export type AppUpdateStatus = typeof appUpdateStatuses[number];
+
 export const screens = pgTable("screens", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -67,6 +70,10 @@ export const screens = pgTable("screens", {
   lastPlaybackSnapshotAt: timestamp("last_playback_snapshot_at"),
   diagnosticsRequestedAt: timestamp("diagnostics_requested_at"),
   lastSuccessfulSyncAt: timestamp("last_successful_sync_at"),
+  appVersionCode: integer("app_version_code"),
+  lastUpdateCheckAt: timestamp("last_update_check_at"),
+  lastUpdateStatus: text("last_update_status").$type<AppUpdateStatus>(),
+  lastUpdateError: text("last_update_error"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -715,3 +722,48 @@ export const insertScreenLogSchema = createInsertSchema(screenLogs).omit({
 
 export type InsertScreenLog = z.infer<typeof insertScreenLogSchema>;
 export type ScreenLog = typeof screenLogs.$inferSelect;
+
+// TV App Versions for OTA updates
+export const tvAppVersions = pgTable("tv_app_versions", {
+  id: serial("id").primaryKey(),
+  versionCode: integer("version_code").notNull().unique(),
+  versionName: text("version_name").notNull(),
+  apkUrl: text("apk_url").notNull(),
+  checksumSha256: text("checksum_sha256").notNull(),
+  mandatory: boolean("mandatory").default(false).notNull(),
+  releaseNotes: text("release_notes"),
+  rolloutPercentage: integer("rollout_percentage").default(0).notNull(),
+  isActive: boolean("is_active").default(false).notNull(),
+  sizeBytes: integer("size_bytes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTvAppVersionSchema = createInsertSchema(tvAppVersions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertTvAppVersion = z.infer<typeof insertTvAppVersionSchema>;
+export type TvAppVersion = typeof tvAppVersions.$inferSelect;
+
+// App update events for audit/tracking
+export const appUpdateEvents = pgTable("app_update_events", {
+  id: serial("id").primaryKey(),
+  screenId: integer("screen_id").notNull().references(() => screens.id, { onDelete: "cascade" }),
+  status: text("status").notNull().$type<AppUpdateStatus>(),
+  versionCode: integer("version_code"),
+  error: text("error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const appUpdateEventsRelations = relations(appUpdateEvents, ({ one }) => ({
+  screen: one(screens, { fields: [appUpdateEvents.screenId], references: [screens.id] }),
+}));
+
+export const insertAppUpdateEventSchema = createInsertSchema(appUpdateEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAppUpdateEvent = z.infer<typeof insertAppUpdateEventSchema>;
+export type AppUpdateEvent = typeof appUpdateEvents.$inferSelect;

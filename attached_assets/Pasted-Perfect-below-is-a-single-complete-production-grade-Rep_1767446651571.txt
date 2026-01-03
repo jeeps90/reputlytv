@@ -1,0 +1,252 @@
+Perfect — below is a single, complete, production-grade Replit Agent command you can paste as-is.
+It is structured, explicit, and designed to avoid breaking existing installs while enabling future OTA updates safely.
+
+⸻
+
+✅ REPLIT AGENT COMMAND — IMPLEMENT ANDROID TV OTA UPDATE SYSTEM
+
+Objective:
+Implement a robust in-app OTA (Over-The-Air) APK update system for Exibit TV that allows updating existing customer devices (Firestick / Android TV / USB-installed APKs) without requiring uninstall or manual re-installation.
+
+This must be safe, backward-compatible, observable, and controllable from the admin panel.
+
+⸻
+
+🔹 SCOPE OVERVIEW
+
+Implement:
+	1.	Backend app version management
+	2.	Admin UI for APK uploads & rollout control
+	3.	Android TV in-app update mechanism
+	4.	Diagnostics & reporting
+	5.	Security & safety guards
+	6.	No disruption to existing users
+
+⸻
+
+🔹 PART 1 — BACKEND (MANDATORY)
+
+1️⃣ Database changes
+
+Add new tables / fields:
+
+tv_app_versions
+	•	id
+	•	versionCode (int, Android versionCode)
+	•	versionName (string, e.g. “1.3.0”)
+	•	apkUrl
+	•	checksumSha256
+	•	mandatory (boolean)
+	•	releaseNotes
+	•	rolloutPercentage (int 0–100)
+	•	createdAt
+	•	isActive
+
+Extend screens table:
+	•	appVersionCode
+	•	lastUpdateCheckAt
+	•	lastUpdateStatus (up_to_date | update_available | downloading | failed | updated)
+	•	lastUpdateError
+
+⸻
+
+2️⃣ API endpoints
+
+Implement the following endpoints:
+
+GET /api/tv/app-latest
+Returns latest applicable version based on rollout percentage.
+
+Response:
+
+{
+  "latestVersionCode": 14,
+  "versionName": "1.4.0",
+  "apkUrl": "https://downloads.exibit.tv/exibit-tv-v1.4.0.apk",
+  "checksum": "sha256:...",
+  "mandatory": false,
+  "releaseNotes": "Improved offline playback"
+}
+
+Rollout logic:
+	•	Use screen ID hash modulo rolloutPercentage
+	•	Ensure staged rollout (e.g. 10% → 50% → 100%)
+
+⸻
+
+POST /api/tv/app-update-status
+TV app reports:
+	•	checking
+	•	downloading
+	•	installed
+	•	failed (+ error)
+
+⸻
+
+🔹 PART 2 — ADMIN PANEL (MANDATORY)
+
+3️⃣ Admin UI: App Updates section
+
+Add a new admin section:
+
+Admin → TV App Updates
+
+Features:
+	•	Upload new APK
+	•	Enter:
+	•	versionCode
+	•	versionName
+	•	mandatory / optional
+	•	release notes
+	•	Automatically calculate SHA-256 checksum
+	•	Set rollout percentage (slider)
+	•	Activate / deactivate version
+	•	View:
+	•	number of screens per version
+	•	failed updates
+	•	last check-in time
+
+⚠️ Prevent upload if:
+	•	versionCode ≤ current max
+	•	APK is unsigned or signed with different key (best-effort check)
+
+⸻
+
+🔹 PART 3 — ANDROID TV APP (CRITICAL)
+
+4️⃣ Version check logic
+
+On:
+	•	app launch
+	•	network reconnect
+	•	every 24 hours
+
+Call:
+
+GET /api/tv/app-latest
+
+Compare:
+
+BuildConfig.VERSION_CODE < latestVersionCode
+
+
+⸻
+
+5️⃣ Update UX behaviour
+
+Optional update:
+	•	Show non-blocking prompt:
+“An update is available. Update now?”
+
+Mandatory update:
+	•	Block playback
+	•	Show:
+“A required update is being installed”
+
+⸻
+
+6️⃣ APK download & verification
+
+Steps:
+	•	Download APK to app private storage
+	•	Verify:
+	•	file exists
+	•	checksum matches backend
+	•	Abort if mismatch
+
+⸻
+
+7️⃣ APK installation (IMPORTANT)
+
+Use system installer (guided install):
+	•	Install APK over existing app
+	•	DO NOT uninstall
+	•	Must use same signing key
+
+After install:
+	•	Relaunch app automatically
+	•	Resume playback
+	•	Preserve pairing & cached media
+
+⸻
+
+8️⃣ Failure handling
+
+If update fails:
+	•	Report error via /api/tv/app-update-status
+	•	Retry on next launch
+	•	Allow admin visibility
+	•	Never brick the device
+
+⸻
+
+🔹 PART 4 — DIAGNOSTICS & OBSERVABILITY
+
+9️⃣ Add update diagnostics
+
+Log:
+	•	last update check
+	•	download duration
+	•	install success / failure
+	•	error messages
+
+Expose in:
+Admin → Screen → Diagnostics → App Updates
+
+⸻
+
+🔹 PART 5 — SECURITY & SAFETY (MANDATORY)
+
+1️⃣ Signing key protection
+	•	Assume existing keystore
+	•	Never regenerate
+	•	Document key storage location
+
+2️⃣ APK integrity
+	•	Enforce checksum validation
+	•	HTTPS only
+	•	No public write access
+
+3️⃣ Rollback support
+	•	Allow marking older version as “latest”
+	•	Devices downgrade safely
+
+⸻
+
+🔹 PART 6 — IMPLEMENTATION RULES
+	•	⚠️ Do NOT break existing installs
+	•	⚠️ Do NOT force update immediately
+	•	⚠️ Do NOT require Google Play or Amazon Appstore
+	•	⚠️ Keep OTA feature disabled behind a flag initially
+	•	⚠️ Add clear TODOs where silent install is NOT supported
+
+⸻
+
+🔹 FINAL DELIVERABLES REQUIRED
+
+The agent must:
+	1.	Implement backend + DB changes
+	2.	Implement admin UI
+	3.	Implement Android TV OTA logic
+	4.	Ensure diagnostics visibility
+	5.	Leave feature flag OFF by default
+	6.	Provide brief verification steps
+
+⸻
+
+✅ SUCCESS CRITERIA
+	•	Existing customers continue working
+	•	New APK can be rolled out gradually
+	•	No user uninstall required
+	•	Firestick & Android TV supported
+	•	Admin can see version adoption
+
+⸻
+
+If you want, next I can:
+	•	write a release SOP for your team
+	•	design customer-friendly update messaging
+	•	plan silent install for managed devices
+	•	add auto-pause content during updates
+
+Just tell me.
