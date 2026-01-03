@@ -35,7 +35,7 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
   - **Storage Hygiene**: Automatic cleanup of orphaned/expired media, 70% storage cap enforcement, media lifecycle tracking (last_used_at, checksums)
   - **Device Heartbeat**: Periodic status reporting (storage usage, playback status, sync status) to CMS
   - **Diagnostics Mode**: Hidden admin menu shows storage usage, sync status, media count, app version
-  - **OTA updates**: Over-the-air APK updates with version tracking and rollback safety
+  - **OTA updates**: Over-the-air APK updates via CMS backend with version tracking, gradual rollout (0-100%), and SHA-256 checksum verification
   - **Admin access**: PIN-protected admin menu via 5-second BACK long-press or secret key sequence
   - **HK1 RBOX Optimized**: Hardware acceleration enabled, boot receiver active, no Fire TV-specific workarounds
 

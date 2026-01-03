@@ -48,7 +48,7 @@ interface TvAppVersion {
   versionName: string;
   apkUrl: string;
   releaseNotes: string | null;
-  isMandatory: boolean;
+  mandatory: boolean;
   isActive: boolean;
   rolloutPercentage: number;
   adoptionCount: number;
@@ -92,11 +92,11 @@ function UploadVersionDialog({ onSuccess }: { onSuccess: () => void }) {
     setIsUploading(true);
     try {
       const formData = new FormData();
-      formData.append("apk", apkFile);
+      formData.append("file", apkFile);
       formData.append("versionCode", versionCode);
       formData.append("versionName", versionName);
       formData.append("releaseNotes", releaseNotes);
-      formData.append("isMandatory", String(isMandatory));
+      formData.append("mandatory", String(isMandatory));
       formData.append("rolloutPercentage", String(rolloutPercentage));
 
       const response = await fetch("/api/admin/tv/app-versions", {
@@ -514,7 +514,7 @@ export default function TvAppUpdatesPage() {
                     </TableCell>
                     <TableCell className="text-center">
                       <Switch
-                        checked={version.isMandatory}
+                        checked={version.mandatory}
                         disabled
                         data-testid={`switch-mandatory-${version.id}`}
                       />
