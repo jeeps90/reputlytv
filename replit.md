@@ -39,6 +39,23 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
   - **Admin access**: PIN-protected admin menu via 5-second BACK long-press or secret key sequence
   - **HK1 RBOX Optimized**: Hardware acceleration enabled, boot receiver active, no Fire TV-specific workarounds
 
+#### OTA System Architecture
+
+The OTA (Over-The-Air) update system provides enterprise-grade app updates:
+
+- **Kill Switch Priority**: 1) ENV `FEATURE_TV_OTA_UPDATES=false` (hard stop) → 2) Admin toggle → 3) Rollout %
+- **Response Format**: `{ latestVersionCode, versionName, apkUrl, checksum: "sha256:<hex>", mandatory, releaseNotes }`
+- **Rollout Logic**: Deterministic MD5-based hash bucketing: `hash(screenId) % 100 < rolloutPercentage`
+- **Default State**: OTA disabled, rollout 0%. Enable only after keystore verification and test screen validation.
+- **Logging**: All OTA decisions logged to `app_update_events`, `screen_logs`, and console with full context.
+
+**CRITICAL - Keystore Requirements:**
+> This keystore signs all Exibit TV APKs. Losing it permanently breaks OTA for all deployed devices.
+> - All APK builds (current and future) MUST use the same keystore
+> - Never regenerate or rotate signing keys
+> - Store keystore backup in secure, offline location
+> - Document keystore: filename, alias, password location
+
 ### System Design Choices
 
 - **Database:** PostgreSQL via Neon serverless driver with Drizzle ORM for schema management and type safety.
