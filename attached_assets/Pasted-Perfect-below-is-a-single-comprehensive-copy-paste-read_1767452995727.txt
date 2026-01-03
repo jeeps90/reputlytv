@@ -1,0 +1,402 @@
+Perfect — below is a single, comprehensive, copy-paste-ready command/document you can give directly to a Replit Agent.
+
+It is written as a build instruction + content + styling system, with image placeholders clearly marked so you can swap visuals later without touching layout or code.
+
+This follows the Bouncie-style SaaS layout we analysed and is adapted precisely for ExiBit (Digital Signage / Screen Management).
+
+⸻
+
+📘 EXIBIT LANDING PAGE – MASTER BUILD SPEC
+
+Purpose: Public marketing landing page
+Style: Clean, trusted, Bouncie-inspired SaaS
+Audience: Businesses managing TVs/screens
+Tech assumption: Next.js + Tailwind (can adapt if needed)
+
+⸻
+
+🔧 GLOBAL BUILD RULES (NON-NEGOTIABLE)
+	•	No stock photos of people
+	•	No marketing fluff
+	•	Clear pricing language
+	•	Conservative, professional tone
+	•	Mobile-first, responsive
+	•	All images must be replaceable placeholders
+	•	No accidental pricing actions (important for future flows)
+
+⸻
+
+🎨 DESIGN SYSTEM
+
+Colours
+
+Background (Primary): #FFFFFF
+Background (Alt): #F8FAFC
+Primary Text: #0B1220
+Secondary Text: #6B7280
+Border: #E5E7EB
+
+Primary Accent (CTA): #2563EB
+Primary Accent Hover: #1D4ED8
+
+Dark Section BG: #0B1220
+Dark Section Text: #FFFFFF
+
+
+⸻
+
+Typography
+	•	Font: Inter (or system sans-serif fallback)
+	•	H1: 48–56px, font-weight 700
+	•	H2: 36–40px, font-weight 600
+	•	H3: 22–24px, font-weight 600
+	•	Body: 16–18px, font-weight 400
+	•	Small: 14px
+
+⸻
+
+🧱 PAGE STRUCTURE (TOP → BOTTOM)
+
+⸻
+
+1️⃣ HEADER / NAVIGATION
+
+Sticky header
+
+Left
+	•	ExiBit logo (SVG placeholder)
+
+Centre Nav
+	•	Features
+	•	Pricing
+	•	Use Cases
+	•	Devices
+	•	Help
+
+Right
+	•	Login (text button)
+	•	Primary CTA: “Get Started”
+
+⸻
+
+2️⃣ HERO SECTION
+
+Layout
+	•	2-column desktop
+	•	Stack on mobile
+
+Left: Copy
+
+H1
+
+Control every screen. From one dashboard.
+
+Subheading
+
+ExiBit lets you manage digital signage across all your TVs — remotely, reliably, and at scale.
+
+Trust strip (icons + text)
+	•	⭐⭐⭐⭐⭐ 4.8/5 from businesses
+	•	Android TV compatible
+	•	Offline playback supported
+	•	No contracts. Cancel anytime.
+
+CTAs
+	•	Primary: Start Free Trial
+	•	Secondary: View Pricing
+
+⸻
+
+Right: IMAGE PLACEHOLDER
+
+[PLACEHOLDER IMAGE]
+Type: Product hero
+Description: Browser dashboard UI + multiple TVs showing menus/promos
+Aspect ratio: 16:9
+Replace later without changing layout
+
+
+⸻
+
+3️⃣ TRUST / COMPATIBILITY STRIP
+
+Horizontal icon strip (no images yet, just icons)
+	•	Works with Android TV
+	•	Offline-first playback
+	•	Cloud-managed
+	•	Multi-location ready
+
+⸻
+
+4️⃣ FEATURE STORY SECTIONS (REPEATING BLOCK)
+
+Structure (repeat for each feature)
+	•	Image on one side
+	•	Text on the other
+	•	Alternate alignment per section
+
+⸻
+
+Feature 1 – Central Dashboard
+
+Title
+
+One dashboard. Unlimited screens.
+
+Copy
+
+Manage all your screens from one place. Update content instantly across one location or hundreds.
+
+CTA
+	•	Explore Dashboard →
+
+IMAGE PLACEHOLDER
+
+[PLACEHOLDER IMAGE]
+Dashboard UI screenshot
+Aspect ratio: 16:10
+
+
+⸻
+
+Feature 2 – Offline Playback
+
+Title
+
+Your screens never go dark.
+
+Copy
+
+Even if internet drops, ExiBit keeps content playing using offline-first technology.
+
+IMAGE PLACEHOLDER
+
+[PLACEHOLDER IMAGE]
+TV screen still playing content with “offline” indicator
+
+
+⸻
+
+Feature 3 – Scheduling & Playlists
+
+Title
+
+Right content. Right time. Automatically.
+
+Copy
+
+Schedule menus, promotions, or announcements by time and day with simple playlists.
+
+IMAGE PLACEHOLDER
+
+[PLACEHOLDER IMAGE]
+Playlist scheduler UI
+
+
+⸻
+
+Feature 4 – Multi-Location Control
+
+Title
+
+Built to scale with your business.
+
+Copy
+
+Group screens by location, brand, or campaign — all from one account.
+
+IMAGE PLACEHOLDER
+
+[PLACEHOLDER IMAGE]
+Multi-location screen map or list UI
+
+
+⸻
+
+5️⃣ “EVERYTHING INCLUDED” SECTION
+
+Title
+
+Everything included. No hidden fees.
+
+Grid (icon + text)
+	•	Video, image, PDF & slide uploads
+	•	Offline playback
+	•	Unlimited playlists
+	•	Scheduling
+	•	Screen grouping
+	•	Auto sync
+	•	Remote updates
+	•	Device health monitoring
+
+Footer note
+
+There are no additional charges for these features.
+
+⸻
+
+6️⃣ HOW IT WORKS
+
+4-step horizontal layout
+	1.	Install ExiBit on your TV
+	2.	Upload content via dashboard
+	3.	Assign playlists to screens
+	4.	Content plays automatically
+
+Icons only — no images yet.
+
+⸻
+
+7️⃣ USE CASES
+
+Grid of cards
+
+Each card:
+	•	Title
+	•	One-liner
+	•	“Learn more” link
+
+Cards:
+	•	Restaurants & Cafés
+	•	Retail Stores
+	•	Gyms & Studios
+	•	Offices & Receptions
+	•	Agencies & Franchises
+
+IMAGE PLACEHOLDERS
+
+[PLACEHOLDER IMAGE]
+Industry-specific TV setup
+
+
+⸻
+
+8️⃣ PRICING SECTION (CRITICAL)
+
+Title
+
+Simple pricing
+
+Subtitle
+No contracts. No hidden fees. No setup costs.
+
+⸻
+
+Pricing Card
+
+Plan Name
+ExiBit Screen Subscription
+
+Price
+£XX / screen / month
+(discount applied automatically at 3+ screens)
+
+Includes
+	•	All features included
+	•	Cancel anytime
+
+CTA
+Start with 1 screen
+
+Note
+
+A subscription is required for each screen.
+
+⸻
+
+IMPORTANT UX NOTE (IMPLEMENT VISUALLY)
+
+Add screens must NOT auto-increase billing.
+
+Copy block:
+
+You’ll always confirm pricing before any changes are applied.
+
+⸻
+
+9️⃣ DEVICE COMPATIBILITY
+
+Title
+
+No special hardware. Just works.
+
+Bullets
+	•	Android TV
+	•	Android TV boxes
+	•	Smart TVs
+	•	Tablets (future)
+
+Optional CTA
+Check compatibility →
+
+⸻
+
+🔐 TRUST & PRIVACY SECTION
+
+Two-column dark section
+
+Block 1
+Privacy. Promised.
+Your content is never sold or shared.
+
+Block 2
+Reliable by design.
+Offline-first. Auto recovery. Background sync.
+
+⸻
+
+🔁 FINAL CTA
+
+Dark background
+
+Title
+
+Ready to turn your TVs into powerful digital displays?
+
+Buttons:
+	•	Start Free Trial
+	•	Book a Demo
+
+⸻
+
+🦶 FOOTER
+
+Columns
+	•	Product
+	•	Pricing
+	•	Use Cases
+	•	Support
+	•	Company
+
+Bottom bar:
+	•	Terms
+	•	Privacy
+	•	© ExiBit
+
+⸻
+
+🧠 INTERNAL NOTES FOR DEVELOPER
+	•	All image placeholders must be <div> or <Image> components that accept later replacement
+	•	No hardcoded pricing logic
+	•	Components must be reusable
+	•	SEO-friendly headings
+	•	Performance > animations
+
+⸻
+
+✅ DELIVERABLE EXPECTATION
+
+Replit agent should output:
+	•	Full landing page
+	•	Styled with Tailwind
+	•	All placeholder blocks visible
+	•	Clean, production-ready structure
+
+⸻
+
+If you want next:
+	•	I can convert this into Figma wireframes
+	•	Or break this into Replit agent step-by-step commands
+	•	Or generate final copy variants (UK vs US tone)
+
+Just tell me the next move.

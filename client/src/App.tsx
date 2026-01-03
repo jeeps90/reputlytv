@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { AuthProvider, ProtectedRoute } from "@/lib/auth";
+import { AuthProvider, ProtectedRoute, useAuth } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -32,6 +32,7 @@ import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
 import SupportPage from "@/pages/support";
 import PairPage from "@/pages/pair";
 import TvAppUpdatesPage from "@/pages/tv-app-updates";
+import LandingPage from "@/pages/landing";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -63,6 +64,28 @@ function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
       <AdminLayout>{children}</AdminLayout>
     </ProtectedRoute>
   );
+}
+
+function HomeRoute() {
+  const { isAuthenticated, isLoading } = useAuth();
+  
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+  
+  if (isAuthenticated) {
+    return (
+      <AdminLayout>
+        <DashboardPage />
+      </AdminLayout>
+    );
+  }
+  
+  return <LandingPage />;
 }
 
 function Router() {
@@ -164,11 +187,12 @@ function Router() {
         </ProtectedAdminRoute>
       </Route>
       <Route path="/reward/amazon-review" component={ReviewRewardPage} />
-      <Route path="/">
+      <Route path="/dashboard">
         <ProtectedAdminRoute>
           <DashboardPage />
         </ProtectedAdminRoute>
       </Route>
+      <Route path="/" component={HomeRoute} />
       <Route component={NotFound} />
     </Switch>
   );
