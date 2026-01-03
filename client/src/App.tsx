@@ -68,21 +68,20 @@ function ProtectedAdminRoute({ children }: { children: React.ReactNode }) {
 
 function HomeRoute() {
   const { isAuthenticated, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
   
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen" data-testid="loading-spinner">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
   }
   
+  // Redirect authenticated users to dashboard
   if (isAuthenticated) {
-    return (
-      <AdminLayout>
-        <DashboardPage />
-      </AdminLayout>
-    );
+    setLocation("/dashboard");
+    return null;
   }
   
   return <LandingPage />;
@@ -187,11 +186,6 @@ function Router() {
         </ProtectedAdminRoute>
       </Route>
       <Route path="/reward/amazon-review" component={ReviewRewardPage} />
-      <Route path="/dashboard">
-        <ProtectedAdminRoute>
-          <DashboardPage />
-        </ProtectedAdminRoute>
-      </Route>
       <Route path="/" component={HomeRoute} />
       <Route component={NotFound} />
     </Switch>

@@ -43,9 +43,13 @@ function FeatureSection({
       <div className="flex-1 space-y-4">
         <h3 className="text-2xl lg:text-3xl font-semibold text-slate-900 dark:text-white">{title}</h3>
         <p className="text-lg text-gray-500 dark:text-gray-400">{copy}</p>
-        <button className="text-blue-600 dark:text-blue-400 font-medium hover:underline" data-testid={`link-feature-${title.toLowerCase().replace(/\s+/g, '-')}`}>
+        <a 
+          href="#pricing" 
+          className="text-blue-600 dark:text-blue-400 font-medium hover:underline inline-block" 
+          data-testid={`link-feature-${title.toLowerCase().replace(/\s+/g, '-')}`}
+        >
           {cta}
-        </button>
+        </a>
       </div>
       <div className="flex-1 w-full">
         <div className="aspect-video rounded-lg bg-slate-200 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center">
@@ -148,6 +152,7 @@ export default function LandingPage() {
                 href={link.href}
                 className="block text-gray-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white"
                 onClick={() => setMobileMenuOpen(false)}
+                data-testid={`link-mobile-nav-${link.label.toLowerCase().replace(/\s+/g, '-')}`}
               >
                 {link.label}
               </a>
@@ -413,9 +418,13 @@ export default function LandingPage() {
             ))}
           </div>
           <div className="text-center mt-8">
-            <button className="text-blue-600 dark:text-blue-400 font-medium hover:underline" data-testid="link-check-compatibility">
+            <a 
+              href="#help" 
+              className="text-blue-600 dark:text-blue-400 font-medium hover:underline" 
+              data-testid="link-check-compatibility"
+            >
               Check compatibility →
-            </button>
+            </a>
           </div>
         </div>
       </section>
