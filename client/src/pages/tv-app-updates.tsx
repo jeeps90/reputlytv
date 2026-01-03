@@ -321,6 +321,7 @@ function RolloutSlider({
 export default function TvAppUpdatesPage() {
   const { toast } = useToast();
   const [deleteVersionId, setDeleteVersionId] = useState<number | null>(null);
+  const [showEnableOtaConfirm, setShowEnableOtaConfirm] = useState(false);
 
   const { data: otaEnabled, isLoading: isLoadingOta } = useQuery<{ enabled: boolean }>({
     queryKey: ["/api/admin/config/tv_ota_enabled"],
@@ -442,7 +443,7 @@ export default function TvAppUpdatesPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
           <div>
-            <CardTitle>OTA Updates</CardTitle>
+            <CardTitle>OTA Updates (Emergency Kill Switch)</CardTitle>
             <CardDescription>
               Enable or disable over-the-air updates for all TV devices
             </CardDescription>
@@ -457,7 +458,13 @@ export default function TvAppUpdatesPage() {
                 </span>
                 <Switch
                   checked={otaEnabled?.enabled ?? false}
-                  onCheckedChange={(checked) => toggleOta.mutate(checked)}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      setShowEnableOtaConfirm(true);
+                    } else {
+                      toggleOta.mutate(false);
+                    }
+                  }}
                   disabled={toggleOta.isPending}
                   data-testid="switch-ota-enabled"
                 />
@@ -465,7 +472,52 @@ export default function TvAppUpdatesPage() {
             )}
           </div>
         </CardHeader>
+        <CardContent>
+          <div className="flex items-start gap-2 p-3 rounded-md bg-amber-500/10 border border-amber-500/20">
+            <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              <strong>Keystore Warning:</strong> Only publish APKs signed with the original keystore. 
+              Incorrect signing will permanently break OTA updates for affected devices.
+            </p>
+          </div>
+        </CardContent>
       </Card>
+
+      <AlertDialog open={showEnableOtaConfirm} onOpenChange={setShowEnableOtaConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Enable OTA Updates?</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-3">
+              <p>
+                Enabling OTA updates will allow devices to automatically download and install 
+                new app versions based on rollout settings.
+              </p>
+              <div className="p-3 rounded-md bg-amber-500/10 border border-amber-500/20">
+                <p className="text-sm text-amber-700 dark:text-amber-400">
+                  <strong>Before enabling, ensure:</strong>
+                </p>
+                <ul className="text-sm text-amber-700 dark:text-amber-400 list-disc list-inside mt-1">
+                  <li>APKs are signed with the verified original keystore</li>
+                  <li>At least one test screen is enrolled for validation</li>
+                  <li>SHA-256 checksum has been validated</li>
+                </ul>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={() => {
+                toggleOta.mutate(true);
+                setShowEnableOtaConfirm(false);
+              }}
+              data-testid="button-confirm-enable-ota"
+            >
+              Enable OTA Updates
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card data-testid="card-screens-by-version">

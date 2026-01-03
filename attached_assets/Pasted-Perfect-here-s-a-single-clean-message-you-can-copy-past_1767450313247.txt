@@ -1,0 +1,131 @@
+Perfect — here’s a single, clean message you can copy-paste to the Replit agent, plus a clear answer to your kill-switch question.
+
+⸻
+
+✅ ONE MESSAGE TO SEND TO REPLIT AGENT (COPY–PASTE)
+
+Title: OTA Update System – Final Hardening & Kill Switch
+
+Please implement and confirm the following in one pass:
+
+1️⃣ OTA Global Kill Switch (Admin-Controlled)
+	•	Add a global OTA enable/disable toggle in Admin → Settings → TV App Updates
+	•	This toggle must:
+	•	Be backed by site_config (e.g. tv_ota_enabled: boolean)
+	•	Override all rollout logic
+	•	When OFF:
+	•	/api/tv/update/check must always return { updateAvailable: false }
+	•	Android TV app must skip update logic entirely
+	•	UI label:
+“Enable OTA App Updates (Emergency Kill Switch)”
+
+⸻
+
+2️⃣ Environment Safety Fallback (Hard Stop)
+	•	Keep environment variable support:
+
+FEATURE_TV_OTA_UPDATES=false
+
+
+	•	Logic priority must be:
+	1.	ENV flag (if false → OTA disabled)
+	2.	Admin kill switch
+	3.	Rollout percentage logic
+
+This ensures OTA can always be stopped even if admin UI breaks.
+
+⸻
+
+3️⃣ Keystore Verification (CRITICAL)
+	•	Confirm and report:
+	•	Keystore filename
+	•	Alias
+	•	Where it is stored
+	•	Ensure all APK builds (now and future) use the same keystore
+	•	Do NOT regenerate or rotate signing keys
+	•	Add a short internal doc comment:
+“This keystore signs all Exibit TV APKs. Losing it permanently breaks OTA.”
+
+⸻
+
+4️⃣ OTA Response Shape Validation
+	•	Ensure update response matches Android expectations:
+
+checksum: "sha256:<hex>"
+
+
+	•	Confirm rollout = 0% results in zero devices eligible
+
+⸻
+
+5️⃣ Logging & Diagnostics
+	•	Log OTA decisions to:
+	•	app_update_events
+	•	screen_logs
+	•	Include:
+	•	screenId
+	•	currentVersion
+	•	latestVersion
+	•	rolloutBucket
+	•	decisionReason
+
+⸻
+
+6️⃣ Admin UX Safeguards
+	•	Add warning text near OTA controls:
+“Only publish APKs signed with the original keystore. Incorrect signing will brick updates.”
+	•	Require confirmation modal before enabling OTA
+
+⸻
+
+7️⃣ Final Confirmation
+
+Reply with:
+	•	Kill switch implemented (admin + env)
+	•	Keystore confirmed
+	•	OTA disabled by default
+	•	No breaking changes introduced
+
+⸻
+
+🟢 ANSWER TO YOUR QUESTION:
+
+“Can we operate the kill switch via the admin dashboard?”
+
+✅ YES — and you should
+
+Best-practice setup (what you’re implementing):
+
+Control	Purpose
+Admin Kill Switch	Day-to-day control (non-technical staff)
+Env Variable Kill Switch	Emergency / infrastructure failure
+Rollout %	Gradual release control
+
+Why this is ideal
+	•	Support team can instantly stop OTA
+	•	No redeploy required
+	•	Zero risk of accidental mass updates
+	•	Matches enterprise digital signage systems
+
+⸻
+
+🧠 Final Recommendation (Important)
+
+Default state:
+	•	OTA = OFF
+	•	Rollout = 0%
+	•	Enable only when:
+	•	Keystore is verified
+	•	One test screen is enrolled
+	•	APK checksum validated
+
+This puts Exibit at enterprise-grade reliability.
+
+⸻
+
+If you want next, I can:
+	•	Design support SOP for OTA incidents
+	•	Create APK publishing checklist
+	•	Add version compatibility enforcement
+
+Just say the word.

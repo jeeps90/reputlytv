@@ -4379,9 +4379,17 @@ Product context (use naturally, don't recite):
         return res.status(401).json({ message: "Invalid screen token" });
       }
       
-      // Check if OTA updates are enabled via feature flag
-      const otaEnabled = await storage.getConfigValue("tv_ota_enabled");
-      if (otaEnabled !== "true") {
+      // Check if OTA updates are enabled
+      // Priority: 1. ENV variable (hard stop) → 2. Admin toggle → 3. Rollout logic
+      const envOtaEnabled = process.env.FEATURE_TV_OTA_UPDATES;
+      if (envOtaEnabled === "false") {
+        console.log(`[TV OTA] Updates disabled via ENV variable for screen ${screen.id}`);
+        return res.status(204).send();
+      }
+      
+      const adminOtaEnabled = await storage.getConfigValue("tv_ota_enabled");
+      if (adminOtaEnabled !== "true") {
+        console.log(`[TV OTA] Updates disabled via admin toggle for screen ${screen.id}`);
         return res.status(204).send();
       }
       
