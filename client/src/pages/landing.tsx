@@ -41,7 +41,10 @@ function FeatureSection({
   return (
     <div className={`flex flex-col ${reverse ? 'lg:flex-row-reverse' : 'lg:flex-row'} gap-8 lg:gap-16 items-center`}>
       <div className="flex-1 space-y-4">
-        <h3 className="text-2xl lg:text-3xl font-semibold text-slate-900 dark:text-white">{title}</h3>
+        <div>
+          <h3 className="text-2xl lg:text-4xl font-semibold text-slate-900 dark:text-white">{title}</h3>
+          <div className="w-16 h-1 bg-blue-600 mt-3"></div>
+        </div>
         <p className="text-lg text-gray-500 dark:text-gray-400">{copy}</p>
         <a 
           href="#pricing" 
@@ -172,47 +175,55 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center">
-          <div className="flex-1 space-y-6">
-            <h1 className="text-4xl lg:text-5xl font-bold text-slate-900 dark:text-white leading-tight">
-              Control every screen. From one dashboard.
-            </h1>
-            <p className="text-lg text-gray-500 dark:text-gray-400">
-              Exibit lets you manage digital signage across all your TVs — remotely, reliably, and at scale.
-            </p>
-            <div className="flex flex-wrap gap-4 text-sm text-gray-500 dark:text-gray-400">
-              <div className="flex items-center gap-2">
-                <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                <span>4.8/5 from businesses</span>
+      <section className="py-16 lg:py-32 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-slate-50 to-white dark:from-slate-900 dark:to-slate-900">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center">
+            <div className="flex-1 space-y-6">
+              <h1 className="text-4xl lg:text-6xl font-bold text-slate-900 dark:text-white leading-tight">
+                Control every screen. From one dashboard.
+              </h1>
+              <p className="text-lg text-gray-500 dark:text-gray-400">
+                Exibit lets you manage digital signage across all your TVs — remotely, reliably, and at scale.
+              </p>
+              <div className="flex flex-wrap gap-4 text-sm text-gray-500 dark:text-gray-400">
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
+                  <span>4.8/5 from businesses</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Tv className="w-4 h-4" />
+                  <span>Android TV compatible</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <WifiOff className="w-4 h-4" />
+                  <span>Offline playback supported</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4" />
+                  <span>No contracts</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Tv className="w-4 h-4" />
-                <span>Android TV compatible</span>
+              <div className="flex flex-wrap gap-4">
+                <Link href="/register">
+                  <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-hero-trial">
+                    Start Free Trial
+                  </Button>
+                </Link>
+                <a href="#pricing">
+                  <Button variant="outline" data-testid="button-hero-pricing">View Pricing</Button>
+                </a>
               </div>
-              <div className="flex items-center gap-2">
-                <WifiOff className="w-4 h-4" />
-                <span>Offline playback supported</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4" />
-                <span>No contracts</span>
-              </div>
+              <p className="text-sm text-gray-500 dark:text-gray-400 pt-2">
+                Trusted by businesses managing screens across retail, hospitality, and offices.
+              </p>
             </div>
-            <div className="flex flex-wrap gap-4">
-              <Link href="/register">
-                <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-hero-trial">
-                  Start Free Trial
-                </Button>
-              </Link>
-              <a href="#pricing">
-                <Button variant="outline" data-testid="button-hero-pricing">View Pricing</Button>
-              </a>
-            </div>
-          </div>
-          <div className="flex-1 w-full">
-            <div className="aspect-video rounded-lg bg-slate-200 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center">
-              <span className="text-slate-500 dark:text-slate-400">Dashboard + TV Preview</span>
+            <div className="flex-1 w-full">
+              <div className="aspect-video rounded-lg bg-slate-200 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center shadow-lg">
+                <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-medium px-2 py-1 rounded mb-2">
+                  Dashboard + TV Preview
+                </span>
+                <span className="text-slate-500 dark:text-slate-400 text-sm">(Placeholder – real UI coming soon)</span>
+              </div>
             </div>
           </div>
         </div>
@@ -251,7 +262,7 @@ export default function LandingPage() {
       </section>
 
       {/* Feature Sections */}
-      <section id="features" className="py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-16 lg:space-y-24">
+      <section id="features" className="py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-16 lg:space-y-32">
         <FeatureSection
           title="One dashboard. Unlimited screens."
           copy="Manage all your screens from one place. Update content instantly across one location or hundreds."
@@ -289,11 +300,14 @@ export default function LandingPage() {
             <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white mb-4">
               Everything included. No hidden fees.
             </h2>
+            <p className="text-lg text-gray-500 dark:text-gray-400">
+              Everything you need to run digital signage — included as standard.
+            </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {includedFeatures.map((feature) => (
-              <div key={feature} className="flex items-center gap-3 bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-700">
-                <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
+              <div key={feature} className="flex items-center gap-3 bg-white dark:bg-slate-900 rounded-lg p-5 border border-gray-200 dark:border-slate-700">
+                <Check className="w-6 h-6 text-green-500 flex-shrink-0" />
                 <span className="text-sm text-slate-900 dark:text-white">{feature}</span>
               </div>
             ))}
@@ -310,6 +324,9 @@ export default function LandingPage() {
           <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white">
             How it works
           </h2>
+          <p className="text-lg text-gray-500 dark:text-gray-400 mt-4">
+            Get started in minutes. No training required.
+          </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
           {[
@@ -340,6 +357,9 @@ export default function LandingPage() {
             <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white mb-4">
               Built for every business
             </h2>
+            <p className="text-lg text-gray-500 dark:text-gray-400">
+              Designed for businesses that care about reliability and consistency.
+            </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             <UseCaseCard icon={Coffee} title="Restaurants & Cafés" description="Digital menus and daily specials" />
@@ -351,47 +371,63 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Pricing Section */}
-      <section id="pricing" className="py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white mb-4">
-            Simple pricing
-          </h2>
-          <p className="text-lg text-gray-500 dark:text-gray-400">
-            No contracts. No hidden fees. No setup costs.
+      {/* Social Proof Strip */}
+      <section className="py-12 bg-white dark:bg-slate-900 border-y border-gray-200 dark:border-slate-700">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <p className="text-lg text-gray-600 dark:text-gray-300 italic">
+            "Used by growing teams to manage menus, promotions, and announcements across multiple locations."
           </p>
         </div>
-        <div className="max-w-md mx-auto">
-          <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-8 shadow-sm">
-            <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2">
-              ExiBit Screen Subscription
-            </h3>
-            <div className="mb-6">
-              <span className="text-4xl font-bold text-slate-900 dark:text-white">£10</span>
-              <span className="text-gray-500 dark:text-gray-400"> / screen / month</span>
-              <p className="text-sm text-blue-600 dark:text-blue-400 mt-1">Volume discounts at 3+ screens</p>
-            </div>
-            <ul className="space-y-3 mb-8">
-              {pricingFeatures.map((feature) => (
-                <li key={feature} className="flex items-center gap-3 text-sm text-slate-900 dark:text-white">
-                  <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
-                  {feature}
-                </li>
-              ))}
-            </ul>
-            <Link href="/register">
-              <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-pricing-cta">
-                Start with 1 screen
-              </Button>
-            </Link>
+      </section>
+
+      {/* Pricing Section */}
+      <section id="pricing" className="py-16 lg:py-24 px-4 sm:px-6 lg:px-8 bg-gray-50 dark:bg-slate-800/50">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white mb-4">
+              Simple pricing
+            </h2>
+            <p className="text-lg text-gray-500 dark:text-gray-400">
+              No contracts. No hidden fees. No setup costs.
+            </p>
           </div>
-          <div className="text-center mt-6 space-y-2">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              A subscription is required for each screen.
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              You'll always confirm pricing before any changes are applied.
-            </p>
+          <div className="max-w-lg mx-auto">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-8 shadow-lg relative">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                <span className="inline-flex items-center bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                  Most popular
+                </span>
+              </div>
+              <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2 mt-2">
+                ExiBit Screen Subscription
+              </h3>
+              <div className="mb-6">
+                <span className="text-5xl font-bold text-slate-900 dark:text-white">£10</span>
+                <span className="text-gray-500 dark:text-gray-400"> / screen / month</span>
+                <p className="text-sm text-blue-600 dark:text-blue-400 mt-1">Volume discounts at 3+ screens</p>
+              </div>
+              <ul className="space-y-3 mb-6">
+                {pricingFeatures.map((feature) => (
+                  <li key={feature} className="flex items-center gap-3 text-sm text-slate-900 dark:text-white">
+                    <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-4 text-center">
+                You'll always confirm pricing before any changes are applied.
+              </p>
+              <Link href="/register">
+                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-pricing-cta">
+                  Start with 1 screen
+                </Button>
+              </Link>
+            </div>
+            <div className="text-center mt-6">
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                A subscription is required for each screen.
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -451,7 +487,7 @@ export default function LandingPage() {
       <section className="py-16 lg:py-24 bg-slate-900">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl lg:text-4xl font-semibold text-white mb-8">
-            Ready to turn your TVs into powerful digital displays?
+            Ready to turn your TVs into powerful digital displays — without complexity?
           </h2>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register">
