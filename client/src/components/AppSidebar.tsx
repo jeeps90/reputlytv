@@ -1,5 +1,5 @@
 import { useLocation, Link } from "wouter";
-import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, MessageSquare, Gift } from "lucide-react";
+import { Monitor, ImageIcon, LayoutDashboard, LogOut, Users, Building2, BarChart3, Tv, CreditCard, MessageSquare, Gift, Settings, Smartphone } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
   Sidebar,
@@ -72,6 +72,14 @@ const adminNavItems = [
   },
 ];
 
+const settingsNavItems = [
+  {
+    title: "TV App Updates",
+    url: "/settings/tv-app-updates",
+    icon: Smartphone,
+  },
+];
+
 export function AppSidebar() {
   const [location] = useLocation();
   const { user, logout } = useAuth();
@@ -129,6 +137,33 @@ export function AppSidebar() {
                         className={isActive ? "bg-sidebar-accent text-sidebar-accent-foreground border-l-4 border-l-primary" : ""}
                       >
                         <Link href={item.url} data-testid={`link-nav-${item.title.toLowerCase()}`}>
+                          <item.icon className="w-4 h-4" />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+
+        {user?.role === "admin" && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Settings</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {settingsNavItems.map((item) => {
+                  const isActive = location === item.url || location.startsWith(item.url);
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton 
+                        asChild
+                        data-active={isActive}
+                        className={isActive ? "bg-sidebar-accent text-sidebar-accent-foreground border-l-4 border-l-primary" : ""}
+                      >
+                        <Link href={item.url} data-testid={`link-nav-${item.title.toLowerCase().replace(/\s+/g, "-")}`}>
                           <item.icon className="w-4 h-4" />
                           <span>{item.title}</span>
                         </Link>

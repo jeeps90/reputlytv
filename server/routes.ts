@@ -31,7 +31,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2 } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2 } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -4478,6 +4478,202 @@ Product context (use naturally, don't recite):
     } catch (error) {
       console.error("TV app update status error:", error);
       return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Admin TV App Version Management Endpoints
+
+  // GET /api/admin/tv/app-versions - List all TV app versions with adoption stats
+  app.get("/api/admin/tv/app-versions", isAdmin, async (req, res) => {
+    try {
+      const versions = await storage.getTvAppVersions();
+      
+      const versionsWithStats = await Promise.all(
+        versions.map(async (version) => {
+          const screens = await storage.getAllScreens();
+          const adoptedCount = screens.filter(
+            (s) => s.appVersionCode === version.versionCode
+          ).length;
+          return {
+            ...version,
+            adoptionStats: {
+              installedCount: adoptedCount,
+              totalScreens: screens.length,
+              adoptionPercentage: screens.length > 0 
+                ? Math.round((adoptedCount / screens.length) * 100) 
+                : 0,
+            },
+          };
+        })
+      );
+      
+      return res.json(versionsWithStats);
+    } catch (error) {
+      console.error("Get TV app versions error:", error);
+      return res.status(500).json({ message: "Failed to fetch TV app versions" });
+    }
+  });
+
+  // POST /api/admin/tv/app-versions - Upload new TV app version
+  app.post("/api/admin/tv/app-versions", isAdmin, apkUpload.single("file"), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "APK file is required" });
+      }
+      
+      const uploadSchema = z.object({
+        versionCode: z.string().transform((val) => parseInt(val, 10)).refine((val) => val > 0, "versionCode must be positive"),
+        versionName: z.string().min(1, "versionName is required"),
+        releaseNotes: z.string().optional(),
+        mandatory: z.string().transform((val) => val === "true").optional().default("false"),
+        rolloutPercentage: z.string().transform((val) => parseInt(val, 10)).optional().default("10"),
+      });
+      
+      const parseResult = uploadSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          message: "Invalid request data", 
+          errors: parseResult.error.errors 
+        });
+      }
+      
+      const { versionCode, versionName, releaseNotes, mandatory, rolloutPercentage } = parseResult.data;
+      
+      const existingVersion = await storage.getTvAppVersions();
+      if (existingVersion.some((v) => v.versionCode === versionCode)) {
+        return res.status(409).json({ message: `Version code ${versionCode} already exists` });
+      }
+      
+      const uploadResult = await uploadApkToR2(req.file.buffer, versionCode);
+      
+      const newVersion = await storage.createTvAppVersion({
+        versionCode,
+        versionName,
+        releaseNotes: releaseNotes || null,
+        mandatory: mandatory as boolean,
+        rolloutPercentage: typeof rolloutPercentage === 'number' ? rolloutPercentage : 10,
+        apkUrl: uploadResult.url,
+        checksumSha256: uploadResult.checksumSha256,
+        sizeBytes: uploadResult.sizeBytes,
+        isActive: false,
+      });
+      
+      console.log(`[TV App] Created new version: ${versionName} (code: ${versionCode})`);
+      
+      return res.status(201).json(newVersion);
+    } catch (error: any) {
+      console.error("Upload TV app version error:", error);
+      return res.status(500).json({ 
+        message: error.message || "Failed to upload TV app version" 
+      });
+    }
+  });
+
+  // PATCH /api/admin/tv/app-versions/:id - Update TV app version
+  app.patch("/api/admin/tv/app-versions/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ message: "Invalid version ID" });
+      }
+      
+      const version = await storage.getTvAppVersion(id);
+      if (!version) {
+        return res.status(404).json({ message: "Version not found" });
+      }
+      
+      const updateSchema = z.object({
+        isActive: z.boolean().optional(),
+        rolloutPercentage: z.number().min(0).max(100).optional(),
+        mandatory: z.boolean().optional(),
+        releaseNotes: z.string().optional(),
+      });
+      
+      const parseResult = updateSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          message: "Invalid request data", 
+          errors: parseResult.error.errors 
+        });
+      }
+      
+      const updates = parseResult.data;
+      
+      const updated = await storage.updateTvAppVersion(id, updates);
+      
+      console.log(`[TV App] Updated version ${id}:`, updates);
+      
+      return res.json(updated);
+    } catch (error) {
+      console.error("Update TV app version error:", error);
+      return res.status(500).json({ message: "Failed to update TV app version" });
+    }
+  });
+
+  // DELETE /api/admin/tv/app-versions/:id - Delete TV app version
+  app.delete("/api/admin/tv/app-versions/:id", isAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ message: "Invalid version ID" });
+      }
+      
+      const version = await storage.getTvAppVersion(id);
+      if (!version) {
+        return res.status(404).json({ message: "Version not found" });
+      }
+      
+      if (version.isActive) {
+        return res.status(400).json({ 
+          message: "Cannot delete an active version. Deactivate it first." 
+        });
+      }
+      
+      try {
+        await deleteApkFromR2(version.versionCode);
+      } catch (err) {
+        console.error(`[TV App] Failed to delete APK from R2 for version ${version.versionCode}:`, err);
+      }
+      
+      await storage.deleteTvAppVersion(id);
+      
+      console.log(`[TV App] Deleted version: ${version.versionName} (code: ${version.versionCode})`);
+      
+      return res.json({ success: true, message: "Version deleted successfully" });
+    } catch (error) {
+      console.error("Delete TV app version error:", error);
+      return res.status(500).json({ message: "Failed to delete TV app version" });
+    }
+  });
+
+  // GET /api/admin/config/:key - Get a site configuration value
+  app.get("/api/admin/config/:key", isAdmin, async (req, res) => {
+    try {
+      const { key } = req.params;
+      const value = await storage.getConfigValue(key);
+      return res.json({ key, value, enabled: value === "true" });
+    } catch (error) {
+      console.error("Get config error:", error);
+      return res.status(500).json({ message: "Failed to get config value" });
+    }
+  });
+
+  // POST /api/admin/config/:key - Set a site configuration value
+  app.post("/api/admin/config/:key", isAdmin, async (req, res) => {
+    try {
+      const { key } = req.params;
+      const { value, enabled } = req.body;
+      
+      // Support both direct value and boolean enabled flag
+      const configValue = value !== undefined ? String(value) : (enabled ? "true" : "false");
+      
+      await storage.setConfigValue(key, configValue);
+      console.log(`[Config] Set ${key} = ${configValue}`);
+      
+      return res.json({ key, value: configValue, enabled: configValue === "true" });
+    } catch (error) {
+      console.error("Set config error:", error);
+      return res.status(500).json({ message: "Failed to set config value" });
     }
   });
 

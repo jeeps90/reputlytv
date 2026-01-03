@@ -213,3 +213,66 @@ export async function objectExists(key: string): Promise<boolean> {
     throw error;
   }
 }
+
+export interface ApkUploadResult {
+  key: string;
+  url: string;
+  checksumSha256: string;
+  sizeBytes: number;
+}
+
+export async function uploadApkToR2(
+  fileBuffer: Buffer,
+  versionCode: number
+): Promise<ApkUploadResult> {
+  const client = getR2Client();
+  const key = `apk/exibit-tv-${versionCode}.apk`;
+  
+  const hash = createHash("sha256");
+  hash.update(fileBuffer);
+  const checksumSha256 = hash.digest("hex");
+  
+  const command = new PutObjectCommand({
+    Bucket: R2_BUCKET,
+    Key: key,
+    Body: fileBuffer,
+    ContentType: "application/vnd.android.package-archive",
+  });
+  
+  try {
+    console.log(`[R2] Uploading APK ${key} (${fileBuffer.length} bytes)`);
+    await client.send(command);
+    console.log(`[R2] APK upload successful: ${key}`);
+  } catch (err: any) {
+    console.error('[R2] APK upload failed', {
+      code: err.code,
+      message: err.message,
+      name: err.name,
+      key,
+      bucket: R2_BUCKET,
+    });
+    throw err;
+  }
+  
+  const publicUrl = `${getR2PublicBaseUrl()}/${key}`;
+  
+  return {
+    key,
+    url: publicUrl,
+    checksumSha256,
+    sizeBytes: fileBuffer.length,
+  };
+}
+
+export async function deleteApkFromR2(versionCode: number): Promise<void> {
+  const client = getR2Client();
+  const key = `apk/exibit-tv-${versionCode}.apk`;
+  
+  const command = new DeleteObjectCommand({
+    Bucket: R2_BUCKET,
+    Key: key,
+  });
+  
+  await client.send(command);
+  console.log(`[R2] Deleted APK: ${key}`);
+}
