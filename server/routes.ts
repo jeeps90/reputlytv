@@ -4355,10 +4355,13 @@ Product context (use naturally, don't recite):
   // TV App OTA Update API Endpoints
   
   // Helper function for rollout eligibility check
-  function isScreenEligibleForRollout(screenId: number, rolloutPercentage: number): boolean {
+  function isScreenEligibleForRollout(screenId: number, rolloutPercentage: number): { eligible: boolean; hashValue: number } {
+    if (rolloutPercentage <= 0) {
+      return { eligible: false, hashValue: 0 };
+    }
     const hash = crypto.createHash('md5').update(screenId.toString()).digest('hex');
     const hashValue = parseInt(hash.substring(0, 8), 16) % 100;
-    return hashValue < rolloutPercentage;
+    return { eligible: hashValue < rolloutPercentage, hashValue };
   }
 
   // GET /api/tv/app-latest - Check for app updates (authenticated by screen token)
@@ -4394,22 +4397,25 @@ Product context (use naturally, don't recite):
       });
       
       // Check rollout eligibility
-      if (!isScreenEligibleForRollout(screen.id, latestVersion.rolloutPercentage)) {
-        return res.status(204).send();
-      }
+      const { eligible, hashValue } = isScreenEligibleForRollout(screen.id, latestVersion.rolloutPercentage);
       
       // Check if screen needs update
       const currentVersionCode = screen.appVersionCode || 0;
-      if (latestVersion.versionCode <= currentVersionCode) {
+      const shouldUpdate = eligible && latestVersion.versionCode > currentVersionCode;
+      
+      // Log the update decision
+      console.log(`[TV OTA] Update check for screen ${screen.id}: bucket=${hashValue}, rollout=${latestVersion.rolloutPercentage}%, eligible=${eligible}, currentVersion=${currentVersionCode}, latestVersion=${latestVersion.versionCode}, returning=${shouldUpdate ? 'update' : '204'}`);
+      
+      if (!shouldUpdate) {
         return res.status(204).send();
       }
       
       // Return version info for update
       return res.json({
-        versionCode: latestVersion.versionCode,
+        latestVersionCode: latestVersion.versionCode,
         versionName: latestVersion.versionName,
         apkUrl: latestVersion.apkUrl,
-        checksumSha256: latestVersion.checksumSha256,
+        checksum: `sha256:${latestVersion.checksumSha256}`,
         mandatory: latestVersion.mandatory,
         releaseNotes: latestVersion.releaseNotes,
         sizeBytes: latestVersion.sizeBytes,
@@ -4474,6 +4480,15 @@ Product context (use naturally, don't recite):
         error: error || null,
       });
       
+      // Create screen log entry for diagnostics
+      await storage.createScreenLog({
+        screenId: screen.id,
+        timestamp: new Date(),
+        level: status === 'failed' ? 'error' : 'info',
+        eventType: status === 'updated' ? 'app_updated' : status === 'failed' ? 'app_update_failed' : 'app_update_status',
+        payload: JSON.stringify({ status, versionCode, error }),
+      });
+      
       return res.json({ success: true });
     } catch (error) {
       console.error("TV app update status error:", error);
@@ -4482,6 +4497,29 @@ Product context (use naturally, don't recite):
   });
 
   // Admin TV App Version Management Endpoints
+
+  // GET /api/admin/tv/ota-stats - Get OTA analytics stats
+  app.get("/api/admin/tv/ota-stats", isAdmin, async (req, res) => {
+    try {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      
+      const [screensByVersion, failuresLast7Days, awaitingCheckIn] = await Promise.all([
+        storage.getVersionAdoptionStats(),
+        storage.getFailedUpdatesCount(sevenDaysAgo),
+        storage.getAwaitingCheckInCount(twentyFourHoursAgo),
+      ]);
+      
+      return res.json({
+        screensByVersion: screensByVersion.map(s => ({ versionCode: s.versionCode, count: s.screenCount })),
+        failuresLast7Days,
+        awaitingCheckIn,
+      });
+    } catch (error) {
+      console.error("Get OTA stats error:", error);
+      return res.status(500).json({ message: "Failed to fetch OTA stats" });
+    }
+  });
 
   // GET /api/admin/tv/app-versions - List all TV app versions with adoption stats
   app.get("/api/admin/tv/app-versions", isAdmin, async (req, res) => {
@@ -4539,9 +4577,17 @@ Product context (use naturally, don't recite):
       
       const { versionCode, versionName, releaseNotes, mandatory, rolloutPercentage } = parseResult.data;
       
-      const existingVersion = await storage.getTvAppVersions();
-      if (existingVersion.some((v) => v.versionCode === versionCode)) {
+      const existingVersions = await storage.getTvAppVersions();
+      if (existingVersions.some((v) => v.versionCode === versionCode)) {
         return res.status(409).json({ message: `Version code ${versionCode} already exists` });
+      }
+      
+      // Warn if new versionCode is not greater than the current active version
+      const activeVersion = existingVersions.find(v => v.isActive);
+      let warning: string | null = null;
+      if (activeVersion && versionCode <= activeVersion.versionCode) {
+        warning = `Warning: New versionCode (${versionCode}) is not greater than the active version (${activeVersion.versionCode}). This version will not be offered as an update until activated.`;
+        console.log(`[TV App] ${warning}`);
       }
       
       const uploadResult = await uploadApkToR2(req.file.buffer, versionCode);
@@ -4560,7 +4606,7 @@ Product context (use naturally, don't recite):
       
       console.log(`[TV App] Created new version: ${versionName} (code: ${versionCode})`);
       
-      return res.status(201).json(newVersion);
+      return res.status(201).json({ ...newVersion, warning });
     } catch (error: any) {
       console.error("Upload TV app version error:", error);
       return res.status(500).json({ 

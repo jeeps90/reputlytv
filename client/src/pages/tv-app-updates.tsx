@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { 
-  Plus, Trash2, Loader2, AlertCircle, Upload, Smartphone
+  Plus, Trash2, Loader2, AlertCircle, Upload, Smartphone, Clock
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +53,12 @@ interface TvAppVersion {
   rolloutPercentage: number;
   adoptionCount: number;
   createdAt: string;
+}
+
+interface OtaStats {
+  screensByVersion: { versionCode: number; count: number }[];
+  failuresLast7Days: number;
+  awaitingCheckIn: number;
 }
 
 function UploadVersionDialog({ onSuccess }: { onSuccess: () => void }) {
@@ -324,6 +330,10 @@ export default function TvAppUpdatesPage() {
     queryKey: ["/api/admin/tv/app-versions"],
   });
 
+  const { data: otaStats, isLoading: isLoadingStats } = useQuery<OtaStats>({
+    queryKey: ["/api/admin/tv/ota-stats"],
+  });
+
   const toggleOta = useMutation({
     mutationFn: async (enabled: boolean) => {
       return apiRequest("POST", "/api/admin/config/tv_ota_enabled", { enabled });
@@ -456,6 +466,69 @@ export default function TvAppUpdatesPage() {
           </div>
         </CardHeader>
       </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card data-testid="card-screens-by-version">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Screens by Version</CardTitle>
+            <Smartphone className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoadingStats ? (
+              <Skeleton className="h-8 w-24" />
+            ) : otaStats?.screensByVersion && otaStats.screensByVersion.length > 0 ? (
+              <div className="space-y-2">
+                {otaStats.screensByVersion.map((item) => (
+                  <div key={item.versionCode} className="flex items-center justify-between" data-testid={`version-stat-${item.versionCode}`}>
+                    <span className="text-sm text-muted-foreground">v{item.versionCode}</span>
+                    <span className="text-lg font-bold" data-testid={`text-version-count-${item.versionCode}`}>{item.count}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No data available</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-update-failures">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Update Failures</CardTitle>
+            <AlertCircle className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoadingStats ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <>
+                <div className="text-3xl font-bold" data-testid="text-failures-count">
+                  {otaStats?.failuresLast7Days ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground">Last 7 days</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-awaiting-checkin">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Awaiting Check-in</CardTitle>
+            <Clock className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            {isLoadingStats ? (
+              <Skeleton className="h-8 w-16" />
+            ) : (
+              <>
+                <div className="text-3xl font-bold" data-testid="text-awaiting-count">
+                  {otaStats?.awaitingCheckIn ?? 0}
+                </div>
+                <p className="text-xs text-muted-foreground">No check-in in 24 hours</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>

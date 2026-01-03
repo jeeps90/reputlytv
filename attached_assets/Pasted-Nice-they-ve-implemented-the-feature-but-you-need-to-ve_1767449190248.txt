@@ -1,0 +1,187 @@
+Nice — they’ve implemented the feature, but you need to verify it’s complete + safe before you start pushing APKs. Here’s exactly what to do next, plus the tight command you can send back to the Replit agent to fix anything missing (no fluff).
+
+⸻
+
+What to verify right now (10-minute checklist)
+
+1) Database & schema
+
+In your DB (or Drizzle schema), confirm these exist:
+	•	tv_app_versions table with:
+	•	versionCode (int, unique)
+	•	versionName
+	•	apkUrl
+	•	checksumSha256
+	•	mandatory
+	•	rolloutPercentage
+	•	isActive
+	•	releaseNotes
+	•	createdAt
+	•	screens table has:
+	•	appVersionCode
+	•	lastUpdateCheckAt
+	•	lastUpdateStatus
+	•	lastUpdateError
+
+✅ If any are missing → OTA cannot be monitored properly.
+
+⸻
+
+2) API endpoints return the exact payload the TV will use
+
+Test in browser / Postman:
+	•	GET /api/tv/app-latest
+Must return:
+
+{
+  "latestVersionCode": 14,
+  "versionName": "1.4.0",
+  "apkUrl": "https://...",
+  "checksum": "sha256:...",
+  "mandatory": false,
+  "releaseNotes": "..."
+}
+
+	•	POST /api/tv/app-update-status
+Must store status per screen/device and show it in UI.
+
+✅ Confirm rollout logic works:
+	•	With rolloutPercentage=10, only ~10% of screens get it.
+
+⸻
+
+3) APK storage is correct
+
+From your new “Settings → TV App Updates” page:
+	•	Upload APK
+	•	Confirm:
+	•	It stores to R2 (or wherever you host)
+	•	Public/secure URL works
+	•	SHA-256 checksum is computed & stored
+	•	VersionCode validation prevents duplicates
+
+⚠️ IMPORTANT: APK must be downloadable by the TV app (authenticated or signed URL), but also not publicly writable.
+
+⸻
+
+4) Feature flag exists and defaults OFF
+
+There must be a flag like:
+	•	FEATURE_TV_OTA_UPDATES=false (or in site config)
+
+✅ Confirm:
+	•	When OFF → TV endpoint returns “no update”
+	•	When ON → normal behaviour
+
+⸻
+
+5) Admin UI completeness
+
+The page must include:
+	•	Create new version (upload + metadata)
+	•	Activate/deactivate
+	•	Rollout percentage
+	•	Mandatory toggle
+	•	Release notes
+	•	Table of screens by version
+	•	“Failures” list with last error and last check-in
+
+⸻
+
+The one big missing piece: Android app implementation
+
+Replit agent can’t actually compile/test Kotlin here, so you must ensure:
+	•	TV app calls GET /api/tv/app-latest
+	•	compares with BuildConfig.VERSION_CODE
+	•	downloads apk
+	•	verifies sha256
+	•	triggers install intent
+
+If they haven’t added the Kotlin side yet, the backend/UI is “ready” but not used.
+
+⸻
+
+✅ Command to send to Replit agent (verification + fixes)
+
+Copy/paste this to the agent:
+
+⸻
+
+REPLIT AGENT COMMAND — OTA SYSTEM HARDENING + COMPLETENESS PASS
+
+We have implemented OTA backend + admin UI. Now do a completeness & safety pass and fix any missing/incorrect parts. Do not break existing flows.
+
+A) Backend correctness
+	1.	Confirm GET /api/tv/app-latest returns EXACT payload shape:
+
+{ "latestVersionCode": int, "versionName": string, "apkUrl": string, "checksum": "sha256:<hex>", "mandatory": boolean, "releaseNotes": string }
+
+If it currently returns different keys (e.g. checksumSha256), add mapping so TV app can use it without changes.
+	2.	Implement rollout logic deterministically:
+
+	•	For a given screenId, bucket into 0–99 using stable hash
+	•	Only return update if bucket < rolloutPercentage
+	•	If rolloutPercentage = 0 return no update
+	•	If mandatory=true, still respect rolloutPercentage (unless we explicitly set it to 100)
+
+	3.	Add auth + safety:
+
+	•	GET /api/tv/app-latest must require screen authentication token (same as other TV endpoints) OR accept pairing token; do not expose updates publicly.
+	•	Ensure APK URL served via secure download route OR signed URL generation (preferred). No public write. Public read is OK if URL is unguessable, but prefer signed.
+
+	4.	Implement POST /api/tv/app-update-status persistence:
+
+	•	Accept: status enum, versionCode, error string, timestamps
+	•	Update screens fields and append to screen_logs for diagnostics.
+
+B) Admin UI completeness
+	1.	In Settings → TV App Updates:
+
+	•	Validate versionCode is unique and increasing.
+	•	Auto compute SHA-256 server-side.
+	•	Show table of all versions with:
+	•	active badge
+	•	mandatory badge
+	•	rollout percentage
+	•	created date
+	•	download link
+	•	deactivate/activate
+	•	set rollout slider
+
+	2.	Add analytics widgets:
+
+	•	“Screens by appVersionCode”
+	•	“Update failures last 7 days”
+	•	“Screens awaiting update check-in”
+
+C) Feature flag
+	1.	Add FEATURE_TV_OTA_UPDATES (env or site_config). Default OFF.
+	2.	When OFF, app-latest returns {latestVersionCode: current} or 204 with message.
+	3.	Expose toggle in Admin Settings (superadmin only).
+
+D) Logging / debugging
+	1.	Add structured logs for:
+
+	•	update selection decision (screenId, bucket, rollout%, returned version)
+	•	upload failures
+	•	checksum compute
+
+	2.	Ensure no secrets logged.
+
+E) Provide test steps
+
+At end, output exact curl commands to test:
+	•	upload a version
+	•	toggle feature flag
+	•	call app-latest as a screen
+	•	post update-status
+
+⸻
+
+Quick note on “Want to test uploading an APK?”
+
+Before you do, tell them: don’t upload a real production APK yet. Upload a tiny dummy apk first just to test storage + checksum + URL.
+
+⸻
+
+If you want, I can also give you a Kotlin checklist for the TV app side (update downloader + installer intent) so your Android dev implements it without mistakes.

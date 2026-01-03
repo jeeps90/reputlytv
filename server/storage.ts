@@ -206,6 +206,8 @@ export interface IStorage {
   getVersionAdoptionStats(): Promise<{ versionCode: number; screenCount: number }[]>;
   updateScreenOtaStatus(screenId: number, updates: { lastUpdateCheckAt?: Date; lastUpdateStatus?: AppUpdateStatus; lastUpdateError?: string | null; appVersionCode?: number }): Promise<void>;
   createAppUpdateEvent(event: InsertAppUpdateEvent): Promise<AppUpdateEvent>;
+  getFailedUpdatesCount(since: Date): Promise<number>;
+  getAwaitingCheckInCount(since: Date): Promise<number>;
   getConfigValue(key: string): Promise<string | undefined>;
   setConfigValue(key: string, value: string, description?: string): Promise<void>;
   
@@ -1372,6 +1374,26 @@ export class DatabaseStorage implements IStorage {
   async createAppUpdateEvent(event: InsertAppUpdateEvent): Promise<AppUpdateEvent> {
     const [created] = await db.insert(appUpdateEvents).values(event).returning();
     return created;
+  }
+
+  async getFailedUpdatesCount(since: Date): Promise<number> {
+    const result = await db.select({ count: count() })
+      .from(appUpdateEvents)
+      .where(and(
+        eq(appUpdateEvents.status, 'failed'),
+        gte(appUpdateEvents.createdAt, since)
+      ));
+    return Number(result[0]?.count ?? 0);
+  }
+
+  async getAwaitingCheckInCount(since: Date): Promise<number> {
+    const result = await db.select({ count: count() })
+      .from(screens)
+      .where(and(
+        eq(screens.isPaired, true),
+        sql`(${screens.lastUpdateCheckAt} IS NULL OR ${screens.lastUpdateCheckAt} < ${since})`
+      ));
+    return Number(result[0]?.count ?? 0);
   }
 
   async getConfigValue(key: string): Promise<string | undefined> {
