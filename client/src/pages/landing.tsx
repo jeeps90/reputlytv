@@ -24,6 +24,7 @@ import {
   Tablet
 } from "lucide-react";
 import { useState } from "react";
+import HeroTV from "@/components/HeroTV";
 
 function FeatureSection({ 
   title, 
@@ -218,11 +219,18 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex-1 w-full">
-              <div className="aspect-video rounded-lg bg-slate-200 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex flex-col items-center justify-center shadow-lg">
-                <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-medium px-2 py-1 rounded mb-2">
-                  Dashboard + TV Preview
-                </span>
-                <span className="text-slate-500 dark:text-slate-400 text-sm">(Placeholder – real UI coming soon)</span>
+              {/* Desktop/Tablet: Animated TV */}
+              <div className="hidden md:block">
+                <HeroTV />
+              </div>
+              {/* Mobile: Static image for performance */}
+              <div className="block md:hidden">
+                <img
+                  src="/screens/menu.png"
+                  alt="Digital signage preview"
+                  className="w-full rounded-lg shadow-lg"
+                  data-testid="hero-mobile-preview"
+                />
               </div>
             </div>
           </div>
