@@ -1,0 +1,201 @@
+Perfect — below is a single, clean, copy-paste command you can give to the Replit agent in one go.
+It includes everything needed to implement the animated TV hero using the image you’ve generated.
+
+⸻
+
+✅ COPY-PASTE THIS ENTIRE COMMAND TO REPLIT AGENT
+
+⸻
+
+🔧 TASK: Implement Animated TV Hero Section for ExiBit Landing Page
+
+Objective
+
+Create a hero section visual that shows a realistic TV frame with animated screen content inside it, switching automatically between different content types (menu, promo, weather, presentation).
+
+This must be:
+	•	Client-side only
+	•	Lightweight
+	•	Easy to replace images later
+	•	Responsive
+	•	Production-ready
+
+⸻
+
+📁 FILES TO ADD
+
+1. TV Frame Image
+
+Place the provided TV image here:
+
+/public/images/tv-placeholder.jpg
+
+2. Screen Content Placeholders
+
+Add placeholder images (simple mock images are fine for now):
+
+/public/screens/menu.png
+/public/screens/promo.png
+/public/screens/weather.png
+/public/screens/presentation.png
+
+
+⸻
+
+🧩 COMPONENT 1: HeroTV.tsx
+
+Create this component:
+
+import HeroScreenCarousel from "./HeroScreenCarousel";
+
+export default function HeroTV() {
+  return (
+    <div className="relative w-full max-w-xl mx-auto">
+      
+      {/* TV Frame */}
+      <img
+        src="/images/tv-placeholder.jpg"
+        alt="Digital signage TV"
+        className="relative z-10 w-full"
+      />
+
+      {/* Screen Mask */}
+      <div
+        className="absolute z-0 overflow-hidden rounded-md"
+        style={{
+          top: "9%",
+          left: "7%",
+          right: "7%",
+          bottom: "11%",
+          boxShadow: "inset 0 0 20px rgba(0,0,0,0.4)",
+        }}
+      >
+        <HeroScreenCarousel />
+      </div>
+
+    </div>
+  );
+}
+
+
+⸻
+
+🔄 COMPONENT 2: HeroScreenCarousel.tsx
+
+Create this component:
+
+import { useEffect, useState } from "react";
+
+const slides = [
+  "/screens/menu.png",
+  "/screens/promo.png",
+  "/screens/weather.png",
+  "/screens/presentation.png",
+];
+
+export default function HeroScreenCarousel() {
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setIndex((prev) => (prev + 1) % slides.length);
+    }, 3500);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="relative w-full h-full bg-black">
+      {slides.map((src, i) => (
+        <img
+          key={i}
+          src={src}
+          alt=""
+          className={`
+            absolute inset-0
+            w-full h-full
+            object-cover
+            transition-opacity duration-700 ease-in-out
+            ${i === index ? "opacity-100 scale-100" : "opacity-0 scale-105"}
+          `}
+        />
+      ))}
+    </div>
+  );
+}
+
+
+⸻
+
+🧱 INTEGRATION: HERO SECTION
+
+In the hero layout component/page:
+
+import HeroTV from "@/components/HeroTV";
+
+Use it like this (desktop/tablet):
+
+<div className="hidden md:block">
+  <HeroTV />
+</div>
+
+Mobile fallback (performance-friendly):
+
+<div className="block md:hidden">
+  <img
+    src="/screens/menu.png"
+    alt="Digital signage preview"
+    className="w-full rounded-lg"
+  />
+</div>
+
+
+⸻
+
+⚙️ BEHAVIOUR REQUIREMENTS
+	•	Auto-rotate every 3.5 seconds
+	•	Smooth fade transition
+	•	Subtle scale-in effect (premium feel)
+	•	Infinite loop
+	•	No user controls needed
+	•	Images must be easily replaceable later
+
+⸻
+
+♿ ACCESSIBILITY & PERFORMANCE
+	•	Respect prefers-reduced-motion
+	•	If enabled → show only first slide (no animation)
+	•	No external animation libraries
+	•	No heavy assets
+	•	No layout shift
+
+⸻
+
+✅ EXPECTED RESULT
+	•	A realistic TV in the hero section
+	•	Screen content smoothly switching inside the TV
+	•	Immediately communicates what ExiBit does
+	•	Looks premium, calm, and professional
+
+⸻
+
+📝 NOTES
+	•	Mask inset values (top/left/right/bottom) may be fine-tuned visually
+	•	Future upgrades may include:
+	•	Real dashboard screens
+	•	Labels (“Menus”, “Weather”, etc.)
+	•	Framer Motion transitions
+
+⸻
+
+✅ END OF COMMAND
+
+⸻
+
+If you want, next I can:
+	•	Give AI prompts for the menu / weather / PPT screen images
+	•	Fine-tune the inset values pixel-perfect for your exact TV image
+	•	Add hover pause or label overlays
+	•	Upgrade transitions to Framer Motion
+
+Just tell me the next step.
