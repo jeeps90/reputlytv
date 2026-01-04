@@ -7,11 +7,11 @@ export default function HeroTV() {
       <div
         className="absolute z-0 overflow-hidden rounded-md"
         style={{
-          top: "4%",
-          left: "5%",
-          right: "8%",
-          bottom: "12%",
-          boxShadow: "inset 0 0 20px rgba(0,0,0,0.4)",
+          top: "9%",
+          left: "7%",
+          right: "7%",
+          bottom: "11%",
+          boxShadow: "inset 0 0 22px rgba(0,0,0,0.45)",
         }}
       >
         <HeroScreenCarousel />
@@ -20,7 +20,7 @@ export default function HeroTV() {
       {/* TV Frame - On top */}
       <img
         src="/images/tv-placeholder.png"
-        alt="Digital signage TV"
+        alt="ExiBit digital signage TV"
         className="relative z-10 w-full pointer-events-none"
       />
     </div>

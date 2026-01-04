@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
 const slides = [
-  "/screens/menu.png",
-  "/screens/promo.png",
-  "/screens/weather.png",
-  "/screens/presentation.png",
+  { src: "/screens/menu.png", label: "Menus" },
+  { src: "/screens/promo.png", label: "Promotions" },
+  { src: "/screens/announcement.png", label: "Announcements" },
+  { src: "/screens/staff-announcement.png", label: "Staff Updates" },
 ];
 
 export default function HeroScreenCarousel() {
@@ -28,24 +28,24 @@ export default function HeroScreenCarousel() {
 
     const interval = setInterval(() => {
       setIndex((prev) => (prev + 1) % slides.length);
-    }, 3500);
+    }, 3600);
 
     return () => clearInterval(interval);
   }, [prefersReducedMotion]);
 
   return (
     <div className="relative w-full h-full bg-black">
-      {slides.map((src, i) => (
+      {slides.map((slide, i) => (
         <img
-          key={i}
-          src={src}
-          alt=""
+          key={slide.src}
+          src={slide.src}
+          alt={slide.label}
           className={`
             absolute inset-0
             w-full h-full
             object-cover
             transition-all duration-700 ease-in-out
-            ${i === index ? "opacity-100 scale-100" : "opacity-0 scale-105"}
+            ${i === index ? "opacity-100 scale-100" : "opacity-0 scale-[1.04]"}
           `}
         />
       ))}

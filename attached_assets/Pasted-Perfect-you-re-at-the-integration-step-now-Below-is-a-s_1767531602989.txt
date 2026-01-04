@@ -1,0 +1,212 @@
+Perfect — you’re at the integration step now.
+Below is a single, clean, copy-paste command you can give to the Replit agent to wire everything together and make the hero fully work using the images you’ve generated.
+
+This assumes:
+	•	You already have the TV frame image working in the hero
+	•	You now have menu, promo, staff/airport, weather (if any) images ready
+
+⸻
+
+✅ COPY–PASTE THIS ENTIRE COMMAND TO REPLIT (ONE GO)
+
+⸻
+
+🔧 TASK: Finalise Animated Hero TV With Real Screen Content (ExiBit)
+
+Objective
+
+Replace the static black TV screen in the hero section with a fully working animated carousel that cycles through real digital signage screen images (menu, promo, announcements, staff updates).
+
+This must visually demonstrate how ExiBit works without user interaction.
+
+⸻
+
+📁 FILE STRUCTURE (REQUIRED)
+
+Place the images exactly here:
+
+/public/screens/menu.png
+/public/screens/promo.png
+/public/screens/announcement.png
+/public/screens/staff-announcement.png
+
+(If weather exists, add /public/screens/weather.png and include it in the array.)
+
+TV frame image remains:
+
+/public/images/tv-placeholder.jpg
+
+
+⸻
+
+🧩 COMPONENT 1: HeroTV.tsx
+
+Create or update this component:
+
+import HeroScreenCarousel from "./HeroScreenCarousel";
+
+export default function HeroTV() {
+  return (
+    <div className="relative w-full max-w-xl mx-auto">
+      
+      {/* TV Frame */}
+      <img
+        src="/images/tv-placeholder.jpg"
+        alt="ExiBit digital signage TV"
+        className="relative z-10 w-full"
+      />
+
+      {/* Screen Mask */}
+      <div
+        className="absolute z-0 overflow-hidden rounded-md"
+        style={{
+          top: "9%",
+          left: "7%",
+          right: "7%",
+          bottom: "11%",
+          boxShadow: "inset 0 0 22px rgba(0,0,0,0.45)",
+        }}
+      >
+        <HeroScreenCarousel />
+      </div>
+
+    </div>
+  );
+}
+
+⚠️ Mask values may be adjusted slightly later, but these are correct for now.
+
+⸻
+
+🔄 COMPONENT 2: HeroScreenCarousel.tsx
+
+Create this component:
+
+import { useEffect, useState } from "react";
+
+const slides = [
+  { src: "/screens/menu.png", label: "Menus" },
+  { src: "/screens/promo.png", label: "Promotions" },
+  { src: "/screens/announcement.png", label: "Announcements" },
+  { src: "/screens/staff-announcement.png", label: "Staff Updates" },
+];
+
+export default function HeroScreenCarousel() {
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setIndex((prev) => (prev + 1) % slides.length);
+    }, 3600);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="relative w-full h-full bg-black">
+
+      {slides.map((slide, i) => (
+        <img
+          key={slide.src}
+          src={slide.src}
+          alt={slide.label}
+          className={`
+            absolute inset-0
+            w-full h-full
+            object-cover
+            transition-all duration-700 ease-in-out
+            ${i === index ? "opacity-100 scale-100" : "opacity-0 scale-[1.04]"}
+          `}
+        />
+      ))}
+
+    </div>
+  );
+}
+
+
+⸻
+
+🧱 HERO PAGE INTEGRATION
+
+Import the TV component into the hero section:
+
+import HeroTV from "@/components/HeroTV";
+
+Use it like this:
+
+<div className="hidden md:block">
+  <HeroTV />
+</div>
+
+<div className="block md:hidden">
+  <img
+    src="/screens/menu.png"
+    alt="ExiBit digital signage preview"
+    className="w-full rounded-lg"
+  />
+</div>
+
+
+⸻
+
+⚙️ BEHAVIOUR REQUIREMENTS
+	•	Auto-rotate every 3.6 seconds
+	•	Smooth fade + subtle zoom
+	•	Infinite loop
+	•	No controls
+	•	No autoplay pause
+	•	No JS animation libraries
+	•	Lightweight and performant
+
+⸻
+
+♿ ACCESSIBILITY
+
+Respect reduced-motion preference:
+
+If prefers-reduced-motion is detected:
+	•	Show only the first slide
+	•	Disable animation
+
+(Implement if not already handled globally.)
+
+⸻
+
+✅ EXPECTED RESULT
+	•	TV screen in hero now comes alive
+	•	Screens fade smoothly inside the TV
+	•	Instantly explains ExiBit’s value
+	•	Looks premium, calm, enterprise-ready
+	•	Matches SaaS leaders visually
+
+⸻
+
+📝 NOTES FOR FUTURE (DO NOT IMPLEMENT NOW)
+	•	Slide labels overlay (optional)
+	•	Pause on hover
+	•	Framer Motion upgrade
+	•	Video capture for ads
+
+⸻
+
+✅ END OF COMMAND
+
+⸻
+
+🔍 FINAL CHECK (YOU SHOULD VERIFY)
+
+After Replit finishes:
+	•	✅ TV screen animates
+	•	✅ No cropping or overflow
+	•	✅ Text readable when scaled
+	•	✅ Animation not distracting
+	•	✅ Page still loads fast
+
+If you want next, I can:
+	•	Fine-tune mask values pixel-perfect
+	•	Adjust animation timing
+	•	Add subtle slide labels
+	•	QA the hero visually like a launch checklist
+
+Just tell me what to do next.
