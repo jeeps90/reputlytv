@@ -219,19 +219,7 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex-1 w-full">
-              {/* Desktop/Tablet: Animated TV */}
-              <div className="hidden md:block">
-                <HeroTV />
-              </div>
-              {/* Mobile: Static image for performance */}
-              <div className="block md:hidden">
-                <img
-                  src="/screens/menu.png"
-                  alt="Digital signage preview"
-                  className="w-full rounded-lg shadow-lg"
-                  data-testid="hero-mobile-preview"
-                />
-              </div>
+              <HeroTV />
             </div>
           </div>
         </div>

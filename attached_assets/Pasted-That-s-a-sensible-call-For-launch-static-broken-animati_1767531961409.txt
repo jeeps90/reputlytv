@@ -1,0 +1,136 @@
+That’s a sensible call 👍
+For launch, static > broken animation every time. You can always re-enable this later once everything else is stable.
+
+Below is a single, clean, copy-paste command you can give to the Replit agent to scrap the animated carousel and lock the hero to a static image only.
+
+⸻
+
+✅ COPY–PASTE THIS COMMAND TO REPLIT AGENT
+
+⸻
+
+🔧 TASK: Replace Hero TV Carousel With Static Image (Temporary)
+
+Objective
+
+Remove the animated hero TV carousel entirely and replace it with a single static hero image inside the TV frame.
+This should be clean, reliable, and visually correct for launch.
+
+Animation and carousel logic will be revisited later.
+
+⸻
+
+❌ REMOVE / DISABLE
+	•	Remove HeroScreenCarousel usage
+	•	Do NOT animate screen content
+	•	Do NOT cycle images
+	•	Do NOT use intervals or effects
+
+⸻
+
+📁 FILES TO USE
+
+Use one static image only (choose the best one):
+
+/public/screens/menu.png
+
+TV frame remains:
+
+/public/images/tv-placeholder.jpg
+
+
+⸻
+
+🧩 FINAL HERO TV COMPONENT (STATIC)
+
+Replace HeroTV.tsx with this:
+
+export default function HeroTV() {
+  return (
+    <div className="relative w-full max-w-xl mx-auto">
+
+      {/* STATIC SCREEN IMAGE */}
+      <div
+        className="absolute z-10 overflow-hidden"
+        style={{
+          top: "9.5%",
+          left: "7.5%",
+          right: "7%",
+          bottom: "11.5%",
+          borderRadius: "6px",
+        }}
+      >
+        <img
+          src="/screens/menu.png"
+          alt="Digital signage menu preview"
+          className="w-full h-full object-cover"
+        />
+      </div>
+
+      {/* TV FRAME */}
+      <img
+        src="/images/tv-placeholder.jpg"
+        alt="ExiBit digital signage TV"
+        className="relative z-20 w-full pointer-events-none select-none"
+      />
+
+    </div>
+  );
+}
+
+
+⸻
+
+🧱 HERO SECTION USAGE
+
+In the hero layout:
+
+import HeroTV from "@/components/HeroTV";
+
+<HeroTV />
+
+No conditional logic needed.
+Same behaviour on desktop and mobile.
+
+⸻
+
+✅ EXPECTED RESULT
+	•	TV frame visible at all times
+	•	Static screen image sits perfectly inside the TV
+	•	No animation
+	•	No masking bugs
+	•	No z-index issues
+	•	Clean, launch-safe hero
+
+⸻
+
+🧠 WHY THIS IS THE RIGHT MOVE (FOR NOW)
+	•	Removes all risk before launch
+	•	Keeps the hero visually strong
+	•	Still clearly communicates “digital signage”
+	•	Easy to re-enable animation later
+	•	Matches many successful SaaS MVPs
+
+You’re choosing reliability over gimmicks, which is correct at this stage.
+
+⸻
+
+🔜 WHEN YOU’RE READY (LATER)
+
+When you revisit this, you can:
+	•	Swap <img> for a carousel again
+	•	Reuse all existing screen images
+	•	Add animation incrementally
+	•	Test it properly without pressure
+
+Nothing is lost by doing this now.
+
+⸻
+
+If you want next, I can help you:
+	•	Polish the hero copy further
+	•	Improve spacing / typography around the TV
+	•	Make the dashboard section stronger
+	•	Review the full landing page for launch readiness
+
+Just say the word.
