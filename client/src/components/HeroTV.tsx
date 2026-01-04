@@ -3,26 +3,26 @@ import HeroScreenCarousel from "./HeroScreenCarousel";
 export default function HeroTV() {
   return (
     <div className="relative w-full max-w-xl mx-auto" data-testid="hero-tv">
-      {/* Screen Content - Behind the TV frame */}
+      {/* TV Frame - Base layer */}
+      <img
+        src="/images/tv-placeholder.png"
+        alt="ExiBit digital signage TV"
+        className="relative z-0 w-full"
+      />
+
+      {/* Screen Content - On top of the black screen area */}
       <div
-        className="absolute z-0 overflow-hidden rounded-md"
+        className="absolute z-10 overflow-hidden"
         style={{
-          top: "9%",
-          left: "7%",
-          right: "7%",
-          bottom: "11%",
-          boxShadow: "inset 0 0 22px rgba(0,0,0,0.45)",
+          top: "4%",
+          left: "5.5%",
+          right: "8%",
+          bottom: "9%",
+          borderRadius: "4px",
         }}
       >
         <HeroScreenCarousel />
       </div>
-
-      {/* TV Frame - On top */}
-      <img
-        src="/images/tv-placeholder.png"
-        alt="ExiBit digital signage TV"
-        className="relative z-10 w-full pointer-events-none"
-      />
     </div>
   );
 }
