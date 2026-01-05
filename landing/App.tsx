@@ -17,8 +17,18 @@ import { ParticleBackground } from './components/effects/ParticleBackground';
 
 type View = 'home' | 'contact' | 'privacy' | 'terms' | 'cookies' | 'order';
 
+const getInitialView = (): View => {
+  const path = window.location.pathname;
+  if (path === '/order') return 'order';
+  if (path === '/contact') return 'contact';
+  if (path === '/privacy') return 'privacy';
+  if (path === '/terms') return 'terms';
+  if (path === '/cookies') return 'cookies';
+  return 'home';
+};
+
 const App: React.FC = () => {
-  const [view, setView] = useState<View>('home');
+  const [view, setView] = useState<View>(getInitialView);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const cursorRef = useRef<HTMLDivElement>(null);
 

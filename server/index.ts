@@ -47,9 +47,10 @@ async function initStripe() {
 // Serve static files from public directory (for APK downloads, upload page, etc.)
 app.use(express.static(path.join(process.cwd(), "public")));
 
-// Serve the GitHub-sourced landing page at root
+// Serve the GitHub-sourced landing page assets
 const landingDistPath = path.join(process.cwd(), "landing", "dist");
-app.use("/landing-assets", express.static(path.join(landingDistPath, "assets")));
+// Serve landing page assets at /assets for landing page routes
+app.use("/assets", express.static(path.join(landingDistPath, "assets")));
 
 app.post(
   '/api/stripe/webhook/:uuid',
@@ -137,18 +138,25 @@ app.use((req, res, next) => {
     throw err;
   });
 
-  // Serve landing page at root "/" (from GitHub repo landing/dist)
+  // Serve landing page at root "/" and /order (from GitHub repo landing/dist)
   const fs = await import("fs");
   const landingHtmlPath = path.join(process.cwd(), "landing", "dist", "index.html");
   
-  app.get("/", (_req, res) => {
+  const serveLanding = (_req: Request, res: Response) => {
     if (fs.existsSync(landingHtmlPath)) {
       res.sendFile(landingHtmlPath);
     } else {
       // Fallback to React app if landing not built
       res.redirect("/app");
     }
-  });
+  };
+  
+  app.get("/", serveLanding);
+  app.get("/order", serveLanding);
+  app.get("/contact", serveLanding);
+  app.get("/privacy", serveLanding);
+  app.get("/terms", serveLanding);
+  app.get("/cookies", serveLanding);
 
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
