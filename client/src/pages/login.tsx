@@ -3,7 +3,7 @@ import { useLocation, Link } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Monitor, LogIn } from "lucide-react";
+import { Monitor, LogIn, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,34 +79,50 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/30 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center space-y-4">
+    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden" style={{ fontFamily: "'Inter', sans-serif", backgroundColor: "#fdfdfd" }}>
+      {/* Background effects matching landing page */}
+      <div className="fixed inset-0 bg-gradient-to-br from-white to-blue-50/30 -z-30" />
+      <div className="fixed w-[600px] h-[600px] rounded-full bg-blue-400/10 blur-[80px] -top-[200px] -left-[200px] -z-20" />
+      <div className="fixed w-[600px] h-[600px] rounded-full bg-purple-400/10 blur-[80px] -bottom-[200px] -right-[200px] -z-20" />
+      
+      {/* Back to website link */}
+      <a 
+        href="/"
+        className="absolute top-6 left-6 flex items-center gap-2 text-gray-500 hover:text-blue-600 transition-colors font-medium text-sm"
+        data-testid="link-back-to-website"
+      >
+        <ArrowLeft size={16} />
+        Back to website
+      </a>
+
+      <Card className="w-full max-w-md shadow-2xl border-0 bg-white/80 backdrop-blur-md">
+        <CardHeader className="text-center space-y-4 pb-2">
           <div className="flex justify-center">
-            <div className="flex items-center justify-center w-14 h-14 bg-primary rounded-xl">
-              <Monitor className="w-7 h-7 text-primary-foreground" />
+            <div className="flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl shadow-lg shadow-blue-500/20">
+              <Monitor className="w-8 h-8 text-white" />
             </div>
           </div>
           <div>
-            <CardTitle className="text-2xl font-bold">Exibit</CardTitle>
-            <CardDescription className="mt-2">
+            <CardTitle className="text-3xl font-black text-gray-900 tracking-tight">ExiBit</CardTitle>
+            <CardDescription className="mt-2 text-gray-500 font-medium">
               Sign in to manage your digital signage
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
               <FormField
                 control={form.control}
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Email</FormLabel>
                     <FormControl>
                       <Input
                         type="email"
-                        placeholder="admin@example.com"
+                        placeholder="you@company.com"
+                        className="h-12 rounded-xl border-gray-200 focus:border-blue-600 focus:ring-blue-600"
                         data-testid="input-email"
                         {...field}
                       />
@@ -120,11 +136,12 @@ export default function LoginPage() {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Password</FormLabel>
+                    <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Password</FormLabel>
                     <FormControl>
                       <Input
                         type="password"
                         placeholder="Enter your password"
+                        className="h-12 rounded-xl border-gray-200 focus:border-blue-600 focus:ring-blue-600"
                         data-testid="input-password"
                         {...field}
                       />
@@ -135,34 +152,34 @@ export default function LoginPage() {
               />
               <Button
                 type="submit"
-                className="w-full"
+                className="w-full h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-lg shadow-xl shadow-blue-500/20 transition-all active:scale-[0.98]"
                 disabled={isLoading}
                 data-testid="button-login"
               >
                 {isLoading ? (
                   <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     Signing in...
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <LogIn className="w-4 h-4" />
+                    <LogIn className="w-5 h-5" />
                     Sign In
                   </div>
                 )}
               </Button>
               <div className="text-center">
-                <Link href="/forgot-password" className="text-sm text-muted-foreground hover:text-primary hover:underline" data-testid="link-forgot-password">
+                <Link href="/forgot-password" className="text-sm text-gray-400 hover:text-blue-600 hover:underline font-medium" data-testid="link-forgot-password">
                   Forgot password?
                 </Link>
               </div>
             </form>
           </Form>
         </CardContent>
-        <CardFooter className="flex flex-col gap-4">
-          <div className="text-sm text-muted-foreground text-center">
+        <CardFooter className="flex flex-col gap-4 pt-2">
+          <div className="text-sm text-gray-500 text-center font-medium">
             Don't have an account?{" "}
-            <Link href="/register" className="text-primary hover:underline" data-testid="link-register">
+            <Link href="/app/signup" className="text-blue-600 hover:underline font-bold" data-testid="link-register">
               Create one
             </Link>
           </div>
