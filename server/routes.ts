@@ -424,6 +424,19 @@ export async function registerRoutes(
       
       await createAuditLog("user.login", req, "user", String(user.id), user.email);
       
+      // Claim any unclaimed orders matching user email
+      let claimedOrders = 0;
+      try {
+        if (user.organizationId) {
+          claimedOrders = await storage.claimOrdersForUser(user.email, user.id, user.organizationId);
+          if (claimedOrders > 0) {
+            console.log(`Claimed ${claimedOrders} order(s) for user ${user.email} on login`);
+          }
+        }
+      } catch (claimErr) {
+        console.error('Failed to claim orders on login:', claimErr);
+      }
+      
       return res.json({ 
         user: { 
           id: user.id,
@@ -431,7 +444,8 @@ export async function registerRoutes(
           name: user.name,
           role: user.role,
           organizationId: user.organizationId,
-        } 
+        },
+        claimedOrders,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
