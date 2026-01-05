@@ -4,7 +4,7 @@ import {
   appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
   supportTickets, supportMessages, conversations, messages,
   auditLogs, loginAttempts, emailVerificationTokens, screenLogs,
-  tvAppVersions, appUpdateEvents,
+  tvAppVersions, appUpdateEvents, orders,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -32,6 +32,7 @@ import {
   type TvAppVersion, type InsertTvAppVersion,
   type AppUpdateEvent, type InsertAppUpdateEvent,
   type AppUpdateStatus,
+  type Order, type InsertOrder,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -213,6 +214,15 @@ export interface IStorage {
   
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
+  
+  // Order management
+  createOrder(order: InsertOrder): Promise<Order>;
+  getOrderById(id: number): Promise<Order | undefined>;
+  getOrderByStripeSessionId(sessionId: string): Promise<Order | undefined>;
+  getOrdersByEmail(email: string): Promise<Order[]>;
+  getUnclaimedOrdersByEmail(email: string): Promise<Order[]>;
+  updateOrder(id: number, updates: Partial<Order>): Promise<Order | undefined>;
+  claimOrdersForUser(email: string, userId: number, organizationId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1410,6 +1420,59 @@ export class DatabaseStorage implements IStorage {
     } else {
       await db.insert(siteConfig).values({ key, value });
     }
+  }
+
+  async createOrder(order: InsertOrder): Promise<Order> {
+    const [created] = await db.insert(orders).values(order as any).returning();
+    return created;
+  }
+
+  async getOrderById(id: number): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order;
+  }
+
+  async getOrderByStripeSessionId(sessionId: string): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.stripeSessionId, sessionId));
+    return order;
+  }
+
+  async getOrdersByEmail(email: string): Promise<Order[]> {
+    return db.select().from(orders).where(eq(orders.email, email.toLowerCase())).orderBy(desc(orders.createdAt));
+  }
+
+  async getUnclaimedOrdersByEmail(email: string): Promise<Order[]> {
+    return db.select().from(orders).where(
+      and(
+        eq(orders.email, email.toLowerCase()),
+        isNull(orders.userId),
+        isNull(orders.claimedAt)
+      )
+    ).orderBy(desc(orders.createdAt));
+  }
+
+  async updateOrder(id: number, updates: Partial<Order>): Promise<Order | undefined> {
+    const [updated] = await db.update(orders)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(orders.id, id))
+      .returning();
+    return updated;
+  }
+
+  async claimOrdersForUser(email: string, userId: number, organizationId: number): Promise<number> {
+    const unclaimed = await this.getUnclaimedOrdersByEmail(email);
+    let claimedCount = 0;
+    
+    for (const order of unclaimed) {
+      await this.updateOrder(order.id, {
+        userId,
+        organizationId,
+        claimedAt: new Date(),
+      });
+      claimedCount++;
+    }
+    
+    return claimedCount;
   }
 }
 

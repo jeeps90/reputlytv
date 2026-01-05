@@ -767,3 +767,48 @@ export const insertAppUpdateEventSchema = createInsertSchema(appUpdateEvents).om
 
 export type InsertAppUpdateEvent = z.infer<typeof insertAppUpdateEventSchema>;
 export type AppUpdateEvent = typeof appUpdateEvents.$inferSelect;
+
+// Order statuses for product purchases
+export const orderStatuses = ["pending", "paid", "shipped", "delivered", "cancelled", "refunded"] as const;
+export type OrderStatus = typeof orderStatuses[number];
+
+// Product orders table (for TV stick and other physical products)
+export const orders = pgTable("orders", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+  stripeSessionId: text("stripe_session_id"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  productType: text("product_type").notNull().default("tv-stick"),
+  productName: text("product_name").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  unitPriceCents: integer("unit_price_cents").notNull(),
+  totalPriceCents: integer("total_price_cents").notNull(),
+  currency: text("currency").notNull().default("usd"),
+  status: text("status").notNull().default("pending").$type<OrderStatus>(),
+  shippingName: text("shipping_name"),
+  shippingAddress: text("shipping_address"),
+  shippingCity: text("shipping_city"),
+  shippingState: text("shipping_state"),
+  shippingPostalCode: text("shipping_postal_code"),
+  shippingCountry: text("shipping_country"),
+  metadata: text("metadata"),
+  claimedAt: timestamp("claimed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const ordersRelations = relations(orders, ({ one }) => ({
+  user: one(users, { fields: [orders.userId], references: [users.id] }),
+  organization: one(organizations, { fields: [orders.organizationId], references: [organizations.id] }),
+}));
+
+export const insertOrderSchema = createInsertSchema(orders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type Order = typeof orders.$inferSelect;
