@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Star, ChevronLeft, ChevronRight, Gift, Plus, Minus, CheckCircle, ShieldCheck, Zap, HardDrive, Wifi, Smartphone, ArrowRight, Info, Monitor, Tag, TrendingDown } from 'lucide-react';
+import { Star, ChevronLeft, ChevronRight, Gift, Plus, Minus, CheckCircle, ShieldCheck, Zap, HardDrive, Wifi, Smartphone, ArrowRight, Info, Monitor, Tag, TrendingDown, Loader2, Mail } from 'lucide-react';
 
 interface OrderPageProps {
   onAuthClick: () => void;
@@ -10,6 +10,10 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
   const [activeImg, setActiveImg] = useState(0);
   const [openAccordion, setOpenAccordion] = useState<string | null>('special');
   const [quantity, setQuantity] = useState(1);
+  const [email, setEmail] = useState('');
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [showEmailInput, setShowEmailInput] = useState(false);
+  const [error, setError] = useState('');
 
   const productImages = [
     "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=2070&auto=format&fit=crop", // Tech desk vibe
@@ -51,6 +55,41 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
   const totalSavings = (basePrice * quantity) - totalPrice;
 
   const toggleAccordion = (id: string) => setOpenAccordion(openAccordion === id ? null : id);
+
+  const handleCheckout = async () => {
+    if (!showEmailInput) {
+      setShowEmailInput(true);
+      return;
+    }
+
+    if (!email || !email.includes('@')) {
+      setError('Please enter a valid email address');
+      return;
+    }
+
+    setError('');
+    setIsCheckingOut(true);
+    
+    try {
+      const response = await fetch('/api/checkout/tv-stick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, quantity }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.url) {
+        window.location.href = data.url;
+      } else {
+        setError(data.message || 'Failed to start checkout. Please try again.');
+        setIsCheckingOut(false);
+      }
+    } catch (err) {
+      setError('Network error. Please check your connection and try again.');
+      setIsCheckingOut(false);
+    }
+  };
 
   const priceTiers = [
     { q: 1, label: '1', value: 1, p: 79.00 },
@@ -199,8 +238,44 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                  </div>
                )}
 
-               <button className="w-full py-6 rounded-[24px] bg-blue-600 text-white font-black text-2xl hover:bg-blue-700 transition-all shadow-2xl shadow-blue-500/20 flex items-center justify-center gap-3 active:scale-[0.98]">
-                 BUY IT NOW <ArrowRight size={28} />
+               {showEmailInput && (
+                 <div className="space-y-3">
+                   <div className="relative">
+                     <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                     <input
+                       type="email"
+                       placeholder="Enter your email to continue"
+                       value={email}
+                       onChange={(e) => setEmail(e.target.value)}
+                       className="w-full py-5 pl-12 pr-4 rounded-2xl border-2 border-gray-200 focus:border-blue-600 focus:outline-none font-medium text-lg"
+                       disabled={isCheckingOut}
+                     />
+                   </div>
+                   {error && (
+                     <p className="text-red-500 text-sm font-medium text-center">{error}</p>
+                   )}
+                 </div>
+               )}
+
+               <button 
+                 onClick={handleCheckout}
+                 disabled={isCheckingOut}
+                 className="w-full py-6 rounded-[24px] bg-blue-600 text-white font-black text-2xl hover:bg-blue-700 transition-all shadow-2xl shadow-blue-500/20 flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+               >
+                 {isCheckingOut ? (
+                   <>
+                     <Loader2 className="animate-spin" size={28} />
+                     Processing...
+                   </>
+                 ) : showEmailInput ? (
+                   <>
+                     Proceed to Checkout <ArrowRight size={28} />
+                   </>
+                 ) : (
+                   <>
+                     BUY IT NOW <ArrowRight size={28} />
+                   </>
+                 )}
                </button>
                
                <div className="flex items-center justify-center gap-3 text-sm font-bold text-gray-400">
@@ -388,7 +463,10 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
          <div className="max-w-7xl mx-auto px-4 text-center relative z-10">
             <h2 className="text-5xl md:text-7xl font-black mb-8 tracking-tighter">Start your broadcast <br/> journey today.</h2>
             <div className="flex flex-wrap justify-center gap-6">
-               <button className="bg-blue-600 hover:bg-blue-700 text-white px-12 py-5 rounded-2xl font-black text-xl transition-all shadow-2xl shadow-blue-500/20 active:scale-95">
+               <button 
+                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                 className="bg-blue-600 hover:bg-blue-700 text-white px-12 py-5 rounded-2xl font-black text-xl transition-all shadow-2xl shadow-blue-500/20 active:scale-95"
+               >
                   Order ExiBit Stick
                </button>
                <button onClick={onAuthClick} className="bg-white/10 hover:bg-white/20 text-white border border-white/20 px-12 py-5 rounded-2xl font-black text-xl transition-all active:scale-95">
