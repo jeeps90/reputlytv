@@ -178,7 +178,7 @@ export default function ReviewRewardPage() {
           <CardContent>
             <Button 
               className="w-full" 
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               data-testid="button-go-dashboard"
             >
               Go to Dashboard
@@ -205,7 +205,7 @@ export default function ReviewRewardPage() {
           <CardContent>
             <Button 
               className="w-full" 
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               data-testid="button-go-dashboard"
             >
               Go to Dashboard
@@ -232,7 +232,7 @@ export default function ReviewRewardPage() {
           <CardContent>
             <Button 
               className="w-full" 
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               data-testid="button-go-dashboard"
             >
               Go to Dashboard
@@ -262,7 +262,7 @@ export default function ReviewRewardPage() {
             </p>
             <Button 
               className="w-full" 
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               data-testid="button-go-dashboard"
             >
               Go to Dashboard
@@ -289,7 +289,7 @@ export default function ReviewRewardPage() {
           <CardContent>
             <Button 
               className="w-full" 
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               data-testid="button-go-dashboard"
             >
               Go to Dashboard

@@ -104,3 +104,44 @@ The OTA (Over-The-Air) update system provides enterprise-grade app updates:
 -   `@replit/vite-plugin-runtime-error-modal`: Replit-specific error overlay.
 -   `@replit/vite-plugin-cartographer`: Code navigation for Replit.
 -   `@replit/vite-plugin-dev-banner`: Development banner for Replit.
+
+## Landing Page Integration
+
+The public marketing landing page is sourced from a separate GitHub repository and served as static content.
+
+### Architecture
+
+- **Source Repository:** https://github.com/jeeps90/exibit
+- **Local Directory:** `/landing` (cloned from GitHub)
+- **Built Assets:** `/landing/dist`
+- **Served At:** Root domain `/`
+
+### Routing Structure
+
+| Route | Target | Description |
+|-------|--------|-------------|
+| `/` | Landing page (landing/dist) | Public marketing site |
+| `/app` | React CMS Dashboard | Main application entry |
+| `/app/login` | Login page | Authentication |
+| `/app/signup` | Registration page | New user signup |
+| `/app/subscribe` | Subscription page | Stripe checkout |
+| `/api/*` | Express API | Backend endpoints |
+| `/p/:token` | Player page | Fullscreen content display |
+
+### Updating the Landing Page
+
+To update the landing page from GitHub:
+```bash
+cd landing
+git pull origin main
+npx vite build --outDir dist
+```
+
+### Auth & Subscription Handoff
+
+Landing page buttons redirect to the CMS app:
+- "Sign In" → `/app/login`
+- "Get Started" / "Create Account" → `/app/signup`
+- "Subscribe" / "Start Trial" → `/app/signup`
+
+No Stripe logic exists in the landing page; all payment flows go through the CMS.

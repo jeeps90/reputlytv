@@ -44,7 +44,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (isAuthenticated && !authLoading) {
-      setLocation("/dashboard");
+      setLocation("/app/dashboard");
     }
   }, [isAuthenticated, authLoading, setLocation]);
 
@@ -76,7 +76,7 @@ export default function RegisterPage() {
         title: "Account created!",
         description: "Welcome to Exibit. Let's set up your first screen.",
       });
-      setLocation("/dashboard");
+      setLocation("/app/dashboard");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to create account";
       toast({

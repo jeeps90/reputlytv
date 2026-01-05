@@ -47,6 +47,10 @@ async function initStripe() {
 // Serve static files from public directory (for APK downloads, upload page, etc.)
 app.use(express.static(path.join(process.cwd(), "public")));
 
+// Serve the GitHub-sourced landing page at root
+const landingDistPath = path.join(process.cwd(), "landing", "dist");
+app.use("/landing-assets", express.static(path.join(landingDistPath, "assets")));
+
 app.post(
   '/api/stripe/webhook/:uuid',
   express.raw({ type: 'application/json' }),
@@ -131,6 +135,19 @@ app.use((req, res, next) => {
 
     res.status(status).json({ message });
     throw err;
+  });
+
+  // Serve landing page at root "/" (from GitHub repo landing/dist)
+  const fs = await import("fs");
+  const landingHtmlPath = path.join(process.cwd(), "landing", "dist", "index.html");
+  
+  app.get("/", (_req, res) => {
+    if (fs.existsSync(landingHtmlPath)) {
+      res.sendFile(landingHtmlPath);
+    } else {
+      // Fallback to React app if landing not built
+      res.redirect("/app");
+    }
   });
 
   // importantly only setup vite in development and after

@@ -32,7 +32,6 @@ import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
 import SupportPage from "@/pages/support";
 import PairPage from "@/pages/pair";
 import TvAppUpdatesPage from "@/pages/tv-app-updates";
-import LandingPage from "@/pages/landing";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -80,11 +79,13 @@ function HomeRoute() {
   
   // Redirect authenticated users to dashboard
   if (isAuthenticated) {
-    setLocation("/dashboard");
+    setLocation("/app/dashboard");
     return null;
   }
   
-  return <LandingPage />;
+  // Redirect to external landing page at root
+  window.location.href = "/";
+  return null;
 }
 
 function Router() {
@@ -100,6 +101,10 @@ function Router() {
 
   return (
     <Switch>
+      {/* Auth routes - available at both /app/* and root */}
+      <Route path="/app/login" component={LoginPage} />
+      <Route path="/app/signup" component={RegisterPage} />
+      <Route path="/app/register" component={RegisterPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/register" component={RegisterPage} />
       <Route path="/forgot-password" component={ForgotPasswordPage} />
@@ -109,6 +114,26 @@ function Router() {
         <ProtectedRoute>
           <PairPage />
         </ProtectedRoute>
+      </Route>
+      <Route path="/app/dashboard">
+        <ProtectedAdminRoute>
+          <DashboardPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/app/subscribe">
+        <ProtectedAdminRoute>
+          <SubscriptionPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/app/screens">
+        <ProtectedAdminRoute>
+          <ScreensPage />
+        </ProtectedAdminRoute>
+      </Route>
+      <Route path="/app">
+        <ProtectedAdminRoute>
+          <DashboardPage />
+        </ProtectedAdminRoute>
       </Route>
       <Route path="/dashboard">
         <ProtectedAdminRoute>

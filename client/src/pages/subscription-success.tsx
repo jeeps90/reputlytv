@@ -91,7 +91,7 @@ export default function SubscriptionSuccessPage() {
         <CardContent className="space-y-4">
           {!isVerifying && verified && (
             <Button
-              onClick={() => setLocation("/screens")}
+              onClick={() => setLocation("/app/screens")}
               className="w-full"
               data-testid="button-create-first-screen"
             >
@@ -102,7 +102,7 @@ export default function SubscriptionSuccessPage() {
           {!isVerifying && (
             <Button
               variant={verified ? "outline" : "default"}
-              onClick={() => setLocation("/dashboard")}
+              onClick={() => setLocation("/app/dashboard")}
               className="w-full"
               data-testid="button-go-to-dashboard"
             >

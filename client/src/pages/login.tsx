@@ -34,7 +34,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && !authLoading) {
-      setLocation("/dashboard");
+      setLocation("/app/dashboard");
     }
   }, [isAuthenticated, authLoading, setLocation]);
 
@@ -59,7 +59,7 @@ export default function LoginPage() {
           title: "Welcome back!",
           description: "You have been logged in successfully.",
         });
-        setLocation("/dashboard");
+        setLocation("/app/dashboard");
       } else {
         toast({
           title: "Login failed",
