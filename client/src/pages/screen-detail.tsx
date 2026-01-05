@@ -449,7 +449,7 @@ function MediaScheduleDialog({
                       name="daysOfWeek"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Days</FormLabel>
+                          <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Days</FormLabel>
                           <div className="flex flex-wrap gap-2">
                             {dayNames.map((day, index) => (
                               <Button
@@ -474,7 +474,7 @@ function MediaScheduleDialog({
                         name="startTime"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Start Time</FormLabel>
+                            <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Start Time</FormLabel>
                             <FormControl>
                               <Input type="time" data-testid="input-media-start-time" {...field} />
                             </FormControl>
@@ -487,7 +487,7 @@ function MediaScheduleDialog({
                         name="endTime"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>End Time</FormLabel>
+                            <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">End Time</FormLabel>
                             <FormControl>
                               <Input type="time" data-testid="input-media-end-time" {...field} />
                             </FormControl>
@@ -502,7 +502,7 @@ function MediaScheduleDialog({
                       render={({ field }) => (
                         <FormItem className="flex items-center justify-between rounded-lg border p-3">
                           <div className="space-y-0.5">
-                            <FormLabel className="text-sm">Enabled</FormLabel>
+                            <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Enabled</FormLabel>
                           </div>
                           <FormControl>
                             <Switch
@@ -796,7 +796,7 @@ function AddScheduleDialog({
               name="dayOfWeek"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Day of Week</FormLabel>
+                  <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Day of Week</FormLabel>
                   <Select
                     value={field.value.toString()}
                     onValueChange={(value) => field.onChange(parseInt(value))}
@@ -824,7 +824,7 @@ function AddScheduleDialog({
                 name="startTime"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Start Time</FormLabel>
+                    <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">Start Time</FormLabel>
                     <FormControl>
                       <Input type="time" data-testid="input-start-time" {...field} />
                     </FormControl>
@@ -837,7 +837,7 @@ function AddScheduleDialog({
                 name="endTime"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>End Time</FormLabel>
+                    <FormLabel className="text-xs font-bold text-gray-500 uppercase tracking-widest">End Time</FormLabel>
                     <FormControl>
                       <Input type="time" data-testid="input-end-time" {...field} />
                     </FormControl>
@@ -1036,7 +1036,7 @@ export default function ScreenDetailPage() {
         </Link>
         <div className="flex-1">
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-bold" data-testid="heading-screen-name">
+            <h1 className="text-3xl font-black tracking-tight" data-testid="heading-screen-name">
               {screen.name}
             </h1>
             <Badge variant={screen.isActive ? "default" : "secondary"}>
@@ -1049,9 +1049,9 @@ export default function ScreenDetailPage() {
         </div>
       </div>
 
-      <Card>
+      <Card className="shadow-lg">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Player URL</CardTitle>
+          <CardTitle className="text-xs font-bold text-gray-500 uppercase tracking-widest">Player URL</CardTitle>
           <CardDescription>
             Use this URL to display content on your screen
           </CardDescription>
@@ -1077,10 +1077,10 @@ export default function ScreenDetailPage() {
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-lg">Playlist</CardTitle>
+              <CardTitle className="text-xs font-bold text-gray-500 uppercase tracking-widest">Playlist</CardTitle>
               <CardDescription>
                 {screen.playlist.length} item{screen.playlist.length !== 1 ? 's' : ''} in rotation
               </CardDescription>
@@ -1133,10 +1133,10 @@ export default function ScreenDetailPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-lg">Screen Schedule</CardTitle>
+              <CardTitle className="text-xs font-bold text-gray-500 uppercase tracking-widest">Screen Schedule</CardTitle>
               <CardDescription>
                 {screen.scheduleRules.length === 0 
                   ? "Content plays 24/7"
@@ -1184,11 +1184,11 @@ export default function ScreenDetailPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card className="shadow-lg">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-muted-foreground" />
-            <CardTitle className="text-lg">Display Settings</CardTitle>
+            <CardTitle className="text-xs font-bold text-gray-500 uppercase tracking-widest">Display Settings</CardTitle>
           </div>
           <CardDescription>
             Configure how content appears on this screen
@@ -1197,7 +1197,7 @@ export default function ScreenDetailPage() {
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <label className="text-sm font-medium">Screen Rotation</label>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Screen Rotation</label>
               <p className="text-xs text-muted-foreground">
                 Rotate content for vertically mounted screens
               </p>
@@ -1245,11 +1245,11 @@ export default function ScreenDetailPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="shadow-lg">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Activity className="w-5 h-5 text-muted-foreground" />
-            <CardTitle className="text-lg">Device Diagnostics</CardTitle>
+            <CardTitle className="text-xs font-bold text-gray-500 uppercase tracking-widest">Device Diagnostics</CardTitle>
           </div>
           <CardDescription>
             View device logs, health status, and troubleshoot issues

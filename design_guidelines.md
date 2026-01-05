@@ -12,15 +12,17 @@
 ## Brand Identity
 
 **Colors:**
-- Primary Green: #00C46B (CTAs, active states, success indicators)
-- Secondary Blue: #2563EB (links, info states)
-- Neutrals: White backgrounds, slate/gray-100 for cards, gray-700 for text
-- Status Colors: Red for errors, amber for warnings, green for active/success
+- Primary Blue: #2563EB / blue-600 (CTAs, active states, primary actions)
+- Accent Blue: #3B82F6 / blue-500 (hover states, links)
+- Neutrals: White backgrounds (#fdfdfd), gray-50 for cards, gray-900 for headings, gray-500 for secondary text
+- Status Colors: Red for errors/destructive, amber for warnings, green for online/success
+- Gradients: Subtle blue-to-white backgrounds with blur effects for auth pages
 
 **Typography:**
-- Headings: Inter or Manrope (600-700 weight)
-- Body: Inter or System UI (400-500 weight)
-- Sizes: text-2xl for page titles, text-lg for section headers, text-base for body
+- Headings: Inter (700-900 weight / font-bold to font-black)
+- Body: Inter (400-500 weight)
+- Sizes: text-3xl font-black for page titles, text-lg for section headers, text-base for body
+- Labels: text-xs font-bold uppercase tracking-widest for form labels
 
 ## Layout System
 
@@ -39,23 +41,23 @@
 
 ### Navigation
 **Top Bar:**
-- Fixed header with "Exibit" logo/text (left)
+- Fixed header with "ExiBit" logo/text (left)
 - User email + logout button (right)
 - Height: h-16, white bg with subtle bottom border
-- Primary green accent on logo
+- Primary blue accent on logo (bg-blue-600)
 
 **Sidebar:**
 - Fixed left sidebar (240px)
 - Navigation items: Screens, Media, Dashboard
-- Active state: green background (#00C46B with 10% opacity), green left border (4px)
-- Hover: subtle gray background
-- Icons from Heroicons (outline style)
+- Active state: blue background (blue-600 with 10% opacity), blue accent
+- Hover: subtle gray background with elevation
+- Icons from Lucide React (outline style)
 
 ### Cards & Containers
-- White background with shadow-sm
-- Rounded corners: rounded-lg
-- Border: border border-gray-200
-- Hover state: shadow-md transition
+- White background with shadow-lg
+- Rounded corners: rounded-lg to rounded-2xl
+- Border: border border-gray-100 or border-0 for clean look
+- Hover state: shadow-xl transition, hover:-translate-y-1 for interactive cards
 
 ### Data Display
 
@@ -81,22 +83,22 @@
 ### Forms & Inputs
 
 **Text Inputs:**
-- Border: border-gray-300, rounded-md
-- Focus: ring-2 ring-primary-green, border-primary-green
-- Height: h-10
-- Padding: px-3
+- Border: border-gray-200, rounded-xl
+- Focus: ring-2 ring-blue-600, border-blue-600
+- Height: h-12 for prominent inputs, h-10 for compact
+- Padding: px-4
 
 **Buttons:**
-- Primary: bg-primary-green, white text, rounded-md, px-4 py-2, shadow-sm
-- Secondary: border border-gray-300, gray-700 text, white bg
+- Primary: bg-blue-600 hover:bg-blue-700, white text, rounded-2xl, px-6 py-3, shadow-xl shadow-blue-500/20
+- Secondary: border border-gray-200, gray-700 text, white bg, rounded-xl
 - Danger: red-600 bg for delete actions
-- Ghost: transparent bg, hover gray-100
+- Ghost: transparent bg, hover elevation effect
 
 **File Upload Zone:**
 - Dashed border (border-2 border-dashed border-gray-300)
 - Large dropzone area (min-h-48)
 - Center-aligned icon + text
-- Drag-over state: border-primary-green, bg-green-50
+- Drag-over state: border-primary (blue-600), bg-blue-50
 - File type/size limits clearly stated below
 
 **Select/Dropdown:**
@@ -122,11 +124,14 @@
 
 ## Page-Specific Layouts
 
-### Login Page
+### Login/Register Pages
 - Centered card (max-w-md)
-- Vertical stack: Logo/title, form fields, submit button
-- Clean white card on gray-50 background
-- No distractions
+- Gradient background: from-white to-blue-50/30 with blur effects
+- Card: shadow-2xl border-0 bg-white/80 backdrop-blur-md
+- Logo box: bg-blue-600 rounded-2xl shadow-lg shadow-blue-500/20
+- Headings: text-3xl font-black text-gray-900 tracking-tight
+- "Back to website" link in top-left corner
+- Inter font family
 
 ### Dashboard Overview
 - Stats cards in grid (2-3 columns)
@@ -169,11 +174,11 @@
 
 ## Visual Hierarchy
 
-- Page titles: Large, bold, top of content area
+- Page titles: Large, bold (text-3xl font-black), top of content area
 - Section headers: Medium weight, with subtle bottom border
-- Action buttons: Primary green draws eye to key actions
+- Action buttons: Primary blue draws eye to key actions
 - Secondary info: Smaller text, muted gray colors
-- Status indicators: Color-coded dots/badges for quick scanning
+- Status indicators: Color-coded dots/badges for quick scanning (green for online, gray for offline)
 
 ## Images & Media
 
