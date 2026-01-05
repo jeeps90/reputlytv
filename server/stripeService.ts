@@ -150,6 +150,46 @@ export class StripeService {
     
     return true;
   }
+
+  async createOneTimeCheckoutSession(params: {
+    customerEmail: string;
+    productName: string;
+    unitAmount: number;
+    quantity: number;
+    successUrl: string;
+    cancelUrl: string;
+    metadata?: Record<string, string>;
+    shippingAddressCollection?: boolean;
+  }) {
+    const stripe = await getUncachableStripeClient();
+    
+    const sessionParams: any = {
+      payment_method_types: ['card'],
+      line_items: [{
+        price_data: {
+          currency: 'usd',
+          product_data: {
+            name: params.productName,
+          },
+          unit_amount: params.unitAmount,
+        },
+        quantity: params.quantity,
+      }],
+      mode: 'payment',
+      success_url: params.successUrl,
+      cancel_url: params.cancelUrl,
+      customer_email: params.customerEmail,
+      metadata: params.metadata || {},
+    };
+
+    if (params.shippingAddressCollection) {
+      sessionParams.shipping_address_collection = {
+        allowed_countries: ['US', 'CA', 'GB', 'AU', 'DE', 'FR', 'ES', 'IT', 'NL', 'BE', 'AT', 'CH'],
+      };
+    }
+
+    return await stripe.checkout.sessions.create(sessionParams);
+  }
 }
 
 export const stripeService = new StripeService();

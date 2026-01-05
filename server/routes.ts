@@ -3112,6 +3112,102 @@ export async function registerRoutes(
     }
   });
 
+  // TV Stick one-time purchase checkout (public endpoint - no auth required)
+  app.post("/api/checkout/tv-stick", async (req, res) => {
+    try {
+      const { email, quantity = 1 } = req.body;
+      
+      if (!email || typeof email !== 'string') {
+        return res.status(400).json({ message: "Email is required" });
+      }
+      
+      const qty = Math.min(Math.max(1, parseInt(quantity) || 1), 10);
+      
+      // Volume pricing: $79 (1), $69 (2), $49 (3), $47 (4), $45 (5+)
+      let unitPrice: number;
+      if (qty >= 5) unitPrice = 4500;
+      else if (qty === 4) unitPrice = 4700;
+      else if (qty === 3) unitPrice = 4900;
+      else if (qty === 2) unitPrice = 6900;
+      else unitPrice = 7900;
+      
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      
+      const session = await stripeService.createOneTimeCheckoutSession({
+        customerEmail: email.toLowerCase().trim(),
+        productName: 'Exibit TV Stick',
+        unitAmount: unitPrice,
+        quantity: qty,
+        successUrl: `${baseUrl}/app/order-success?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/#pricing`,
+        metadata: {
+          productType: 'tv_stick',
+          quantity: qty.toString(),
+          unitPriceCents: unitPrice.toString(),
+        },
+        shippingAddressCollection: true,
+      });
+      
+      // Create order record
+      await storage.createOrder({
+        email: email.toLowerCase().trim(),
+        stripeSessionId: session.id,
+        productType: 'tv_stick',
+        quantity: qty,
+        unitPriceCents: unitPrice,
+        totalCents: unitPrice * qty,
+        status: 'pending',
+      });
+      
+      res.json({ url: session.url, sessionId: session.id });
+    } catch (error: any) {
+      console.error("TV_STICK_CHECKOUT_ERROR", error);
+      res.status(500).json({ 
+        message: "Failed to create checkout session",
+        error: error?.message,
+      });
+    }
+  });
+
+  // Get order status by session ID (for order success page)
+  app.get("/api/orders/session/:sessionId", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const order = await storage.getOrderByStripeSessionId(sessionId);
+      
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+      
+      // If order is still pending, try to update status from Stripe
+      if (order.status === 'pending') {
+        const checkoutSession = await stripeService.retrieveCheckoutSession(sessionId);
+        
+        if (checkoutSession.payment_status === 'paid') {
+          const shipping = checkoutSession.shipping_details;
+          await storage.updateOrder(order.id, {
+            status: 'paid',
+            shippingName: shipping?.name || null,
+            shippingAddressLine1: shipping?.address?.line1 || null,
+            shippingAddressLine2: shipping?.address?.line2 || null,
+            shippingCity: shipping?.address?.city || null,
+            shippingState: shipping?.address?.state || null,
+            shippingPostalCode: shipping?.address?.postal_code || null,
+            shippingCountry: shipping?.address?.country || null,
+          });
+          
+          const updatedOrder = await storage.getOrderById(order.id);
+          return res.json(updatedOrder);
+        }
+      }
+      
+      res.json(order);
+    } catch (error: any) {
+      console.error("Get order by session error:", error);
+      res.status(500).json({ message: "Failed to get order" });
+    }
+  });
+
   app.post("/api/subscription/portal", isAuthenticated, async (req, res) => {
     try {
       const organizationId = req.session.organizationId;
