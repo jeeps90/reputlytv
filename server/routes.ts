@@ -493,6 +493,17 @@ export async function registerRoutes(
         console.error('Failed to send welcome email:', err)
       );
 
+      // Claim any unclaimed orders for this email
+      let claimedOrders = 0;
+      try {
+        claimedOrders = await storage.claimOrdersForUser(user.email, user.id, organization.id);
+        if (claimedOrders > 0) {
+          console.log(`Claimed ${claimedOrders} order(s) for user ${user.email}`);
+        }
+      } catch (claimErr) {
+        console.error('Failed to claim orders:', claimErr);
+      }
+
       return res.status(201).json({
         user: {
           id: user.id,
@@ -505,6 +516,7 @@ export async function registerRoutes(
           id: organization.id,
           name: organization.name,
         },
+        claimedOrders,
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
