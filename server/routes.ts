@@ -2165,6 +2165,8 @@ export async function registerRoutes(
           kioskEnabled: screen.kioskEnabled ?? true,
           preventSleep: screen.preventSleep ?? true,
           adminPin: screen.adminPin ?? undefined,
+          tickerEnabled: screen.tickerEnabled ?? false,
+          tickerText: screen.tickerText ?? "",
         },
         playlist: validPlaylist,
         scheduleRules: screen.scheduleRules,
