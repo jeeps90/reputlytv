@@ -2088,6 +2088,16 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Media not found" });
       }
 
+      // Check if this is R2 storage (no /objects/ prefix) vs Replit storage
+      const isReplitStorage = mediaItem.objectPath.startsWith('/objects/');
+      
+      if (!isReplitStorage && isR2Configured()) {
+        // For R2 files, redirect to the public URL
+        const publicUrl = getPublicUrl(mediaItem.objectPath);
+        return res.redirect(302, publicUrl);
+      }
+
+      // Replit Object Storage - stream the file
       const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
       const [metadata] = await file.getMetadata();
       const fileSize = parseInt(metadata.size as string) || 0;
@@ -2220,13 +2230,25 @@ export async function registerRoutes(
       const playlistWithProxyUrls = await Promise.all(
         expandedPlaylist.map(async (mediaItem) => {
           try {
-            // Verify file exists first
+            // Verify file exists first - handle R2 vs Replit Object Storage
             if (mediaItem.objectPath) {
-              const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
-              const [exists] = await file.exists();
-              if (!exists) {
-                throw new Error("File not found");
+              const isReplitStorage = mediaItem.objectPath.startsWith('/objects/');
+              
+              if (isReplitStorage) {
+                // Check Replit Object Storage
+                const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
+                const [exists] = await file.exists();
+                if (!exists) {
+                  throw new Error("File not found in Replit storage");
+                }
+              } else if (isR2Configured()) {
+                // For R2, check if file exists using R2 API
+                const r2Exists = await objectExists(mediaItem.objectPath);
+                if (!r2Exists) {
+                  throw new Error("File not found in R2");
+                }
               }
+              
               // Use proxy URL instead of signed URL to avoid CORS
               const proxyUrl = `/api/media-proxy/${mediaItem.id}`;
               return {
