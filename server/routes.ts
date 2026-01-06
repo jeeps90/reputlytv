@@ -1567,8 +1567,14 @@ export async function registerRoutes(
         processingError: null, // Clear any previous error
       });
       
+      // Refetch to get the updated media row (not stale data)
+      const updatedMediaItem = await storage.getMediaById(mediaId, organizationId);
+      if (!updatedMediaItem) {
+        return res.status(500).json({ message: "Media not found after update" });
+      }
+      
       // Start processing in background (don't await)
-      processDocumentInBackground(mediaItem, organizationId).catch(err => {
+      processDocumentInBackground(updatedMediaItem, organizationId).catch(err => {
         console.error(`Background document processing failed for media ${mediaId}:`, err);
       });
       
