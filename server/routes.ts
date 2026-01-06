@@ -31,7 +31,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2 } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2, downloadFromR2, uploadBufferToR2 } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -1577,32 +1577,69 @@ export async function registerRoutes(
   // Background document processing function
   async function processDocumentInBackground(mediaItem: any, organizationId: number | null | undefined) {
     const tempDir = os.tmpdir();
-    const tempFile = path.join(tempDir, `doc-${nanoid()}-${path.basename(mediaItem.filenameOriginal)}`);
+    const safeFilename = path.basename(mediaItem.filenameOriginal).replace(/[^a-zA-Z0-9.-]/g, '_');
+    const tempFile = path.join(tempDir, `doc-${nanoid()}-${safeFilename}`);
+    
+    console.log(`[DOC-PROCESS] Starting processing for media ID ${mediaItem.id}`);
+    console.log(`[DOC-PROCESS] Original filename: ${mediaItem.filenameOriginal}`);
+    console.log(`[DOC-PROCESS] MIME type: ${mediaItem.mimeType}`);
+    console.log(`[DOC-PROCESS] Object path: ${mediaItem.objectPath}`);
+    console.log(`[DOC-PROCESS] File size: ${mediaItem.sizeBytes} bytes`);
+    console.log(`[DOC-PROCESS] Temp file: ${tempFile}`);
+    console.log(`[DOC-PROCESS] R2 configured: ${isR2Configured()}`);
     
     try {
-      console.log(`Processing document: ${mediaItem.filenameOriginal} (ID: ${mediaItem.id})`);
-      
-      // Download file from storage
-      const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
-      const [exists] = await file.exists();
-      if (!exists) {
-        throw new Error("File not found in storage");
+      // Download file from appropriate storage backend
+      if (isR2Configured()) {
+        console.log(`[DOC-PROCESS] Downloading from R2: ${mediaItem.objectPath}`);
+        try {
+          const buffer = await downloadFromR2(mediaItem.objectPath);
+          if (!buffer) {
+            throw new Error(`File not found in R2 storage: ${mediaItem.objectPath}`);
+          }
+          fs.writeFileSync(tempFile, buffer);
+          console.log(`[DOC-PROCESS] Downloaded ${buffer.length} bytes from R2`);
+        } catch (r2Error: any) {
+          console.error(`[DOC-PROCESS] R2 download error:`, r2Error);
+          throw new Error(`Failed to download from R2: ${r2Error.message}`);
+        }
+      } else {
+        console.log(`[DOC-PROCESS] Downloading from Replit object storage: ${mediaItem.objectPath}`);
+        const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
+        const [exists] = await file.exists();
+        if (!exists) {
+          throw new Error(`File not found in Replit storage: ${mediaItem.objectPath}`);
+        }
+        
+        await new Promise<void>((resolve, reject) => {
+          const writeStream = fs.createWriteStream(tempFile);
+          file.createReadStream()
+            .on("error", (err) => {
+              console.error(`[DOC-PROCESS] Stream error:`, err);
+              reject(err);
+            })
+            .pipe(writeStream)
+            .on("finish", () => {
+              console.log(`[DOC-PROCESS] Download complete`);
+              resolve();
+            })
+            .on("error", reject);
+        });
       }
       
-      // Download to temp file
-      await new Promise<void>((resolve, reject) => {
-        const writeStream = fs.createWriteStream(tempFile);
-        file.createReadStream()
-          .on("error", reject)
-          .pipe(writeStream)
-          .on("finish", resolve)
-          .on("error", reject);
-      });
+      // Verify temp file exists and has content
+      const tempStats = fs.statSync(tempFile);
+      console.log(`[DOC-PROCESS] Temp file size: ${tempStats.size} bytes`);
+      if (tempStats.size === 0) {
+        throw new Error("Downloaded file is empty");
+      }
       
       // Convert document to images
+      console.log(`[DOC-PROCESS] Starting conversion...`);
       const result = await convertDocumentToImages(tempFile, mediaItem.mimeType);
       
       if (!result.success) {
+        console.error(`[DOC-PROCESS] Conversion failed: ${result.error}`);
         await storage.updateMedia(mediaItem.id, { 
           processingStatus: "failed",
           processingError: result.error || "Conversion failed",
@@ -1610,23 +1647,35 @@ export async function registerRoutes(
         return;
       }
       
+      console.log(`[DOC-PROCESS] Conversion successful: ${result.slideCount} slides`);
+      
       // Upload each slide as a separate media item
       const baseDir = path.dirname(mediaItem.objectPath);
       const docId = nanoid(8);
       
       for (const slide of result.slides) {
-        const slideObjectPath = `${baseDir}/slides/${docId}/slide-${String(slide.index + 1).padStart(3, "0")}.png`;
+        const slideFilename = `slide-${String(slide.index + 1).padStart(3, "0")}.png`;
+        let slideUrl: string;
+        let slideObjectPath: string;
         
-        // Upload slide image to object storage
-        const slideFile = await objectStorageService.getObjectEntityFile(slideObjectPath);
-        await slideFile.save(slide.buffer, { contentType: "image/png" });
-        
-        // Get signed URL for the slide
-        const slideUrl = await objectStorageService.getSignedReadUrl(slideObjectPath, 86400);
+        if (isR2Configured()) {
+          // Upload to R2
+          slideObjectPath = `${baseDir}/slides/${docId}/${slideFilename}`;
+          const uploadResult = await uploadBufferToR2(slide.buffer, slideObjectPath, "image/png");
+          slideUrl = uploadResult.url;
+          console.log(`[DOC-PROCESS] Uploaded slide ${slide.index + 1} to R2: ${slideObjectPath}`);
+        } else {
+          // Upload to Replit object storage
+          slideObjectPath = `${baseDir}/slides/${docId}/${slideFilename}`;
+          const slideFile = await objectStorageService.getObjectEntityFile(slideObjectPath);
+          await slideFile.save(slide.buffer, { contentType: "image/png" });
+          slideUrl = await objectStorageService.getSignedReadUrl(slideObjectPath, 86400);
+          console.log(`[DOC-PROCESS] Uploaded slide ${slide.index + 1} to Replit storage`);
+        }
         
         // Create media record for the slide
         await storage.createMedia({
-          filenameOriginal: slide.filename,
+          filenameOriginal: slideFilename,
           objectPath: slideObjectPath,
           url: slideUrl,
           mimeType: "image/png",
@@ -1645,9 +1694,10 @@ export async function registerRoutes(
         slideCount: result.slideCount,
       });
       
-      console.log(`Document processed successfully: ${mediaItem.filenameOriginal} - ${result.slideCount} slides`);
+      console.log(`[DOC-PROCESS] SUCCESS: ${mediaItem.filenameOriginal} - ${result.slideCount} slides created`);
     } catch (error: any) {
-      console.error(`Document processing error for ${mediaItem.id}:`, error);
+      console.error(`[DOC-PROCESS] FAILED for media ${mediaItem.id}:`, error);
+      console.error(`[DOC-PROCESS] Error stack:`, error.stack);
       await storage.updateMedia(mediaItem.id, { 
         processingStatus: "failed",
         processingError: error.message || "Processing failed",
@@ -1655,7 +1705,10 @@ export async function registerRoutes(
     } finally {
       // Clean up temp file
       if (fs.existsSync(tempFile)) {
-        try { fs.unlinkSync(tempFile); } catch {}
+        try { 
+          fs.unlinkSync(tempFile);
+          console.log(`[DOC-PROCESS] Cleaned up temp file`);
+        } catch {}
       }
     }
   }

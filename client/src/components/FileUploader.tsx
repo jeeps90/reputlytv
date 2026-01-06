@@ -160,6 +160,46 @@ function isDocumentType(mimeType: string): boolean {
          mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 }
 
+// File extension to MIME type mapping for validation
+const extensionToMimeType: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+  '.pdf': 'application/pdf',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+function getFileExtension(filename: string): string {
+  const lastDot = filename.lastIndexOf('.');
+  return lastDot >= 0 ? filename.slice(lastDot).toLowerCase() : '';
+}
+
+function isAllowedFile(file: File, allowedMimeTypes: string[]): boolean {
+  // First check by MIME type
+  if (allowedMimeTypes.includes(file.type)) {
+    return true;
+  }
+  // Fallback: check by file extension (browsers sometimes report wrong MIME types)
+  const ext = getFileExtension(file.name);
+  const expectedMime = extensionToMimeType[ext];
+  if (expectedMime && allowedMimeTypes.includes(expectedMime)) {
+    return true;
+  }
+  return false;
+}
+
+function getEffectiveMimeType(file: File): string {
+  // If browser detected a valid MIME type, use it
+  if (file.type && file.type !== 'application/octet-stream') {
+    return file.type;
+  }
+  // Otherwise, infer from extension
+  const ext = getFileExtension(file.name);
+  return extensionToMimeType[ext] || file.type || 'application/octet-stream';
+}
+
 export function FileUploader({
   maxNumberOfFiles = 10,
   maxFileSize = 104857600,
@@ -179,22 +219,35 @@ export function FileUploader({
   const [showModal, setShowModal] = useState(false);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const acceptTypes = allowedFileTypes.join(",");
+  // Include both MIME types and file extensions for better browser support
+  const acceptTypes = [
+    ...allowedFileTypes,
+    ".png", ".jpg", ".jpeg", ".mp4", ".pdf", ".ppt", ".pptx"
+  ].join(",");
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
     const validFiles: FileItem[] = [];
+    const rejectedFiles: string[] = [];
+    setFileError(null);
 
     for (const file of selectedFiles) {
-      if (files.length + validFiles.length >= maxNumberOfFiles) break;
+      if (files.length + validFiles.length >= maxNumberOfFiles) {
+        rejectedFiles.push(`${file.name}: Maximum ${maxNumberOfFiles} files allowed`);
+        continue;
+      }
 
-      if (!allowedFileTypes.includes(file.type)) {
+      if (!isAllowedFile(file, allowedFileTypes)) {
+        const ext = getFileExtension(file.name);
+        rejectedFiles.push(`${file.name}: File type "${ext || file.type || 'unknown'}" is not supported`);
         continue;
       }
 
       if (file.size > maxFileSize) {
+        rejectedFiles.push(`${file.name}: File too large (max ${formatBytes(maxFileSize)})`);
         continue;
       }
 
@@ -203,6 +256,10 @@ export function FileUploader({
         status: "pending",
         progress: 0,
       });
+    }
+
+    if (rejectedFiles.length > 0) {
+      setFileError(rejectedFiles.join(". "));
     }
 
     setFiles(prev => [...prev, ...validFiles]);
@@ -386,15 +443,22 @@ export function FileUploader({
     e.preventDefault();
     const droppedFiles = Array.from(e.dataTransfer.files);
     const validFiles: FileItem[] = [];
+    const rejectedFiles: string[] = [];
 
     for (const file of droppedFiles) {
-      if (files.length + validFiles.length >= maxNumberOfFiles) break;
+      if (files.length + validFiles.length >= maxNumberOfFiles) {
+        rejectedFiles.push(`${file.name}: Maximum ${maxNumberOfFiles} files allowed`);
+        continue;
+      }
 
-      if (!allowedFileTypes.includes(file.type)) {
+      if (!isAllowedFile(file, allowedFileTypes)) {
+        const ext = getFileExtension(file.name);
+        rejectedFiles.push(`${file.name}: File type "${ext || file.type || 'unknown'}" is not supported`);
         continue;
       }
 
       if (file.size > maxFileSize) {
+        rejectedFiles.push(`${file.name}: File too large (max ${formatBytes(maxFileSize)})`);
         continue;
       }
 
@@ -403,6 +467,12 @@ export function FileUploader({
         status: "pending",
         progress: 0,
       });
+    }
+
+    if (rejectedFiles.length > 0) {
+      setFileError(rejectedFiles.join(". "));
+    } else {
+      setFileError(null);
     }
 
     setFiles(prev => [...prev, ...validFiles]);
@@ -463,6 +533,14 @@ export function FileUploader({
                 Supported: MP4, PNG, JPG, PDF, PPT, PPTX (max {formatBytes(maxFileSize)})
               </p>
             </div>
+
+            {fileError && (
+              <Alert variant="destructive" data-testid="alert-file-error">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>File not accepted</AlertTitle>
+                <AlertDescription className="text-sm">{fileError}</AlertDescription>
+              </Alert>
+            )}
 
             {files.length > 0 && (
               <div className="space-y-2 max-h-80 overflow-auto">

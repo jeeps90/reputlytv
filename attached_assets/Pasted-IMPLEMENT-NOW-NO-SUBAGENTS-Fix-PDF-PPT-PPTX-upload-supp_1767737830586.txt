@@ -1,0 +1,49 @@
+IMPLEMENT NOW (NO SUBAGENTS): Fix PDF + PPT/PPTX upload support and processing.
+
+CONTEXT:
+- PPTX cannot be selected in the file picker (frontend accept/validation issue).
+- PDF selection works but backend returns: "We couldn't process this file. Please try re-uploading."
+
+REQUIREMENTS:
+A) FRONTEND
+1) Update file input accept attribute to include:
+   - application/pdf
+   - application/vnd.ms-powerpoint (.ppt)
+   - application/vnd.openxmlformats-officedocument.presentationml.presentation (.pptx)
+2) Update any frontend validation so .pdf, .ppt, .pptx extensions are allowed.
+3) Ensure the UI shows a clear error if unsupported type is selected.
+
+B) BACKEND (UPLOAD + PROCESSING)
+1) In the upload handler, log these fields (server logs):
+   - original filename
+   - detected mime type
+   - file size
+   - processing step reached
+   - full error stack if processing fails
+2) Ensure PDF uploads are accepted and processed:
+   - Store original PDF
+   - Convert PDF pages into image files for playback (one image per page)
+   - Create media records for generated images and attach to playlist/screen
+3) Ensure PPT/PPTX uploads are accepted and processed:
+   - Convert PPT/PPTX slides into images for playback (one image per slide)
+   - Store original source file
+   - Create media records for generated images
+4) Fail gracefully with actionable error messages (e.g., "PDF conversion failed", "PPTX conversion failed") instead of generic.
+
+C) TESTING
+1) Add a minimal server-side unit/integration test OR a dev-only endpoint to verify:
+   - pdf conversion returns N images
+   - pptx conversion returns N images
+2) Confirm these work with sample files:
+   - 1–5 page PDF
+   - 3–10 slide PPTX
+
+DELIVERABLE:
+- I can select PPTX in UI
+- PDF uploads succeed and become playable media
+- PPTX uploads succeed and become playable media
+- Logs clearly show where processing fails if it fails again
+
+IMPORTANT:
+Do not use subagents. Implement sequentially and commit after each major step:
+(1) frontend accept/validation, (2) backend logging + pdf conversion, (3) pptx conversion, (4) end-to-end test.
