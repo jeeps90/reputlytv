@@ -1,0 +1,131 @@
+BUGFIX + OBSERVABILITY TASK: PPTX uploads stuck in "Processing" + add full debugging
+
+CURRENT ISSUE:
+- PPTX uploads remain stuck in "Processing / Converting…" indefinitely
+- No visible error to user
+- No clear logs to identify where conversion fails
+- PDF uploads work correctly
+
+OBJECTIVE:
+Ensure PPTX processing NEVER hangs silently and provide full debugging visibility for future issues.
+
+---
+
+1. ADD CONVERSION LIFECYCLE LOGGING (MANDATORY)
+
+Add structured logs at EVERY stage of document processing:
+
+Log fields to include:
+- mediaId
+- filename
+- extension
+- mimeType
+- fileSize
+- storageBackend (R2 / Replit object storage)
+- processingStage
+- timestamp
+- error (if any)
+
+Required stages to log:
+- UPLOAD_RECEIVED
+- FILE_STORED
+- CONVERSION_STARTED
+- CONVERSION_IN_PROGRESS
+- CONVERSION_COMPLETED
+- CONVERSION_FAILED
+- TIMEOUT_TRIGGERED
+
+Logs must clearly show where the pipeline stops.
+
+---
+
+2. ADD HARD TIMEOUT FOR PPTX CONVERSION
+
+- Set a strict timeout (e.g. 60 seconds) for PPTX → image conversion
+- If timeout is exceeded:
+  - Abort the conversion process
+  - Log TIMEOUT_TRIGGERED
+  - Mark media status = FAILED
+  - Store failure reason in DB
+
+No PPTX upload should ever remain in "processing" indefinitely.
+
+---
+
+3. FAIL FAST AND UPDATE MEDIA STATUS
+
+EnsureRULE:
+- Every upload MUST end in one of:
+  - completed
+  - failed
+
+Implement:
+- Try/catch around PPTX conversion
+- On any error:
+  - Capture full error stack
+  - Update media record:
+    status = FAILED
+    failureReason = short readable message
+    failureDebug = full error string (internal)
+
+---
+
+4. USER-FACING ERROR HANDLING
+
+Replace infinite spinner with explicit states:
+
+- If FAILED:
+  Show message:
+  "PowerPoint conversion failed. Please try again or upload as PDF."
+
+- If TIMEOUT:
+  Show message:
+  "PowerPoint conversion timed out. Please upload a smaller file or export as PDF."
+
+Spinner must ONLY be shown while conversion is actively running.
+
+---
+
+5. BACKEND DEBUG ACCESS (IMPORTANT FOR SUPPORT)
+
+Expose debugging info (admin-only):
+- Media processing status
+- Failure reason
+- Last processing stage
+- Timestamp of last attempt
+
+This allows support to diagnose issues without engineering.
+
+---
+
+6. (RECOMMENDED) PPTX CONVERSION STRATEGY
+
+If local PPTX conversion depends on unavailable binaries (e.g. LibreOffice):
+- Detect missing dependency explicitly
+- Log:
+  "PPTX_CONVERTER_NOT_AVAILABLE"
+- Fail fast instead of hanging
+
+Optionally:
+- Switch PPTX conversion to a cloud conversion API
+- Keep PDFs processed locally
+
+---
+
+7. SAFETY GUARDS
+
+- Prevent retry loops without backoff
+- Limit max PPTX size (e.g. 20MB) with clear error
+- Limit max slide count (e.g. 50 slides)
+
+---
+
+DELIVERABLE:
+- No PPTX upload can remain stuck in "Processing"
+- All failures are visible, logged, and debuggable
+- Clear user-facing errors
+- Admin/support can see WHY a file failed
+
+IMPORTANT:
+Do NOT use subagents.
+Implement sequentially and commit once logging + timeout + failure handling are complete.

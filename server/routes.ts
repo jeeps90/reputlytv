@@ -1559,8 +1559,13 @@ export async function registerRoutes(
         return res.json({ message: "Document already processed", mediaItem });
       }
       
-      // Update status to processing
-      await storage.updateMedia(mediaId, { processingStatus: "processing" });
+      // Update status to processing with stage tracking
+      await storage.updateMedia(mediaId, { 
+        processingStatus: "processing",
+        processingStage: "upload_received",
+        processingStartedAt: new Date(),
+        processingError: null, // Clear any previous error
+      });
       
       // Start processing in background (don't await)
       processDocumentInBackground(mediaItem, organizationId).catch(err => {
@@ -1579,18 +1584,47 @@ export async function registerRoutes(
     const tempDir = os.tmpdir();
     const safeFilename = path.basename(mediaItem.filenameOriginal).replace(/[^a-zA-Z0-9.-]/g, '_');
     const tempFile = path.join(tempDir, `doc-${nanoid()}-${safeFilename}`);
+    const startTime = Date.now();
+    const storageBackend = isR2Configured() ? "R2" : "Replit";
+    const extension = path.extname(mediaItem.filenameOriginal).toLowerCase();
+    const isPptx = extension === '.ppt' || extension === '.pptx';
     
+    // Structured lifecycle logging
+    const logStage = (stage: string, details?: Record<string, any>) => {
+      const elapsed = Date.now() - startTime;
+      console.log(JSON.stringify({
+        event: "DOC_PROCESS",
+        stage,
+        mediaId: mediaItem.id,
+        filename: mediaItem.filenameOriginal,
+        extension,
+        mimeType: mediaItem.mimeType,
+        fileSize: mediaItem.sizeBytes,
+        storageBackend,
+        elapsedMs: elapsed,
+        timestamp: new Date().toISOString(),
+        ...details,
+      }));
+    };
+    
+    logStage("PROCESSING_STARTED");
     console.log(`[DOC-PROCESS] Starting processing for media ID ${mediaItem.id}`);
     console.log(`[DOC-PROCESS] Original filename: ${mediaItem.filenameOriginal}`);
     console.log(`[DOC-PROCESS] MIME type: ${mediaItem.mimeType}`);
+    console.log(`[DOC-PROCESS] Extension: ${extension}`);
+    console.log(`[DOC-PROCESS] Is PPTX: ${isPptx}`);
     console.log(`[DOC-PROCESS] Object path: ${mediaItem.objectPath}`);
     console.log(`[DOC-PROCESS] File size: ${mediaItem.sizeBytes} bytes`);
     console.log(`[DOC-PROCESS] Temp file: ${tempFile}`);
-    console.log(`[DOC-PROCESS] R2 configured: ${isR2Configured()}`);
+    console.log(`[DOC-PROCESS] Storage backend: ${storageBackend}`);
     
     try {
+      // Update stage to file_stored
+      await storage.updateMedia(mediaItem.id, { processingStage: "file_stored" });
+      
       // Download file from appropriate storage backend
       if (isR2Configured()) {
+        logStage("DOWNLOAD_STARTED", { source: "R2" });
         console.log(`[DOC-PROCESS] Downloading from R2: ${mediaItem.objectPath}`);
         try {
           const buffer = await downloadFromR2(mediaItem.objectPath);
@@ -1598,12 +1632,15 @@ export async function registerRoutes(
             throw new Error(`File not found in R2 storage: ${mediaItem.objectPath}`);
           }
           fs.writeFileSync(tempFile, buffer);
+          logStage("DOWNLOAD_COMPLETED", { bytesDownloaded: buffer.length });
           console.log(`[DOC-PROCESS] Downloaded ${buffer.length} bytes from R2`);
         } catch (r2Error: any) {
+          logStage("DOWNLOAD_FAILED", { error: r2Error.message });
           console.error(`[DOC-PROCESS] R2 download error:`, r2Error);
           throw new Error(`Failed to download from R2: ${r2Error.message}`);
         }
       } else {
+        logStage("DOWNLOAD_STARTED", { source: "Replit" });
         console.log(`[DOC-PROCESS] Downloading from Replit object storage: ${mediaItem.objectPath}`);
         const file = await objectStorageService.getObjectEntityFile(mediaItem.objectPath);
         const [exists] = await file.exists();
@@ -1620,6 +1657,7 @@ export async function registerRoutes(
             })
             .pipe(writeStream)
             .on("finish", () => {
+              logStage("DOWNLOAD_COMPLETED");
               console.log(`[DOC-PROCESS] Download complete`);
               resolve();
             })
@@ -1634,18 +1672,42 @@ export async function registerRoutes(
         throw new Error("Downloaded file is empty");
       }
       
+      // Update stage to conversion_started
+      await storage.updateMedia(mediaItem.id, { processingStage: "conversion_started" });
+      logStage("CONVERSION_STARTED", { isPptx });
+      
       // Convert document to images
       console.log(`[DOC-PROCESS] Starting conversion...`);
       const result = await convertDocumentToImages(tempFile, mediaItem.mimeType);
       
       if (!result.success) {
+        const failureStage = result.timedOut ? "timeout_triggered" : "conversion_failed";
+        logStage(result.timedOut ? "TIMEOUT_TRIGGERED" : "CONVERSION_FAILED", { 
+          error: result.error,
+          timedOut: result.timedOut,
+          conversionStage: result.stage,
+        });
         console.error(`[DOC-PROCESS] Conversion failed: ${result.error}`);
+        
+        // Determine user-friendly error message
+        let userError = result.error || "Conversion failed";
+        if (result.timedOut) {
+          userError = "PowerPoint conversion timed out. Please upload a smaller file or export as PDF.";
+        } else if (isPptx && result.error?.includes("LibreOffice")) {
+          userError = "PowerPoint conversion failed. Please try exporting as PDF and upload that instead.";
+        }
+        
         await storage.updateMedia(mediaItem.id, { 
           processingStatus: "failed",
-          processingError: result.error || "Conversion failed",
+          processingStage: failureStage,
+          processingError: userError,
         });
         return;
       }
+      
+      // Update stage to conversion_in_progress (for slide upload)
+      await storage.updateMedia(mediaItem.id, { processingStage: "conversion_in_progress" });
+      logStage("CONVERSION_IN_PROGRESS", { slideCount: result.slideCount });
       
       console.log(`[DOC-PROCESS] Conversion successful: ${result.slideCount} slides`);
       
@@ -1691,16 +1753,43 @@ export async function registerRoutes(
       // Update parent document as ready
       await storage.updateMedia(mediaItem.id, { 
         processingStatus: "ready",
+        processingStage: "conversion_completed",
         slideCount: result.slideCount,
       });
       
+      logStage("CONVERSION_COMPLETED", { slideCount: result.slideCount });
       console.log(`[DOC-PROCESS] SUCCESS: ${mediaItem.filenameOriginal} - ${result.slideCount} slides created`);
     } catch (error: any) {
+      const elapsed = Date.now() - startTime;
       console.error(`[DOC-PROCESS] FAILED for media ${mediaItem.id}:`, error);
       console.error(`[DOC-PROCESS] Error stack:`, error.stack);
+      
+      // Structured error logging
+      console.log(JSON.stringify({
+        event: "DOC_PROCESS",
+        stage: "PROCESSING_FAILED",
+        mediaId: mediaItem.id,
+        filename: mediaItem.filenameOriginal,
+        extension,
+        mimeType: mediaItem.mimeType,
+        fileSize: mediaItem.sizeBytes,
+        storageBackend,
+        elapsedMs: elapsed,
+        timestamp: new Date().toISOString(),
+        error: error.message,
+        stack: error.stack,
+      }));
+      
+      // Determine user-friendly error
+      let userError = error.message || "Processing failed";
+      if (isPptx) {
+        userError = "PowerPoint conversion failed. Please try exporting as PDF and upload that instead.";
+      }
+      
       await storage.updateMedia(mediaItem.id, { 
         processingStatus: "failed",
-        processingError: error.message || "Processing failed",
+        processingStage: "conversion_failed",
+        processingError: userError,
       });
     } finally {
       // Clean up temp file

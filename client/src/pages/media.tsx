@@ -145,8 +145,10 @@ function MediaCard({
           {isFailed && (
             <div className="flex flex-col items-center gap-1 text-xs text-destructive px-4 text-center">
               <AlertTriangle className="w-5 h-5" />
-              <span>We couldn't process this file.</span>
-              <span>Please try re-uploading.</span>
+              <span className="font-medium">Conversion failed</span>
+              <span className="text-muted-foreground">
+                {item.processingError || "Please try exporting as PDF and upload that instead."}
+              </span>
             </div>
           )}
           {isReady && item.slideCount && item.slideCount > 0 && (

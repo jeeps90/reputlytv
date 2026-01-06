@@ -43,6 +43,17 @@ export type MediaType = typeof mediaTypes[number];
 export const processingStatuses = ["pending", "processing", "ready", "failed"] as const;
 export type ProcessingStatus = typeof processingStatuses[number];
 
+export const processingStages = [
+  "upload_received",
+  "file_stored", 
+  "conversion_started",
+  "conversion_in_progress",
+  "conversion_completed",
+  "conversion_failed",
+  "timeout_triggered"
+] as const;
+export type ProcessingStage = typeof processingStages[number];
+
 export const appUpdateStatuses = ["up_to_date", "update_available", "downloading", "installing", "failed", "updated"] as const;
 export type AppUpdateStatus = typeof appUpdateStatuses[number];
 
@@ -89,6 +100,8 @@ export const media = pgTable("media", {
   sizeBytes: integer("size_bytes").notNull(),
   mediaType: text("media_type").default("image").$type<MediaType>(),
   processingStatus: text("processing_status").default("ready").$type<ProcessingStatus>(),
+  processingStage: text("processing_stage").$type<ProcessingStage>(),
+  processingStartedAt: timestamp("processing_started_at"),
   slideCount: integer("slide_count"),
   parentMediaId: integer("parent_media_id"),
   slideIndex: integer("slide_index"),

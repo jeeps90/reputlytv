@@ -649,7 +649,9 @@ function AddMediaDialog({
                 const getProcessingMessage = () => {
                   if (item.processingStatus === "pending") return "Document is queued for processing";
                   if (item.processingStatus === "processing") return "Document is still processing";
-                  if (item.processingStatus === "failed") return "Document processing failed";
+                  if (item.processingStatus === "failed") {
+                    return item.processingError || "Document processing failed. Try exporting as PDF.";
+                  }
                   return "";
                 };
                 
