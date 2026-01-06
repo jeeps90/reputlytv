@@ -383,7 +383,26 @@ router.get("/tickets", requirePermission("tickets.read"), async (req: Request, r
     if (limit) filters.limit = parseInt(limit as string, 10);
     
     const result = await storage.getTicketsForAdmin(filters);
-    return res.json(result);
+    
+    const ticketsWithInfo = await Promise.all(result.tickets.map(async (ticket) => {
+      let user;
+      let organization;
+      
+      if (ticket.userId) {
+        const u = await storage.getUserById(ticket.userId);
+        if (u) {
+          user = { id: u.id, email: u.email, name: u.name };
+        }
+      }
+      
+      if (ticket.organizationId) {
+        organization = await storage.getOrganization(ticket.organizationId);
+      }
+      
+      return { ...ticket, user, organization };
+    }));
+    
+    return res.json({ tickets: ticketsWithInfo, total: result.total });
   } catch (error) {
     console.error("Get tickets error:", error);
     return res.status(500).json({ message: "Failed to get tickets" });

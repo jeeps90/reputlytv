@@ -5,13 +5,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 
 interface DashboardStats {
-  totalUsers: number;
-  totalScreens: number;
+  usersCount: number;
+  screensCount: number;
   activeSubscriptions: number;
-  monthlyRecurringRevenue: number;
+  trialSubscriptions: number;
+  pastDueSubscriptions: number;
   onlineScreens: number;
-  trialUsers: number;
-  openTickets: number;
+  ticketsOpen: number;
+  ticketsInProgress: number;
+  mrrEstimateCents: number;
 }
 
 function StatCard({ 
@@ -91,14 +93,14 @@ export default function AdminDashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Total Users"
-          value={stats?.totalUsers ?? 0}
+          value={stats?.usersCount ?? 0}
           description="Registered customers"
           icon={Users}
           isLoading={isLoading}
         />
         <StatCard
           title="Total Screens"
-          value={stats?.totalScreens ?? 0}
+          value={stats?.screensCount ?? 0}
           description={`${stats?.onlineScreens ?? 0} currently online`}
           icon={Monitor}
           isLoading={isLoading}
@@ -106,13 +108,13 @@ export default function AdminDashboard() {
         <StatCard
           title="Active Subscriptions"
           value={stats?.activeSubscriptions ?? 0}
-          description={`${stats?.trialUsers ?? 0} in trial`}
+          description={`${stats?.trialSubscriptions ?? 0} in trial`}
           icon={CreditCard}
           isLoading={isLoading}
         />
         <StatCard
           title="Monthly Revenue"
-          value={formatCurrency(stats?.monthlyRecurringRevenue ?? 0)}
+          value={formatCurrency((stats?.mrrEstimateCents ?? 0) / 100)}
           description="Recurring revenue"
           icon={DollarSign}
           isLoading={isLoading}
@@ -131,20 +133,20 @@ export default function AdminDashboard() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Open Support Tickets</span>
-              <Badge variant={stats?.openTickets && stats.openTickets > 0 ? "destructive" : "secondary"}>
-                {stats?.openTickets ?? 0}
+              <Badge variant={stats?.ticketsOpen && stats.ticketsOpen > 0 ? "destructive" : "secondary"}>
+                {stats?.ticketsOpen ?? 0}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Tickets In Progress</span>
+              <Badge variant="outline">
+                {stats?.ticketsInProgress ?? 0}
               </Badge>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Screens Online Rate</span>
               <Badge variant="outline">
-                {stats?.totalScreens ? Math.round((stats.onlineScreens / stats.totalScreens) * 100) : 0}%
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Trial Conversion</span>
-              <Badge variant="outline">
-                {stats?.totalUsers && stats.trialUsers ? Math.round(((stats.totalUsers - stats.trialUsers) / stats.totalUsers) * 100) : 0}%
+                {stats?.screensCount ? Math.round((stats.onlineScreens / stats.screensCount) * 100) : 0}%
               </Badge>
             </div>
           </CardContent>

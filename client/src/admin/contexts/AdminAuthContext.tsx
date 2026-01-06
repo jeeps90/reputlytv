@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { apiRequest } from "@/lib/queryClient";
 import type { StaffRole } from "@shared/schema";
 
 interface AdminUser {
@@ -87,29 +88,23 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string): Promise<{ success: boolean; message?: string }> => {
     try {
-      const response = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-        credentials: "include",
-      });
-
+      const response = await apiRequest("POST", "/api/admin/login", { email, password });
       const data = await response.json();
-
-      if (response.ok) {
-        setIsAuthenticated(true);
-        setUser(data.user);
-        return { success: true };
-      }
-      return { success: false, message: data.message || "Login failed" };
-    } catch {
-      return { success: false, message: "An error occurred during login" };
+      setIsAuthenticated(true);
+      setUser(data.user);
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "An error occurred during login";
+      const cleanMessage = message.includes(":") ? message.split(": ").slice(1).join(": ") : message;
+      return { success: false, message: cleanMessage || "Login failed" };
     }
   };
 
   const logout = async () => {
     try {
-      await fetch("/api/admin/logout", { method: "POST", credentials: "include" });
+      await apiRequest("POST", "/api/admin/logout");
+    } catch {
+      // Ignore logout errors
     } finally {
       setIsAuthenticated(false);
       setUser(null);
