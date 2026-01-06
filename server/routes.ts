@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import crypto from "crypto";
 import { storage } from "./storage";
+import adminRoutes from "./adminRoutes";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { checkVideoCompatibility, convertVideoForBrowser, type CodecCheckResult } from "./videoCodecCheck";
 import { isDocumentMimeType, getDocumentType, convertDocumentToImages } from "./documentConverter";
@@ -375,6 +376,8 @@ export async function registerRoutes(
 
   await storage.seedAdminUser();
 
+  app.use("/api/admin", adminRoutes);
+
   app.post("/api/auth/login", async (req, res) => {
     const clientIp = getClientIp(req);
     
@@ -422,6 +425,7 @@ export async function registerRoutes(
       req.session.userRole = user.role as UserRole;
       req.session.organizationId = user.organizationId;
       
+      await storage.updateUserLastLogin(user.id);
       await createAuditLog("user.login", req, "user", String(user.id), user.email);
       
       // Claim any unclaimed orders matching user email

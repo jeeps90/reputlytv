@@ -215,6 +215,53 @@ export interface IStorage {
   seedAdminUser(): Promise<void>;
   seedDefaultOrganization(): Promise<Organization>;
   
+  // Admin panel methods
+  getStaffUsers(): Promise<User[]>;
+  getUsersForAdmin(filters?: { 
+    plan?: string; 
+    status?: string; 
+    trialExpiring?: boolean; 
+    pastDue?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ users: (User & { organization?: Organization; screensCount?: number })[]; total: number }>;
+  getScreensForAdmin(filters?: {
+    organizationId?: number;
+    isOnline?: boolean;
+    isPaired?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ screens: (Screen & { organization?: Organization })[]; total: number }>;
+  getTicketsForAdmin(filters?: {
+    status?: string;
+    priority?: string;
+    category?: string;
+    assignedTo?: number;
+    page?: number;
+    limit?: number;
+  }): Promise<{ tickets: SupportTicket[]; total: number }>;
+  getAuditLogsForAdmin(filters?: {
+    action?: string;
+    actorUserId?: number;
+    organizationId?: number;
+    since?: Date;
+    page?: number;
+    limit?: number;
+  }): Promise<{ logs: AuditLog[]; total: number }>;
+  updateUserLastLogin(userId: number): Promise<void>;
+  getDashboardStats(): Promise<{
+    usersCount: number;
+    screensCount: number;
+    activeSubscriptions: number;
+    trialSubscriptions: number;
+    pastDueSubscriptions: number;
+    onlineScreens: number;
+    ticketsOpen: number;
+    ticketsInProgress: number;
+    mrrEstimateCents: number;
+  }>;
+  getAllTickets(): Promise<SupportTicket[]>;
+  
   // Order management
   createOrder(order: InsertOrder): Promise<Order>;
   getOrderById(id: number): Promise<Order | undefined>;
@@ -1473,6 +1520,264 @@ export class DatabaseStorage implements IStorage {
     }
     
     return claimedCount;
+  }
+
+  async getStaffUsers(): Promise<User[]> {
+    return db.select().from(users)
+      .where(eq(users.authScope, "staff"))
+      .orderBy(desc(users.createdAt));
+  }
+
+  async getUsersForAdmin(filters?: { 
+    plan?: string; 
+    status?: string; 
+    trialExpiring?: boolean; 
+    pastDue?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ users: (User & { organization?: Organization; screensCount?: number })[]; total: number }> {
+    const page = filters?.page || 1;
+    const limit = filters?.limit || 50;
+    const offset = (page - 1) * limit;
+    
+    const conditions: any[] = [eq(users.authScope, "customer")];
+    
+    const allCustomerUsers = await db.select().from(users)
+      .where(and(...conditions))
+      .orderBy(desc(users.createdAt))
+      .limit(limit)
+      .offset(offset);
+    
+    const totalResult = await db.select({ count: count() }).from(users)
+      .where(and(...conditions));
+    const total = Number(totalResult[0]?.count ?? 0);
+    
+    const enrichedUsers = await Promise.all(allCustomerUsers.map(async (user) => {
+      let organization: Organization | undefined;
+      let screensCount = 0;
+      
+      if (user.organizationId) {
+        organization = await this.getOrganization(user.organizationId);
+        const orgScreens = await db.select({ count: count() }).from(screens)
+          .where(eq(screens.organizationId, user.organizationId));
+        screensCount = Number(orgScreens[0]?.count ?? 0);
+      }
+      
+      if (filters?.status && organization?.subscriptionStatus !== filters.status) {
+        return null;
+      }
+      if (filters?.pastDue && organization?.subscriptionStatus !== "past_due") {
+        return null;
+      }
+      if (filters?.trialExpiring) {
+        if (organization?.subscriptionStatus !== "trialing") {
+          return null;
+        }
+      }
+      
+      return { ...user, organization, screensCount };
+    }));
+    
+    const filteredUsers = enrichedUsers.filter((u): u is NonNullable<typeof u> => u !== null);
+    
+    return { users: filteredUsers, total };
+  }
+
+  async getScreensForAdmin(filters?: {
+    organizationId?: number;
+    isOnline?: boolean;
+    isPaired?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ screens: (Screen & { organization?: Organization })[]; total: number }> {
+    const page = filters?.page || 1;
+    const limit = filters?.limit || 50;
+    const offset = (page - 1) * limit;
+    
+    const conditions: any[] = [];
+    
+    if (filters?.organizationId !== undefined) {
+      conditions.push(eq(screens.organizationId, filters.organizationId));
+    }
+    if (filters?.isOnline !== undefined) {
+      conditions.push(eq(screens.isOnline, filters.isOnline));
+    }
+    if (filters?.isPaired !== undefined) {
+      conditions.push(eq(screens.isPaired, filters.isPaired));
+    }
+    
+    const query = conditions.length > 0 
+      ? db.select().from(screens).where(and(...conditions))
+      : db.select().from(screens);
+    
+    const allScreens = await query.orderBy(desc(screens.createdAt)).limit(limit).offset(offset);
+    
+    const countQuery = conditions.length > 0
+      ? db.select({ count: count() }).from(screens).where(and(...conditions))
+      : db.select({ count: count() }).from(screens);
+    const totalResult = await countQuery;
+    const total = Number(totalResult[0]?.count ?? 0);
+    
+    const enrichedScreens = await Promise.all(allScreens.map(async (screen) => {
+      let organization: Organization | undefined;
+      if (screen.organizationId) {
+        organization = await this.getOrganization(screen.organizationId);
+      }
+      return { ...screen, organization };
+    }));
+    
+    return { screens: enrichedScreens, total };
+  }
+
+  async getTicketsForAdmin(filters?: {
+    status?: string;
+    priority?: string;
+    category?: string;
+    assignedTo?: number;
+    page?: number;
+    limit?: number;
+  }): Promise<{ tickets: SupportTicket[]; total: number }> {
+    const page = filters?.page || 1;
+    const limit = filters?.limit || 50;
+    const offset = (page - 1) * limit;
+    
+    const conditions: any[] = [];
+    
+    if (filters?.status) {
+      conditions.push(eq(supportTickets.status, filters.status as any));
+    }
+    if (filters?.priority) {
+      conditions.push(eq(supportTickets.priority, filters.priority as any));
+    }
+    if (filters?.category) {
+      conditions.push(eq(supportTickets.category, filters.category as any));
+    }
+    if (filters?.assignedTo !== undefined) {
+      conditions.push(eq(supportTickets.assignedTo, filters.assignedTo));
+    }
+    
+    const query = conditions.length > 0
+      ? db.select().from(supportTickets).where(and(...conditions))
+      : db.select().from(supportTickets);
+    
+    const tickets = await query.orderBy(desc(supportTickets.createdAt)).limit(limit).offset(offset);
+    
+    const countQuery = conditions.length > 0
+      ? db.select({ count: count() }).from(supportTickets).where(and(...conditions))
+      : db.select({ count: count() }).from(supportTickets);
+    const totalResult = await countQuery;
+    const total = Number(totalResult[0]?.count ?? 0);
+    
+    return { tickets, total };
+  }
+
+  async getAuditLogsForAdmin(filters?: {
+    action?: string;
+    actorUserId?: number;
+    organizationId?: number;
+    since?: Date;
+    page?: number;
+    limit?: number;
+  }): Promise<{ logs: AuditLog[]; total: number }> {
+    const page = filters?.page || 1;
+    const limit = filters?.limit || 100;
+    const offset = (page - 1) * limit;
+    
+    const conditions: any[] = [];
+    
+    if (filters?.action) {
+      conditions.push(eq(auditLogs.action, filters.action as any));
+    }
+    if (filters?.actorUserId !== undefined) {
+      conditions.push(eq(auditLogs.actorUserId, filters.actorUserId));
+    }
+    if (filters?.organizationId !== undefined) {
+      conditions.push(eq(auditLogs.organizationId, filters.organizationId));
+    }
+    if (filters?.since) {
+      conditions.push(gte(auditLogs.createdAt, filters.since));
+    }
+    
+    const query = conditions.length > 0
+      ? db.select().from(auditLogs).where(and(...conditions))
+      : db.select().from(auditLogs);
+    
+    const logs = await query.orderBy(desc(auditLogs.createdAt)).limit(limit).offset(offset);
+    
+    const countQuery = conditions.length > 0
+      ? db.select({ count: count() }).from(auditLogs).where(and(...conditions))
+      : db.select({ count: count() }).from(auditLogs);
+    const totalResult = await countQuery;
+    const total = Number(totalResult[0]?.count ?? 0);
+    
+    return { logs, total };
+  }
+
+  async updateUserLastLogin(userId: number): Promise<void> {
+    await db.update(users)
+      .set({ lastLoginAt: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  async getDashboardStats(): Promise<{
+    usersCount: number;
+    screensCount: number;
+    activeSubscriptions: number;
+    trialSubscriptions: number;
+    pastDueSubscriptions: number;
+    onlineScreens: number;
+    ticketsOpen: number;
+    ticketsInProgress: number;
+    mrrEstimateCents: number;
+  }> {
+    const [usersResult] = await db.select({ count: count() }).from(users)
+      .where(eq(users.authScope, "customer"));
+    const usersCount = Number(usersResult?.count ?? 0);
+    
+    const [screensResult] = await db.select({ count: count() }).from(screens);
+    const screensCount = Number(screensResult?.count ?? 0);
+    
+    const [onlineResult] = await db.select({ count: count() }).from(screens)
+      .where(eq(screens.isOnline, true));
+    const onlineScreens = Number(onlineResult?.count ?? 0);
+    
+    const [activeResult] = await db.select({ count: count() }).from(organizations)
+      .where(eq(organizations.subscriptionStatus, "active"));
+    const activeSubscriptions = Number(activeResult?.count ?? 0);
+    
+    const [trialResult] = await db.select({ count: count() }).from(organizations)
+      .where(eq(organizations.subscriptionStatus, "trialing"));
+    const trialSubscriptions = Number(trialResult?.count ?? 0);
+    
+    const [pastDueResult] = await db.select({ count: count() }).from(organizations)
+      .where(eq(organizations.subscriptionStatus, "past_due"));
+    const pastDueSubscriptions = Number(pastDueResult?.count ?? 0);
+    
+    const [openTicketsResult] = await db.select({ count: count() }).from(supportTickets)
+      .where(eq(supportTickets.status, "open"));
+    const ticketsOpen = Number(openTicketsResult?.count ?? 0);
+    
+    const [inProgressTicketsResult] = await db.select({ count: count() }).from(supportTickets)
+      .where(eq(supportTickets.status, "in_progress"));
+    const ticketsInProgress = Number(inProgressTicketsResult?.count ?? 0);
+    
+    const mrrEstimateCents = activeSubscriptions * 2900;
+    
+    return {
+      usersCount,
+      screensCount,
+      activeSubscriptions,
+      trialSubscriptions,
+      pastDueSubscriptions,
+      onlineScreens,
+      ticketsOpen,
+      ticketsInProgress,
+      mrrEstimateCents,
+    };
+  }
+
+  async getAllTickets(): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets).orderBy(desc(supportTickets.createdAt));
   }
 }
 

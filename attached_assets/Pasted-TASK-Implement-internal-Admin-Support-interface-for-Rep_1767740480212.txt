@@ -1,0 +1,202 @@
+TASK: Implement internal Admin & Support interface for Reputly TV
+
+GOAL:
+Create a secure internal admin panel to manage users, subscriptions, screens/devices, and customer support, with role-based access control (RBAC).
+
+---
+
+1. ADMIN AUTH & ROLES
+Implement a separate /admin login area (not accessible to customers).
+
+Roles:
+- SUPER_ADMIN
+- SUPPORT_AGENT
+- BILLING_SUPPORT
+
+Role permissions:
+SUPER_ADMIN:
+- Full access to all admin sections
+- Manage users, screens, subscriptions
+- View billing & invoices
+- Manage admin users & roles
+
+SUPPORT_AGENT:
+- View users (read-only)
+- View subscriptions & invoices (read-only)
+- View screens & device status
+- View sync/activity logs
+- Create, view, reply to support tickets
+- Add internal notes
+- NO billing changes
+- NO plan changes
+- NO content editing
+
+BILLING_SUPPORT:
+- Same as SUPPORT_AGENT
+- PLUS pause/resume subscriptions
+- View Stripe links (no raw credentials)
+
+Implement RBAC enforcement on both frontend and backend.
+
+---
+
+2. ADMIN NAVIGATION STRUCTURE
+Admin panel should include these sections:
+
+- Users
+- Subscriptions & Billing
+- Screens & Devices
+- Support / Tickets
+- Activity Logs
+- Admin Settings (SUPER_ADMIN only)
+
+---
+
+3. USERS MANAGEMENT
+Users list page:
+- User ID
+- Business name
+- Email
+- Plan
+- Status (Trial / Active / Past Due / Cancelled)
+- Screens count
+- Created date
+- Last login
+
+Filters:
+- Plan
+- Status
+- Trial expiring
+- Past due
+
+User detail page (tabs):
+
+Overview:
+- Account status
+- Current plan
+- Trial end date
+- Total screens
+- Last activity
+- Internal notes
+
+Subscriptions:
+- Current subscription
+- Start/end dates
+- Upgrade/downgrade history
+
+Invoices:
+- Invoice list
+- Amount
+- Status (paid/unpaid)
+- Download invoice PDF
+
+Screens:
+- Screen name
+- Device ID
+- Online/offline
+- Last sync time
+- Assigned playlist
+- Ticker enabled (yes/no)
+
+Support:
+- Ticket history
+- Open tickets
+- Internal notes
+
+---
+
+4. SUBSCRIPTIONS & BILLING
+Admin-wide view:
+- Active subscriptions
+- Trials
+- Past-due accounts
+- Basic MRR summary
+
+Allowed admin actions:
+- Pause subscription
+- Resume subscription
+- Add internal billing notes
+
+No direct Stripe editing inside admin UI.
+Provide deep-link to Stripe dashboard if needed.
+
+---
+
+5. SCREENS & DEVICES
+Global screens list:
+- Screen ID
+- Screen name
+- User/company
+- Device ID
+- Online/offline
+- Last sync
+- Playlist ID
+- Ticker enabled
+
+Screen detail page:
+- Linked user
+- Device info (model, Android version if available)
+- Last sync time
+- Cached media count
+- Playlist ID
+- Ticker text (read-only)
+- Internal notes
+
+Admin actions:
+- Force re-sync
+- Disable screen
+- Add internal note
+
+---
+
+6. SUPPORT & TICKETS
+Implement basic ticket system:
+
+Ticket fields:
+- User
+- Screen (optional)
+- Category (Billing / Playback / Onboarding / Other)
+- Priority
+- Status (Open / Waiting / Resolved)
+
+Features:
+- Admin can create tickets
+- Support can reply
+- Internal notes (not visible to user)
+- Full ticket history
+
+---
+
+7. ACTIVITY & AUDIT LOGS
+Log and display:
+- Screen paired
+- Screen synced
+- Playlist changed
+- Ticker updated
+- Subscription changes
+- Admin actions
+
+Logs should be viewable by SUPPORT_AGENT+.
+
+---
+
+8. SECURITY & SAFETY
+- Admin panel completely separate from customer dashboard
+- RBAC enforced server-side
+- All destructive actions logged
+- No shared admin accounts
+- No Stripe credentials exposed
+
+---
+
+9. OUT OF SCOPE (DO NOT BUILD NOW)
+- Live chat
+- CRM
+- Remote screen control
+- Advanced analytics
+- White-labelling admin
+
+---
+
+DELIVERABLE:
+A working admin panel with role-based access that allows operations, billing visibility, and customer support without risking customer data or billing integrity.

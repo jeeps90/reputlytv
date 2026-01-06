@@ -7,6 +7,12 @@ import { relations } from "drizzle-orm";
 export const userRoles = ["admin", "editor", "viewer", "customer"] as const;
 export type UserRole = typeof userRoles[number];
 
+export const authScopes = ["customer", "staff"] as const;
+export type AuthScope = typeof authScopes[number];
+
+export const staffRoles = ["SUPER_ADMIN", "SUPPORT_AGENT", "BILLING_SUPPORT"] as const;
+export type StaffRole = typeof staffRoles[number];
+
 export const subscriptionStatuses = ["active", "canceled", "past_due", "trialing", "inactive"] as const;
 export type SubscriptionStatus = typeof subscriptionStatuses[number];
 
@@ -29,8 +35,11 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
   name: text("name"),
   role: text("role").notNull().default("viewer").$type<UserRole>(),
+  authScope: text("auth_scope").default("customer").$type<AuthScope>(),
+  staffRole: text("staff_role").$type<StaffRole>(),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -480,18 +489,25 @@ export type ReviewRewardClaim = typeof reviewRewardClaims.$inferSelect;
 export type InsertSiteConfig = z.infer<typeof insertSiteConfigSchema>;
 export type SiteConfig = typeof siteConfig.$inferSelect;
 
+// Support ticket categories
+export const ticketCategories = ["billing", "playback", "onboarding", "technical", "other"] as const;
+export type TicketCategory = typeof ticketCategories[number];
+
 // Support Tickets and AI Chat for customer support
 export const supportTickets = pgTable("support_tickets", {
   id: serial("id").primaryKey(),
   ticketNumber: varchar("ticket_number", { length: 20 }).notNull().unique(),
   userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
   organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
+  screenId: integer("screen_id").references(() => screens.id, { onDelete: "set null" }),
   deviceId: text("device_id"),
+  category: text("category").default("other").$type<TicketCategory>(),
   subject: text("subject").notNull(),
   summary: text("summary"),
   status: text("status").notNull().default("open").$type<"open" | "in_progress" | "resolved" | "closed">(),
   priority: text("priority").notNull().default("normal").$type<"low" | "normal" | "high" | "urgent">(),
   assignedTo: integer("assigned_to").references(() => users.id),
+  internalNotes: text("internal_notes"),
   resolvedAt: timestamp("resolved_at"),
   closedAt: timestamp("closed_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -613,12 +629,28 @@ export const auditLogActions = [
   "screen.unpaired", 
   "screen.reset",
   "screen.token_rotated",
+  "screen.disabled",
+  "screen.enabled",
+  "screen.force_sync",
   "user.login",
   "user.login_failed",
   "user.logout",
   "user.registered",
   "content.published",
   "content.uploaded",
+  "playlist.updated",
+  "ticker.updated",
+  "subscription.paused",
+  "subscription.resumed",
+  "subscription.changed",
+  "admin.login",
+  "admin.logout",
+  "admin.user_viewed",
+  "admin.ticket_created",
+  "admin.ticket_updated",
+  "admin.ticket_replied",
+  "admin.note_added",
+  "admin.settings_changed",
 ] as const;
 export type AuditLogAction = typeof auditLogActions[number];
 
