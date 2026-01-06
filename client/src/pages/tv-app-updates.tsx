@@ -51,7 +51,11 @@ interface TvAppVersion {
   mandatory: boolean;
   isActive: boolean;
   rolloutPercentage: number;
-  adoptionCount: number;
+  adoptionStats?: {
+    installedCount: number;
+    totalScreens: number;
+    adoptionPercentage: number;
+  };
   createdAt: string;
 }
 
@@ -649,7 +653,7 @@ export default function TvAppUpdatesPage() {
                         className="font-medium"
                         data-testid={`text-adoption-${version.id}`}
                       >
-                        {version.adoptionCount.toLocaleString()}
+                        {(version.adoptionStats?.installedCount ?? 0).toLocaleString()}
                       </span>
                     </TableCell>
                     <TableCell>
