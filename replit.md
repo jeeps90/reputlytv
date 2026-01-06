@@ -132,6 +132,61 @@ The public marketing landing page is sourced from a separate GitHub repository a
 | `/app/subscribe` | Subscription page | Stripe checkout |
 | `/api/*` | Express API | Backend endpoints |
 | `/p/:token` | Player page | Fullscreen content display |
+| `/admin` | Internal Admin Panel | Staff management interface |
+| `/admin/login` | Admin Login | Staff authentication |
+
+## Internal Admin Panel
+
+A separate internal admin panel for managing users, subscriptions, screens, and support tickets with role-based access control.
+
+### Admin Roles (RBAC)
+
+| Role | Permissions |
+|------|-------------|
+| SUPER_ADMIN | Full access to all admin sections including settings |
+| SUPPORT_AGENT | View users (read-only), view subscriptions (read-only), manage screens, manage tickets, view audit logs |
+| BILLING_SUPPORT | Same as SUPPORT_AGENT + pause/resume subscriptions |
+
+### Admin Routes
+
+- `/admin/login` - Staff authentication
+- `/admin` - Dashboard with stats (users, screens, subscriptions, MRR)
+- `/admin/users` - Customer users management
+- `/admin/users/:id` - User detail (overview, subscriptions, screens, support)
+- `/admin/subscriptions` - Subscription management with pause/resume
+- `/admin/screens` - All screens across organizations
+- `/admin/screens/:id` - Screen detail with force sync, disable/enable actions
+- `/admin/tickets` - Support ticket management
+- `/admin/tickets/:id` - Ticket detail with reply and internal notes
+- `/admin/audit-logs` - Activity and audit log viewer
+- `/admin/settings` - Admin settings (SUPER_ADMIN only)
+
+### Admin API Endpoints
+
+All admin endpoints are under `/api/admin/*` and require staff authentication:
+- `POST /api/admin/login` - Staff login
+- `GET /api/admin/me` - Current staff user info
+- `GET /api/admin/dashboard` - Dashboard statistics
+- `GET /api/admin/users` - List users with filters
+- `GET /api/admin/subscriptions` - List subscriptions
+- `POST /api/admin/subscriptions/:orgId/pause` - Pause subscription
+- `POST /api/admin/subscriptions/:orgId/resume` - Resume subscription
+- `GET /api/admin/screens` - List all screens
+- `POST /api/admin/screens/:id/force-sync` - Request device sync
+- `POST /api/admin/screens/:id/disable` - Disable screen
+- `POST /api/admin/screens/:id/enable` - Enable screen
+- `GET /api/admin/tickets` - List support tickets
+- `PATCH /api/admin/tickets/:id` - Update ticket
+- `POST /api/admin/tickets/:id/reply` - Reply to ticket
+- `GET /api/admin/audit-logs` - View audit logs
+
+### Creating Admin Users
+
+Admin users are created in the database with `auth_scope = 'staff'` and appropriate `staff_role`:
+```sql
+INSERT INTO users (email, password, name, role, auth_scope, staff_role, email_verified)
+VALUES ('admin@example.com', '<bcrypt_hash>', 'Admin User', 'admin', 'staff', 'SUPER_ADMIN', true);
+```
 
 ### Updating the Landing Page
 
