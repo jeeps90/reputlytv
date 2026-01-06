@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { 
-  Plus, Trash2, Loader2, AlertCircle, Upload, Smartphone, Clock
+  Plus, Trash2, Loader2, AlertCircle, Upload, Smartphone, Clock, Copy, Download
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -606,6 +606,7 @@ export default function TvAppUpdatesPage() {
                 <TableRow>
                   <TableHead>Version</TableHead>
                   <TableHead>Release Date</TableHead>
+                  <TableHead>APK Download</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Rollout %</TableHead>
                   <TableHead className="text-center">Mandatory</TableHead>
@@ -626,6 +627,36 @@ export default function TvAppUpdatesPage() {
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {formatDate(version.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            navigator.clipboard.writeText(version.apkUrl);
+                            toast({
+                              title: "Copied!",
+                              description: "APK URL copied to clipboard",
+                            });
+                          }}
+                          title="Copy APK URL"
+                          data-testid={`button-copy-url-${version.id}`}
+                        >
+                          <Copy className="w-4 h-4" />
+                        </Button>
+                        <a
+                          href={version.apkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Download APK"
+                          data-testid={`link-download-${version.id}`}
+                        >
+                          <Button variant="ghost" size="icon">
+                            <Download className="w-4 h-4" />
+                          </Button>
+                        </a>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge 
