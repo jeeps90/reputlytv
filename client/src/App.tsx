@@ -33,6 +33,7 @@ import SupportPage from "@/pages/support";
 import PairPage from "@/pages/pair";
 import TvAppUpdatesPage from "@/pages/tv-app-updates";
 import OrderSuccessPage from "@/pages/order-success";
+import AdminApp from "./admin/AdminApp";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -98,6 +99,10 @@ function Router() {
         <Route path="/p/:token" component={PlayerPage} />
       </Switch>
     );
+  }
+
+  if (location.startsWith("/admin")) {
+    return <AdminApp />;
   }
 
   return (
