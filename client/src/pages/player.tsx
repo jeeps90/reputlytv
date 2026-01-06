@@ -96,6 +96,51 @@ function OnlineIndicator({ online }: { online: boolean }) {
   );
 }
 
+function ScrollingTicker({ text }: { text: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const [animationDuration, setAnimationDuration] = useState(15);
+
+  useEffect(() => {
+    if (textRef.current && containerRef.current) {
+      const textWidth = textRef.current.scrollWidth;
+      const containerWidth = containerRef.current.offsetWidth;
+      const totalDistance = textWidth + containerWidth;
+      const pixelsPerSecond = 80;
+      const duration = totalDistance / pixelsPerSecond;
+      setAnimationDuration(Math.max(10, duration));
+    }
+  }, [text]);
+
+  return (
+    <div 
+      ref={containerRef}
+      className="fixed bottom-0 left-0 right-0 z-50 bg-black/80 py-3 overflow-hidden"
+      style={{ backdropFilter: 'blur(4px)' }}
+    >
+      <div
+        ref={textRef}
+        className="whitespace-nowrap text-white text-xl font-medium px-4"
+        style={{
+          animation: `ticker ${animationDuration}s linear infinite`,
+        }}
+      >
+        {text}
+      </div>
+      <style>{`
+        @keyframes ticker {
+          0% {
+            transform: translateX(100%);
+          }
+          100% {
+            transform: translateX(-100%);
+          }
+        }
+      `}</style>
+    </div>
+  );
+}
+
 function VideoPlayer({ 
   media, 
   cachedUrl,
@@ -532,6 +577,9 @@ export default function PlayerPage() {
     transformOrigin: 'center center',
   };
 
+  const tickerEnabled = config.screen.tickerEnabled ?? false;
+  const tickerText = config.screen.tickerText ?? "";
+
   return (
     <div className="fixed inset-0 bg-black overflow-hidden">
       <OnlineIndicator online={online} />
@@ -555,6 +603,7 @@ export default function PlayerPage() {
           />
         )}
       </div>
+      {tickerEnabled && tickerText && <ScrollingTicker text={tickerText} />}
     </div>
   );
 }
