@@ -472,8 +472,13 @@ export default function MediaPage() {
   // Allow admin, editor, and customer (org owner) to manage media
   const canEdit = user?.role === "admin" || user?.role === "editor" || user?.role === "customer";
 
+  // Check if any documents are still processing to enable polling
+  const hasProcessingDocs = (rawMedia?: MediaWithFirstSlide[]) => 
+    rawMedia?.some(m => m.mediaType === "document" && m.processingStatus === "processing");
+
   const { data: rawMedia, isLoading } = useQuery<MediaWithFirstSlide[]>({
     queryKey: ["/api/media"],
+    refetchInterval: (query) => hasProcessingDocs(query.state.data) ? 3000 : false,
   });
 
   // Filter out child slides - only show parent documents
