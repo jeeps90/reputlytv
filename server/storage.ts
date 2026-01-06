@@ -200,6 +200,7 @@ export interface IStorage {
   // TV App OTA Update methods
   getTvAppVersions(): Promise<TvAppVersion[]>;
   getTvAppVersion(id: number): Promise<TvAppVersion | undefined>;
+  getTvAppVersionByCode(versionCode: number): Promise<TvAppVersion | undefined>;
   getLatestActiveTvAppVersion(): Promise<TvAppVersion | undefined>;
   createTvAppVersion(version: InsertTvAppVersion): Promise<TvAppVersion>;
   updateTvAppVersion(id: number, updates: Partial<TvAppVersion>): Promise<TvAppVersion | undefined>;
@@ -1367,6 +1368,11 @@ export class DatabaseStorage implements IStorage {
 
   async getTvAppVersion(id: number): Promise<TvAppVersion | undefined> {
     const [version] = await db.select().from(tvAppVersions).where(eq(tvAppVersions.id, id));
+    return version;
+  }
+
+  async getTvAppVersionByCode(versionCode: number): Promise<TvAppVersion | undefined> {
+    const [version] = await db.select().from(tvAppVersions).where(eq(tvAppVersions.versionCode, versionCode));
     return version;
   }
 

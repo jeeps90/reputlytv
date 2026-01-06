@@ -4652,6 +4652,38 @@ Product context (use naturally, don't recite):
 
   // TV App OTA Update API Endpoints
   
+  // APK download by version code (proxies from R2)
+  app.get("/api/tv/apk/:versionCode", async (req, res) => {
+    try {
+      const versionCode = parseInt(req.params.versionCode);
+      if (isNaN(versionCode)) {
+        return res.status(400).json({ message: "Invalid version code" });
+      }
+      
+      // Verify version exists
+      const version = await storage.getTvAppVersionByCode(versionCode);
+      if (!version) {
+        return res.status(404).json({ message: "Version not found" });
+      }
+      
+      // Download from R2 and stream to client
+      const key = `apk/exibit-tv-${versionCode}.apk`;
+      const buffer = await downloadFromR2(key);
+      
+      if (!buffer) {
+        return res.status(404).json({ message: "APK file not found in storage" });
+      }
+      
+      res.setHeader("Content-Type", "application/vnd.android.package-archive");
+      res.setHeader("Content-Disposition", `attachment; filename=exibit-tv-${versionCode}.apk`);
+      res.setHeader("Content-Length", buffer.length);
+      return res.send(buffer);
+    } catch (error) {
+      console.error("APK download by version error:", error);
+      return res.status(500).json({ message: "Failed to download APK" });
+    }
+  });
+  
   // Helper function for rollout eligibility check
   function isScreenEligibleForRollout(screenId: number, rolloutPercentage: number): { eligible: boolean; hashValue: number } {
     if (rolloutPercentage <= 0) {

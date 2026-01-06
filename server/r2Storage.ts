@@ -254,11 +254,13 @@ export async function uploadApkToR2(
     throw err;
   }
   
-  const publicUrl = `${getR2PublicBaseUrl()}/${key}`;
+  // Use domain-based proxy URL instead of direct R2 URL
+  // This allows the APK to be downloaded from exibit.tv/api/tv/apk/:versionCode
+  const proxyUrl = `/api/tv/apk/${versionCode}`;
   
   return {
     key,
-    url: publicUrl,
+    url: proxyUrl,
     checksumSha256,
     sizeBytes: fileBuffer.length,
   };
