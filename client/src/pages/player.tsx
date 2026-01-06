@@ -115,7 +115,7 @@ function ScrollingTicker({ text }: { text: string }) {
   return (
     <div 
       ref={containerRef}
-      className="fixed bottom-0 left-0 right-0 z-50 bg-black/80 py-3 overflow-hidden"
+      className="absolute bottom-0 left-0 right-0 z-50 bg-black/80 py-3 overflow-hidden"
       style={{ backdropFilter: 'blur(4px)' }}
     >
       <div
@@ -583,7 +583,7 @@ export default function PlayerPage() {
   return (
     <div className="fixed inset-0 bg-black overflow-hidden">
       <OnlineIndicator online={online} />
-      <div style={rotationStyles} className="relative">
+      <div style={rotationStyles} className="relative w-full h-full">
         {isVideo ? (
           <VideoPlayer 
             media={currentMedia} 
@@ -602,8 +602,8 @@ export default function PlayerPage() {
             displayDuration={currentMedia.displayDuration}
           />
         )}
+        {tickerEnabled && tickerText && <ScrollingTicker text={tickerText} />}
       </div>
-      {tickerEnabled && tickerText && <ScrollingTicker text={tickerText} />}
     </div>
   );
 }
