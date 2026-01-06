@@ -1,0 +1,301 @@
+Great — these are exactly the right two things to tackle now.
+I’ll split this cleanly into (A) debugging & fixing PDF / PowerPoint support and (B) adding a scrolling ticker feature, then give you copy-pasteable Replit agent commands for both.
+
+No fluff, no over-engineering.
+
+⸻
+
+A) PDF & PowerPoint upload NOT working — how to debug + fix properly
+
+What the symptoms tell us (important)
+
+You’re seeing two different failure modes, which is very useful.
+
+1️⃣ PowerPoint: “won’t let me select the file”
+
+This means:
+	•	The frontend file picker is rejecting .ppt / .pptx
+	•	This is NOT a backend issue yet
+
+👉 Root cause is almost certainly:
+	•	accept attribute on <input type="file">
+	•	OR MIME type filtering in frontend validation
+
+⸻
+
+2️⃣ PDF: “We couldn’t process this file”
+
+This means:
+	•	File selection works
+	•	Upload reaches backend
+	•	Backend fails while processing or validating
+
+👉 Likely causes:
+	•	PDF processing library missing / misconfigured
+	•	File size limit
+	•	MIME mismatch (application/pdf vs something else)
+	•	Conversion step failing (PDF → images)
+
+⸻
+
+What your system should be doing (reference behaviour)
+
+For signage apps, the correct architecture is:
+
+File type	What CMS stores	What TV plays
+Image	Image	Image
+Video	Video	Video
+PDF	PDF → converted to images	Images
+PPT / PPTX	PPT → converted to images	Images
+
+⚠️ TV should never render PDF/PPT directly
+Everything should become images server-side.
+
+⸻
+
+A1️⃣ Fix PowerPoint selection (frontend)
+
+Likely current issue
+
+Your upload input probably looks like this:
+
+<input type="file" accept="image/*,video/*,application/pdf">
+
+So .ppt / .pptx are blocked immediately.
+
+⸻
+
+✅ Required fix (frontend)
+
+Add PowerPoint MIME types:
+
+accept="
+image/*,
+video/*,
+application/pdf,
+application/vnd.ms-powerpoint,
+application/vnd.openxmlformats-officedocument.presentationml.presentation
+"
+
+Also ensure frontend validation allows:
+	•	.ppt
+	•	.pptx
+
+⸻
+
+A2️⃣ Fix PDF upload processing (backend)
+
+Likely failure points
+
+Based on your error message and file size (3.1 MB), the most likely issues are:
+	1.	❌ Backend does not actually handle PDF conversion
+	2.	❌ Missing system dependency (e.g. poppler, pdf-lib, pdfjs)
+	3.	❌ File is uploaded but fails during “processing” step
+	4.	❌ MIME type check rejects valid PDFs
+
+⸻
+
+What to debug (step-by-step)
+
+In backend upload handler, log these exact things:
+	1.	File name
+	2.	MIME type received
+	3.	File size
+	4.	Processing step reached
+	5.	Exact error thrown
+
+Example debug logs:
+
+UPLOAD_START
+file=box brief.pdf
+mime=application/pdf
+size=3.1mb
+STEP=pdf_to_images
+ERROR=...
+
+
+⸻
+
+Correct backend behaviour (minimal MVP)
+
+When PDF is uploaded:
+	1.	Validate MIME = application/pdf
+	2.	Save original PDF
+	3.	Convert PDF → images (1 image per page)
+	4.	Store images as playlist media
+	5.	Return success
+
+If conversion fails:
+	•	Return clear error (“PDF conversion failed”)
+	•	Not generic “We couldn’t process this file”
+
+⸻
+
+A3️⃣ PowerPoint handling (important decision)
+
+You have two options — pick one for MVP.
+
+✅ Option A (recommended for MVP)
+	•	Accept .ppt / .pptx
+	•	Convert server-side using:
+	•	LibreOffice headless OR
+	•	Cloud conversion API
+	•	Convert slides → images
+	•	Treat same as PDF
+
+❌ Option B (don’t do now)
+	•	Ask users to upload PDFs only
+
+Given your promise, Option A is better, even if basic.
+
+⸻
+
+✅ COPY-PASTE REPLIT AGENT COMMAND (PDF + PPT FIX)
+
+🔧 Command 1 — Fix file selection & validation
+
+TASK: Fix PDF and PowerPoint upload support
+
+1. Update frontend file input to allow:
+   - application/pdf
+   - application/vnd.ms-powerpoint (.ppt)
+   - application/vnd.openxmlformats-officedocument.presentationml.presentation (.pptx)
+
+2. Update frontend validation to allow .pdf, .ppt, .pptx extensions.
+
+3. Ensure backend upload endpoint accepts these MIME types and does not reject valid PDFs.
+
+4. Add detailed logging around upload + processing steps:
+   - file name
+   - MIME type
+   - file size
+   - processing stage
+   - error details
+
+5. Ensure PDFs are converted into images server-side and stored as media items for playback.
+
+
+⸻
+
+B) Scrolling text (ticker) at bottom of screen — feature design
+
+This is a great feature and very low risk.
+
+⸻
+
+Desired behaviour (clear spec)
+	•	Per screen:
+	•	User can enable / disable ticker
+	•	User can type free text
+	•	On TV:
+	•	Text scrolls left → right or right → left
+	•	Appears at bottom
+	•	Media continues playing normally
+	•	Works:
+	•	Offline
+	•	Across restarts
+	•	Without blocking playback
+
+⸻
+
+Correct architecture (simple & robust)
+
+CMS side
+
+Per screen:
+
+{
+  "tickerEnabled": true,
+  "tickerText": "Welcome | Offers available | Contact us at..."
+}
+
+Stored alongside screen config.
+
+⸻
+
+TV side
+	•	Fetch ticker config during normal screen sync
+	•	Cache locally
+	•	Overlay text using:
+	•	A fixed-position view
+	•	Independent animation loop
+
+⚠️ Ticker should NOT be part of playlist media.
+
+⸻
+
+UI suggestion (CMS)
+
+Per screen settings:
+	•	Toggle: Enable scrolling text
+	•	Textarea: Scrolling message
+	•	Optional later:
+	•	Speed
+	•	Background colour
+	•	Text colour
+
+For MVP:
+	•	Fixed speed
+	•	Fixed style
+
+⸻
+
+Player behaviour
+	•	If enabled:
+	•	Show ticker overlay
+	•	If disabled:
+	•	Hide completely
+	•	Update immediately after sync (like playlist)
+
+⸻
+
+✅ COPY-PASTE REPLIT AGENT COMMAND (Scrolling Text)
+
+🔧 Command 2 — Implement scrolling ticker per screen
+
+TASK: Implement scrolling ticker text per screen
+
+1. Add per-screen settings in CMS:
+   - tickerEnabled (boolean)
+   - tickerText (string)
+
+2. Persist these settings with the screen configuration.
+
+3. Include ticker settings in the screen config API response used by Android TV sync.
+
+4. On Android TV:
+   - Cache tickerEnabled and tickerText locally
+   - Display a scrolling text overlay at the bottom of the screen when enabled
+   - Overlay must not interrupt media playback
+   - Hide overlay completely when disabled
+
+5. Ensure ticker updates:
+   - After sync
+   - After offline → online recovery
+   - Without app restart
+
+6. Keep MVP simple:
+   - Fixed height
+   - Fixed speed
+   - Fixed style
+
+
+⸻
+
+🔚 Final advice (important)
+
+Do PDF/PPT fix first, then ticker.
+
+Why:
+	•	Upload failure blocks customers immediately
+	•	Ticker is additive, not blocking
+
+Once PDFs work:
+	•	You can confidently say “menus, brochures, offers supported”
+
+If you want next, I can:
+	•	Help you choose PDF/PPT conversion library
+	•	Draft CMS UI copy
+	•	Suggest ticker styling defaults
+
+Just say which one you want to tackle next.

@@ -74,6 +74,8 @@ export const screens = pgTable("screens", {
   lastUpdateCheckAt: timestamp("last_update_check_at"),
   lastUpdateStatus: text("last_update_status").$type<AppUpdateStatus>(),
   lastUpdateError: text("last_update_error"),
+  tickerEnabled: boolean("ticker_enabled").default(false).notNull(),
+  tickerText: text("ticker_text"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
