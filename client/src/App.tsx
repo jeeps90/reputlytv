@@ -31,7 +31,6 @@ import ReviewRewardPage from "@/pages/review-reward";
 import AdminReviewRewardsPage from "@/pages/admin-review-rewards";
 import SupportPage from "@/pages/support";
 import PairPage from "@/pages/pair";
-import TvAppUpdatesPage from "@/pages/tv-app-updates";
 import OrderSuccessPage from "@/pages/order-success";
 import AdminApp from "./admin/AdminApp";
 
@@ -210,11 +209,6 @@ function Router() {
       <Route path="/admin/review-rewards">
         <ProtectedAdminRoute>
           <AdminReviewRewardsPage />
-        </ProtectedAdminRoute>
-      </Route>
-      <Route path="/settings/tv-app-updates">
-        <ProtectedAdminRoute>
-          <TvAppUpdatesPage />
         </ProtectedAdminRoute>
       </Route>
       <Route path="/reward/amazon-review" component={ReviewRewardPage} />

@@ -72,13 +72,7 @@ const adminNavItems = [
   },
 ];
 
-const settingsNavItems = [
-  {
-    title: "TV App Updates",
-    url: "/settings/tv-app-updates",
-    icon: Smartphone,
-  },
-];
+const settingsNavItems: { title: string; url: string; icon: typeof Smartphone }[] = [];
 
 export function AppSidebar() {
   const [location] = useLocation();

@@ -8,7 +8,8 @@ import {
   ClipboardList, 
   Settings, 
   LogOut,
-  Shield
+  Shield,
+  Smartphone
 } from "lucide-react";
 import { useAdminAuth } from "../contexts/AdminAuthContext";
 import {
@@ -73,6 +74,12 @@ const mainNavItems: NavItem[] = [
     url: "/admin/audit-logs",
     icon: ClipboardList,
     permission: "audit.read",
+  },
+  {
+    title: "TV App Updates",
+    url: "/admin/tv-app-updates",
+    icon: Smartphone,
+    permission: "settings.read",
   },
 ];
 

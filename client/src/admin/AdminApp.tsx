@@ -12,6 +12,7 @@ import AdminTicketsPage from "./pages/AdminTicketsPage";
 import AdminTicketDetailPage from "./pages/AdminTicketDetailPage";
 import AdminAuditLogsPage from "./pages/AdminAuditLogsPage";
 import AdminSettingsPage from "./pages/AdminSettingsPage";
+import AdminTvAppUpdatesPage from "./pages/AdminTvAppUpdatesPage";
 
 function AdminProtectedLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -71,6 +72,12 @@ function AdminRoutes() {
       <Route path="/admin/audit-logs">
         <AdminProtectedLayout>
           <AdminAuditLogsPage />
+        </AdminProtectedLayout>
+      </Route>
+      
+      <Route path="/admin/tv-app-updates">
+        <AdminProtectedLayout>
+          <AdminTvAppUpdatesPage />
         </AdminProtectedLayout>
       </Route>
       
