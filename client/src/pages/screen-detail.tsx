@@ -977,6 +977,33 @@ export default function ScreenDetailPage() {
     },
   });
 
+  const updateTickerMutation = useMutation({
+    mutationFn: (data: { tickerEnabled?: boolean; tickerText?: string }) =>
+      apiRequest("PATCH", `/api/screens/${screenId}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/screens", screenId] });
+      toast({
+        title: "Ticker updated",
+        description: "Ticker settings have been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update ticker settings.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const [tickerTextDraft, setTickerTextDraft] = useState("");
+
+  useEffect(() => {
+    if (screen?.tickerText !== undefined) {
+      setTickerTextDraft(screen.tickerText || "");
+    }
+  }, [screen?.tickerText]);
+
   if (isLoading) {
     return (
       <div className="p-6 space-y-6">
@@ -1241,6 +1268,58 @@ export default function ScreenDetailPage() {
                 </SelectItem>
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="border-t pt-4">
+            <div className="flex items-center justify-between mb-4">
+              <div className="space-y-0.5">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Scrolling Ticker</label>
+                <p className="text-xs text-muted-foreground">
+                  Display a scrolling text message at the bottom of the screen
+                </p>
+              </div>
+              <Switch
+                checked={screen.tickerEnabled ?? false}
+                onCheckedChange={(checked) => {
+                  if (canEdit) {
+                    updateTickerMutation.mutate({ tickerEnabled: checked });
+                  }
+                }}
+                disabled={!canEdit || updateTickerMutation.isPending}
+                data-testid="switch-ticker-enabled"
+              />
+            </div>
+
+            {(screen.tickerEnabled ?? false) && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Ticker Message</label>
+                <div className="flex gap-2">
+                  <Input
+                    value={tickerTextDraft}
+                    onChange={(e) => setTickerTextDraft(e.target.value)}
+                    placeholder="Enter your scrolling message..."
+                    disabled={!canEdit || updateTickerMutation.isPending}
+                    data-testid="input-ticker-text"
+                    className="flex-1"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (tickerTextDraft !== (screen.tickerText || "")) {
+                        updateTickerMutation.mutate({ tickerText: tickerTextDraft });
+                      }
+                    }}
+                    disabled={!canEdit || updateTickerMutation.isPending || tickerTextDraft === (screen.tickerText || "")}
+                    data-testid="button-save-ticker"
+                  >
+                    {updateTickerMutation.isPending ? "Saving..." : "Save"}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  This message will scroll across the bottom of the player display
+                </p>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
