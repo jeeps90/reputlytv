@@ -3357,13 +3357,70 @@ export async function registerRoutes(
         productType: 'tv_stick',
         quantity: qty,
         unitPriceCents: unitPrice,
-        totalCents: unitPrice * qty,
+        totalPriceCents: unitPrice * qty,
         status: 'pending',
       });
       
       res.json({ url: session.url, sessionId: session.id });
     } catch (error: any) {
       console.error("TV_STICK_CHECKOUT_ERROR", error);
+      res.status(500).json({ 
+        message: "Failed to create checkout session",
+        error: error?.message,
+      });
+    }
+  });
+
+  // TV Stick Lite one-time purchase checkout (public endpoint - no auth required)
+  app.post("/api/checkout/tv-stick-lite", async (req, res) => {
+    try {
+      const { email, quantity = 1 } = req.body;
+      
+      if (!email || typeof email !== 'string') {
+        return res.status(400).json({ message: "Email is required" });
+      }
+      
+      const qty = Math.min(Math.max(1, parseInt(quantity) || 1), 10);
+      
+      // Volume pricing for Lite: $39 (1), $35 (2), $32 (3), $30 (4), $28 (5+)
+      let unitPrice: number;
+      if (qty >= 5) unitPrice = 2800;
+      else if (qty === 4) unitPrice = 3000;
+      else if (qty === 3) unitPrice = 3200;
+      else if (qty === 2) unitPrice = 3500;
+      else unitPrice = 3900;
+      
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      
+      const session = await stripeService.createOneTimeCheckoutSession({
+        customerEmail: email.toLowerCase().trim(),
+        productName: 'Exibit Lite Signage Stick',
+        unitAmount: unitPrice,
+        quantity: qty,
+        successUrl: `${baseUrl}/app/order-success?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/product/exibit-lite`,
+        metadata: {
+          productType: 'tv_stick_lite',
+          quantity: qty.toString(),
+          unitPriceCents: unitPrice.toString(),
+        },
+        shippingAddressCollection: true,
+      });
+      
+      // Create order record
+      await storage.createOrder({
+        email: email.toLowerCase().trim(),
+        stripeSessionId: session.id,
+        productType: 'tv_stick_lite',
+        quantity: qty,
+        unitPriceCents: unitPrice,
+        totalPriceCents: unitPrice * qty,
+        status: 'pending',
+      });
+      
+      res.json({ url: session.url, sessionId: session.id });
+    } catch (error: any) {
+      console.error("TV_STICK_LITE_CHECKOUT_ERROR", error);
       res.status(500).json({ 
         message: "Failed to create checkout session",
         error: error?.message,

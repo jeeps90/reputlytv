@@ -14,12 +14,18 @@ import { ContactUs } from './components/ContactUs';
 import { LegalPage } from './components/LegalPage';
 import { OrderPage } from './components/OrderPage';
 import { ParticleBackground } from './components/effects/ParticleBackground';
+import { PlayerSelection } from './components/PlayerSelection';
+import { ComparisonTable } from './components/ComparisonTable';
+import { ProductLitePage } from './components/ProductLitePage';
+import { ProductProPage } from './components/ProductProPage';
 
-type View = 'home' | 'contact' | 'privacy' | 'terms' | 'cookies' | 'order';
+type View = 'home' | 'contact' | 'privacy' | 'terms' | 'cookies' | 'order' | 'product-lite' | 'product-pro';
 
 const getInitialView = (): View => {
   const path = window.location.pathname;
   if (path === '/order') return 'order';
+  if (path === '/product/exibit-lite') return 'product-lite';
+  if (path === '/product/exibit-pro') return 'product-pro';
   if (path === '/contact') return 'contact';
   if (path === '/privacy') return 'privacy';
   if (path === '/terms') return 'terms';
@@ -50,6 +56,22 @@ const App: React.FC = () => {
   const openAuth = () => setIsAuthOpen(true);
   const closeAuth = () => setIsAuthOpen(false);
 
+  const navigateTo = (newView: View) => {
+    setView(newView);
+    // Update URL without full page reload
+    const pathMap: Record<View, string> = {
+      'home': '/',
+      'contact': '/contact',
+      'privacy': '/privacy',
+      'terms': '/terms',
+      'cookies': '/cookies',
+      'order': '/order',
+      'product-lite': '/product/exibit-lite',
+      'product-pro': '/product/exibit-pro'
+    };
+    window.history.pushState({}, '', pathMap[newView]);
+  };
+
   return (
     <div className="relative min-h-screen selection:bg-blue-100 cursor-default flex flex-col bg-white">
       <div ref={cursorRef} className="cursor-glow hidden lg:block" />
@@ -64,16 +86,42 @@ const App: React.FC = () => {
       <main className="relative z-10 flex-grow">
         {view === 'home' && (
           <>
-            <Hero onAuthClick={() => setView('order')} />
+            <Hero 
+              onAuthClick={() => navigateTo('order')} 
+              onViewLite={() => navigateTo('product-lite')}
+              onViewPro={() => navigateTo('product-pro')}
+            />
+            <PlayerSelection 
+              onViewLite={() => navigateTo('product-lite')}
+              onViewPro={() => navigateTo('product-pro')}
+            />
             <ValuePropDetail />
             <DashboardInsight />
             <Features />
             <HowItWorks />
             <Testimonials />
-            <Pricing onAuthClick={() => setView('order')} />
+            <ComparisonTable 
+              onViewLite={() => navigateTo('product-lite')}
+              onViewPro={() => navigateTo('product-pro')}
+            />
+            <Pricing onAuthClick={() => navigateTo('order')} />
           </>
         )}
         {view === 'order' && <OrderPage onAuthClick={openAuth} />}
+        {view === 'product-lite' && (
+          <ProductLitePage 
+            onAuthClick={openAuth} 
+            onBack={() => navigateTo('home')} 
+            onViewPro={() => navigateTo('product-pro')} 
+          />
+        )}
+        {view === 'product-pro' && (
+          <ProductProPage 
+            onAuthClick={openAuth} 
+            onBack={() => navigateTo('home')} 
+            onViewLite={() => navigateTo('product-lite')} 
+          />
+        )}
         {view === 'contact' && <ContactUs onBack={() => setView('home')} />}
         {(view === 'privacy' || view === 'terms' || view === 'cookies') && (
           <LegalPage type={view} onBack={() => setView('home')} />

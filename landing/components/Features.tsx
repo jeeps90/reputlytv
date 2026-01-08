@@ -6,33 +6,39 @@ export const Features: React.FC = () => {
   const features = [
     {
       title: "Android TV Stick",
-      description: "Plug-and-play simplicity. Our hardware is optimized for continuous 4K playback and low thermal output.",
-      icon: <Smartphone className="text-blue-500 group-hover:rotate-12 transition-transform duration-300" />
+      description: "Plug-and-play simplicity. Our hardware is optimized for reliable media playback.",
+      icon: <Smartphone className="text-blue-500 group-hover:rotate-12 transition-transform duration-300" />,
+      tier: "both"
     },
     {
       title: "Local Smart Storage",
       description: "Media is cached locally on the stick. Your content stays live even during network outages.",
-      icon: <WifiOff className="text-amber-500 group-hover:scale-110 transition-transform duration-300" />
+      icon: <WifiOff className="text-amber-500 group-hover:scale-110 transition-transform duration-300" />,
+      tier: "both"
     },
     {
       title: "Global Management",
       description: "Organize screens by location, city, or floor. One click to update thousands of screens simultaneously.",
-      icon: <Globe className="text-emerald-500 group-hover:-rotate-12 transition-transform duration-300" />
+      icon: <Globe className="text-emerald-500 group-hover:-rotate-12 transition-transform duration-300" />,
+      tier: "both"
     },
     {
       title: "Visual Layers",
       description: "Compose screens with multi-zone layouts. Combine live weather, news feeds, and your own custom media.",
-      icon: <Layers className="text-purple-500 group-hover:translate-y-[-4px] transition-transform duration-300" />
+      icon: <Layers className="text-purple-500 group-hover:translate-y-[-4px] transition-transform duration-300" />,
+      tier: "pro"
     },
     {
       title: "Automated Schedules",
       description: "Dayparting made easy. Show breakfast menus in the morning and dinner specials after 5 PM automatically.",
-      icon: <Settings className="text-gray-500 group-hover:rotate-90 transition-transform duration-500" />
+      icon: <Settings className="text-gray-500 group-hover:rotate-90 transition-transform duration-500" />,
+      tier: "both"
     },
     {
-      title: "Developer API",
-      description: "Integrate with your own POS or internal tools. Push data to your screens programmatically.",
-      icon: <MessageSquare className="text-indigo-500 group-hover:scale-x-[-1] transition-transform duration-300" />
+      title: "4K Motion Graphics",
+      description: "Smooth animated content and rich video playback for professional branded displays.",
+      icon: <MessageSquare className="text-indigo-500 group-hover:scale-x-[-1] transition-transform duration-300" />,
+      tier: "pro"
     }
   ];
 
@@ -47,6 +53,11 @@ export const Features: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {features.map((feature, i) => (
             <div key={i} className="group relative bg-white p-10 rounded-[32px] border border-gray-100 shadow-sm transition-all duration-300 hover:shadow-2xl hover:shadow-blue-200/20 hover:-translate-y-2">
+              {feature.tier === "pro" && (
+                <div className="absolute top-6 right-6">
+                  <span className="bg-blue-100 text-blue-700 text-[10px] font-black px-2 py-1 rounded-full uppercase tracking-widest">Pro</span>
+                </div>
+              )}
               <div className="mb-6 h-12 w-12 rounded-2xl bg-gray-50 flex items-center justify-center transition-colors group-hover:bg-blue-50">
                 {React.cloneElement(feature.icon as React.ReactElement, { size: 24 })}
               </div>
