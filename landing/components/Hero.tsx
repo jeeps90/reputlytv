@@ -54,7 +54,7 @@ export const Hero: React.FC<HeroProps> = ({ onAuthClick }) => {
         <div className="text-center relative mb-20">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/50 px-3 py-1 text-xs font-semibold text-blue-700 backdrop-blur-sm">
             <span className="flex h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-            ExiBit Pro v2.5: The Smartest HDMI Stick for Business
+            ExiBit Signage Stick: Professional Digital Signage Made Simple
           </div>
           
           <h1 className="mt-8 text-4xl font-extrabold tracking-tight text-gray-900 sm:text-6xl md:text-7xl leading-[1.1]">
@@ -107,7 +107,7 @@ export const Hero: React.FC<HeroProps> = ({ onAuthClick }) => {
                   
                   {/* Label */}
                   <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                    ExiBit Stick v2
+                    ExiBit Signage Stick
                   </div>
                </div>
             </div>

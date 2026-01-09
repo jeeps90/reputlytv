@@ -202,8 +202,8 @@ export const DashboardInsight: React.FC = () => {
         </div>
         <div className="flex items-end justify-between">
           <div>
-            <div className="text-3xl font-black tracking-tighter">$22.50<span className="text-sm text-gray-400 font-medium">/mo</span></div>
-            <div className="text-[9px] text-gray-400 font-bold uppercase mt-1">3 Screens x $7.50 Monthly</div>
+            <div className="text-3xl font-black tracking-tighter">$29.97<span className="text-sm text-gray-400 font-medium">/mo</span></div>
+            <div className="text-[9px] text-gray-400 font-bold uppercase mt-1">3 Screens x $9.99 Monthly</div>
           </div>
           <div className="text-right">
              <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Next Billing</div>

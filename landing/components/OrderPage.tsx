@@ -39,19 +39,19 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
     { q: "Are firmware updates included?", a: "Yes, all hardware updates and security patches are pushed automatically via the cloud at no extra cost." }
   ];
 
-  // Pricing Logic: Volume Discounts updated to:
-  // 1: $79, 2: $69, 3: $49, 4: $47, 5+: $45
+  // Pricing Logic: Volume Discounts
+  // 1: $89, 2: $85/unit ($170), 3: $83/unit ($249), 4: $81/unit ($324), 5+: $79/unit ($395)
   const getUnitPrice = (qty: number) => {
-    if (qty === 1) return 79.00;
-    if (qty === 2) return 69.00;
-    if (qty === 3) return 49.00;
-    if (qty === 4) return 47.00;
-    return 45.00;
+    if (qty === 1) return 89.00;
+    if (qty === 2) return 85.00;
+    if (qty === 3) return 83.00;
+    if (qty === 4) return 81.00;
+    return 79.00;
   };
 
   const currentUnitPrice = getUnitPrice(quantity);
   const totalPrice = currentUnitPrice * quantity;
-  const basePrice = 79.00;
+  const basePrice = 89.00;
   const totalSavings = (basePrice * quantity) - totalPrice;
 
   const toggleAccordion = (id: string) => setOpenAccordion(openAccordion === id ? null : id);
@@ -92,11 +92,11 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
   };
 
   const priceTiers = [
-    { q: 1, label: '1', value: 1, p: 79.00 },
-    { q: 2, label: '2', value: 2, p: 69.00 },
-    { q: 3, label: '3', value: 3, p: 49.00 },
-    { q: 4, label: '4', value: 4, p: 47.00 },
-    { q: 5, label: '5+', value: 5, p: 45.00 }
+    { q: 1, label: '1', value: 1, p: 89.00 },
+    { q: 2, label: '2', value: 2, p: 85.00 },
+    { q: 3, label: '3', value: 3, p: 83.00 },
+    { q: 4, label: '4', value: 4, p: 81.00 },
+    { q: 5, label: '5+', value: 5, p: 79.00 }
   ];
 
   return (
@@ -153,7 +153,7 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                 {[...Array(5)].map((_, i) => <Star key={i} size={16} fill="#3b82f6" className="text-blue-600" />)}
                 <span className="text-sm font-bold text-gray-400 ml-2">4.9 Stars (1,240 Reviews)</span>
               </div>
-              <h1 className="text-5xl font-black text-gray-900 tracking-tighter">ExiBit Pro Signage Stick</h1>
+              <h1 className="text-5xl font-black text-gray-900 tracking-tighter">ExiBit Signage Stick</h1>
               <p className="text-xl text-gray-600 font-medium leading-relaxed">
                 The world's most reliable HDMI stick for professional digital signage. Engineered for 24/7 uptime and 4K UHD performance.
               </p>
@@ -280,14 +280,14 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                
                <div className="flex items-center justify-center gap-3 text-sm font-bold text-gray-400">
                   <Gift size={16} className="text-pink-500" />
-                  Free 30 days subscription included with every stick order
+                  14-day free trial included with every stick order
                </div>
             </div>
 
             {/* Accordion Sections */}
             <div className="space-y-4 pt-8 border-t border-gray-100">
                {[
-                 { id: 'special', title: "What makes it special?", content: "Unlike consumer dongles, ExiBit Pro uses a specialized SoC designed for industrial playback. It features active heart-beat monitoring and auto-recovery firmware." },
+                 { id: 'special', title: "What makes it special?", content: "Unlike consumer dongles, ExiBit uses a specialized SoC designed for industrial playback. It features active heart-beat monitoring and auto-recovery firmware." },
                  { id: 'use', title: "How to use it?", content: "1. Plug into any HDMI port. 2. Connect to Wi-Fi using your smartphone. 3. Enter your unique pairing code on the ExiBit dashboard. You're live." },
                  { id: 'tip', title: "Expert deployment tip", content: "Group your screens by 'Physical Location' first. This allows you to apply regional overrides for local store promotions with one click." }
                ].map((item) => (
@@ -309,7 +309,7 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
             </div>
             
             <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold leading-relaxed">
-              * EACH STICK INCLUDES A 30-DAY CLOUD TRIAL. ONGOING CLOUD DASHBOARD ACCESS IS $6/MO PER SCREEN. 24/7 TECHNICAL SUPPORT INCLUDED.
+              * EACH STICK INCLUDES A 14-DAY FREE TRIAL. CMS SUBSCRIPTION IS $9.99/MO OR $7.50/MO (BILLED ANNUALLY) PER SCREEN. 24/7 TECHNICAL SUPPORT INCLUDED.
             </p>
           </div>
         </div>

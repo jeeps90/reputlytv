@@ -50,11 +50,11 @@ export const Pricing: React.FC<PricingProps> = ({ onAuthClick }) => {
                
                <div className="mb-8">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-6xl font-black tracking-tighter">${isAnnual ? '6.00' : '7.50'}</span>
+                    <span className="text-6xl font-black tracking-tighter">${isAnnual ? '7.50' : '9.99'}</span>
                     <span className="text-blue-100 text-lg font-bold">/ screen / mo</span>
                   </div>
                   <p className="text-[10px] text-blue-200 mt-2 font-black uppercase tracking-widest">
-                    {isAnnual ? 'Billed annually ($72/yr)' : 'Billed monthly'}
+                    {isAnnual ? 'Billed annually ($90/yr per screen)' : 'Billed monthly'}
                   </p>
                </div>
 
