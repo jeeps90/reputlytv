@@ -4,11 +4,9 @@ import { ArrowRight, Monitor, Play, ShieldCheck, Wifi } from 'lucide-react';
 
 interface HeroProps {
   onAuthClick: () => void;
-  onViewLite?: () => void;
-  onViewPro?: () => void;
 }
 
-export const Hero: React.FC<HeroProps> = ({ onAuthClick, onViewLite, onViewPro }) => {
+export const Hero: React.FC<HeroProps> = ({ onAuthClick }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   
   // Rotation for the signage content
@@ -56,37 +54,30 @@ export const Hero: React.FC<HeroProps> = ({ onAuthClick, onViewLite, onViewPro }
         <div className="text-center relative mb-20">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50/50 px-3 py-1 text-xs font-semibold text-blue-700 backdrop-blur-sm">
             <span className="flex h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-            ExiBit: From Simple Slides to Powerful Animations
+            ExiBit Pro v2.5: The Smartest HDMI Stick for Business
           </div>
           
           <h1 className="mt-8 text-4xl font-extrabold tracking-tight text-gray-900 sm:text-6xl md:text-7xl leading-[1.1]">
-            Turn any TV into <br />
+            Turn any TV into a <br />
             <span className="bg-gradient-to-r from-blue-600 via-teal-500 to-purple-600 bg-clip-text text-transparent">
-              digital signage.
+              digital sign in seconds.
             </span>
           </h1>
           
           <p className="mx-auto mt-8 max-w-2xl text-lg text-gray-600 md:text-xl font-medium leading-relaxed">
-            Choose the right ExiBit player for your content. <br className="hidden md:block" />
-            From static image displays to advanced animated media.
+            Simply plug in the ExiBit stick. Manage your entire screen network <br className="hidden md:block" />
+            remotely from a simple, powerful cloud dashboard.
           </p>
 
           <div className="mt-10 flex flex-wrap justify-center gap-4">
-            <button 
-              onClick={onViewLite || onAuthClick}
-              className="group relative flex items-center gap-2 rounded-full bg-green-600 px-8 py-4 text-lg font-semibold text-white transition-all hover:bg-green-700 hover:shadow-2xl hover:shadow-green-200 active:scale-95"
+            <a 
+              href="/app/signup"
+              className="group relative flex items-center gap-2 rounded-full bg-gray-900 px-8 py-4 text-lg font-semibold text-white transition-all hover:bg-black hover:shadow-2xl hover:shadow-blue-200 active:scale-95"
             >
-              View ExiBit Lite
-              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
-            </button>
-            <button 
-              onClick={onViewPro || onAuthClick}
-              className="group relative flex items-center gap-2 rounded-full bg-blue-600 px-8 py-4 text-lg font-semibold text-white transition-all hover:bg-blue-700 hover:shadow-2xl hover:shadow-blue-200 active:scale-95"
-            >
-              View ExiBit Pro
+              Get started for free
               <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
               <div className="border-beam" />
-            </button>
+            </a>
           </div>
         </div>
 
