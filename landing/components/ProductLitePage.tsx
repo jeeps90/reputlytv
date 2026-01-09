@@ -38,24 +38,24 @@ export const ProductLitePage: React.FC<ProductLitePageProps> = ({ onAuthClick, o
   ];
 
   const priceTiers = [
-    { q: 1, label: '1', value: 1, p: 39.00 },
-    { q: 2, label: '2', value: 2, p: 35.00 },
-    { q: 3, label: '3', value: 3, p: 32.00 },
-    { q: 4, label: '4', value: 4, p: 30.00 },
-    { q: 5, label: '5+', value: 5, p: 28.00 }
+    { q: 1, label: '1', value: 1, p: 59.00, popular: false },
+    { q: 2, label: '2', value: 2, p: 56.00, popular: false },
+    { q: 3, label: '3', value: 3, p: 53.00, popular: true },
+    { q: 4, label: '4', value: 4, p: 52.00, popular: false },
+    { q: 5, label: '5+', value: 5, p: 51.00, popular: false }
   ];
 
   const getUnitPrice = (qty: number) => {
-    if (qty === 1) return 39.00;
-    if (qty === 2) return 35.00;
-    if (qty === 3) return 32.00;
-    if (qty === 4) return 30.00;
-    return 28.00;
+    if (qty === 1) return 59.00;
+    if (qty === 2) return 56.00;
+    if (qty === 3) return 53.00;
+    if (qty === 4) return 52.00;
+    return 51.00;
   };
 
   const currentUnitPrice = getUnitPrice(quantity);
   const totalPrice = currentUnitPrice * quantity;
-  const basePrice = 39.00;
+  const basePrice = 59.00;
   const totalSavings = (basePrice * quantity) - totalPrice;
 
   const toggleAccordion = (id: string) => setOpenAccordion(openAccordion === id ? null : id);
@@ -207,12 +207,15 @@ export const ProductLitePage: React.FC<ProductLitePageProps> = ({ onAuthClick, o
                     <button 
                       key={idx} 
                       onClick={() => setQuantity(tier.value)}
-                      className={`p-2 py-3 rounded-xl flex flex-col items-center justify-center transition-all border outline-none ${
+                      className={`p-2 py-3 rounded-xl flex flex-col items-center justify-center transition-all border outline-none relative ${
                         isActive
                         ? 'bg-green-600 text-white shadow-lg scale-105 border-green-600' 
                         : 'bg-white text-gray-400 border-green-100/50 hover:border-green-300 hover:text-green-400'
                       }`}
                     >
+                      {tier.popular && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 bg-amber-400 text-amber-900 text-[6px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap">POPULAR</span>
+                      )}
                       <span className="text-[8px] font-black uppercase mb-1 leading-none">{tier.label} Unit{tier.label !== '1' ? 's' : ''}</span>
                       <span className={`text-xs font-black tracking-tighter ${isActive ? 'text-white' : 'text-gray-600'}`}>${tier.p.toFixed(0)}</span>
                     </button>
@@ -232,7 +235,7 @@ export const ProductLitePage: React.FC<ProductLitePageProps> = ({ onAuthClick, o
                     <div className="flex items-baseline gap-2">
                       <div className="text-5xl font-black text-gray-900 tracking-tighter">${totalPrice.toFixed(2)}</div>
                       {quantity > 1 && (
-                        <div className="text-lg text-gray-400 line-through font-bold">${(39 * quantity).toFixed(2)}</div>
+                        <div className="text-lg text-gray-400 line-through font-bold">${(59 * quantity).toFixed(2)}</div>
                       )}
                     </div>
                     {quantity > 1 ? (
@@ -329,8 +332,27 @@ export const ProductLitePage: React.FC<ProductLitePageProps> = ({ onAuthClick, o
                ))}
             </div>
             
+            {/* CMS Subscription Pricing */}
+            <div className="p-6 rounded-[24px] bg-gray-50 border border-gray-200 space-y-4">
+              <div className="flex items-center gap-2 text-gray-700 font-black text-[10px] uppercase tracking-widest">
+                CMS Subscription (Sold Separately)
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-white p-4 rounded-xl border border-gray-100">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Monthly</p>
+                  <p className="text-xl font-black text-gray-900">$7.50<span className="text-sm text-gray-400 font-medium">/screen/mo</span></p>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-green-200 relative">
+                  <span className="absolute -top-2 right-2 bg-green-100 text-green-700 text-[8px] font-black px-2 py-0.5 rounded-full">SAVE 20%</span>
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Annual</p>
+                  <p className="text-xl font-black text-gray-900">$6.00<span className="text-sm text-gray-400 font-medium">/screen/mo</span></p>
+                  <p className="text-[10px] text-gray-400 font-medium">Billed $72/year</p>
+                </div>
+              </div>
+            </div>
+
             <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold leading-relaxed">
-              * EACH STICK INCLUDES A 30-DAY CLOUD TRIAL. ONGOING CLOUD DASHBOARD ACCESS IS $6/MO PER SCREEN.
+              * EACH STICK INCLUDES A 30-DAY FREE CMS TRIAL. SUBSCRIPTION REQUIRED AFTER TRIAL.
             </p>
           </div>
         </div>

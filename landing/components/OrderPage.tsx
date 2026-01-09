@@ -40,18 +40,18 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
   ];
 
   // Pricing Logic: Volume Discounts updated to:
-  // 1: $79, 2: $69, 3: $49, 4: $47, 5+: $45
+  // 1: $89, 2: $85, 3: $83, 4: $81, 5+: $79
   const getUnitPrice = (qty: number) => {
-    if (qty === 1) return 79.00;
-    if (qty === 2) return 69.00;
-    if (qty === 3) return 49.00;
-    if (qty === 4) return 47.00;
-    return 45.00;
+    if (qty === 1) return 89.00;
+    if (qty === 2) return 85.00;
+    if (qty === 3) return 83.00;
+    if (qty === 4) return 81.00;
+    return 79.00;
   };
 
   const currentUnitPrice = getUnitPrice(quantity);
   const totalPrice = currentUnitPrice * quantity;
-  const basePrice = 79.00;
+  const basePrice = 89.00;
   const totalSavings = (basePrice * quantity) - totalPrice;
 
   const toggleAccordion = (id: string) => setOpenAccordion(openAccordion === id ? null : id);
@@ -92,11 +92,11 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
   };
 
   const priceTiers = [
-    { q: 1, label: '1', value: 1, p: 79.00 },
-    { q: 2, label: '2', value: 2, p: 69.00 },
-    { q: 3, label: '3', value: 3, p: 49.00 },
-    { q: 4, label: '4', value: 4, p: 47.00 },
-    { q: 5, label: '5+', value: 5, p: 45.00 }
+    { q: 1, label: '1', value: 1, p: 89.00, popular: false },
+    { q: 2, label: '2', value: 2, p: 85.00, popular: false },
+    { q: 3, label: '3', value: 3, p: 83.00, popular: true },
+    { q: 4, label: '4', value: 4, p: 81.00, popular: false },
+    { q: 5, label: '5+', value: 5, p: 79.00, popular: false }
   ];
 
   return (
@@ -183,12 +183,15 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                     <button 
                       key={idx} 
                       onClick={() => setQuantity(tier.value)}
-                      className={`p-2 py-3 rounded-xl flex flex-col items-center justify-center transition-all border outline-none ${
+                      className={`p-2 py-3 rounded-xl flex flex-col items-center justify-center transition-all border outline-none relative ${
                         isActive
                         ? 'bg-blue-600 text-white shadow-lg scale-105 border-blue-600' 
                         : 'bg-white text-gray-400 border-blue-100/50 hover:border-blue-300 hover:text-blue-400'
                       }`}
                     >
+                      {tier.popular && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 bg-amber-400 text-amber-900 text-[6px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap">POPULAR</span>
+                      )}
                       <span className="text-[8px] font-black uppercase mb-1 leading-none">{tier.label} Unit{tier.label !== '1' ? 's' : ''}</span>
                       <span className={`text-xs font-black tracking-tighter ${isActive ? 'text-white' : 'text-gray-600'}`}>${tier.p.toFixed(0)}</span>
                     </button>
@@ -211,7 +214,7 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                     <div className="flex items-baseline gap-2">
                       <div className="text-5xl font-black text-gray-900 tracking-tighter">${totalPrice.toFixed(2)}</div>
                       {quantity > 1 && (
-                        <div className="text-lg text-gray-400 line-through font-bold">${(79 * quantity).toFixed(2)}</div>
+                        <div className="text-lg text-gray-400 line-through font-bold">${(89 * quantity).toFixed(2)}</div>
                       )}
                     </div>
                     {quantity > 1 ? (

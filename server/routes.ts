@@ -3325,13 +3325,13 @@ export async function registerRoutes(
       
       const qty = Math.min(Math.max(1, parseInt(quantity) || 1), 10);
       
-      // Volume pricing: $79 (1), $69 (2), $49 (3), $47 (4), $45 (5+)
+      // Volume pricing Pro: $89 (1), $85 (2), $83 (3), $81 (4), $79 (5+)
       let unitPrice: number;
-      if (qty >= 5) unitPrice = 4500;
-      else if (qty === 4) unitPrice = 4700;
-      else if (qty === 3) unitPrice = 4900;
-      else if (qty === 2) unitPrice = 6900;
-      else unitPrice = 7900;
+      if (qty >= 5) unitPrice = 7900;
+      else if (qty === 4) unitPrice = 8100;
+      else if (qty === 3) unitPrice = 8300;
+      else if (qty === 2) unitPrice = 8500;
+      else unitPrice = 8900;
       
       const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
       
@@ -3382,13 +3382,13 @@ export async function registerRoutes(
       
       const qty = Math.min(Math.max(1, parseInt(quantity) || 1), 10);
       
-      // Volume pricing for Lite: $39 (1), $35 (2), $32 (3), $30 (4), $28 (5+)
+      // Volume pricing Lite: $59 (1), $56 (2), $53 (3), $52 (4), $51 (5+)
       let unitPrice: number;
-      if (qty >= 5) unitPrice = 2800;
-      else if (qty === 4) unitPrice = 3000;
-      else if (qty === 3) unitPrice = 3200;
-      else if (qty === 2) unitPrice = 3500;
-      else unitPrice = 3900;
+      if (qty >= 5) unitPrice = 5100;
+      else if (qty === 4) unitPrice = 5200;
+      else if (qty === 3) unitPrice = 5300;
+      else if (qty === 2) unitPrice = 5600;
+      else unitPrice = 5900;
       
       const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
       
