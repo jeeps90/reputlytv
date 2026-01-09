@@ -384,79 +384,157 @@ export default function LandingPage() {
               Simple pricing
             </h2>
             <p className="text-lg text-gray-500 dark:text-gray-400">
-              No contracts. No hidden fees. No setup costs.
+              No contracts. No hidden fees. Hardware + software, priced separately.
             </p>
           </div>
-          <div className="max-w-lg mx-auto">
-            <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-8 shadow-lg relative">
-              <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <span className="inline-flex items-center bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full">
-                  Most popular
-                </span>
-              </div>
-              <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2 mt-2">
-                ExiBit Screen Subscription
-              </h3>
-              <div className="mb-6">
-                <span className="text-5xl font-bold text-slate-900 dark:text-white">£10</span>
-                <span className="text-gray-500 dark:text-gray-400"> / screen / month</span>
-                <p className="text-sm text-blue-600 dark:text-blue-400 mt-1">Volume discounts at 3+ screens</p>
-              </div>
-              <ul className="space-y-3 mb-6">
-                {pricingFeatures.map((feature) => (
-                  <li key={feature} className="flex items-center gap-3 text-sm text-slate-900 dark:text-white">
-                    <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-4 text-center">
-                You'll always confirm pricing before any changes are applied.
-              </p>
-              <Link href="/register">
-                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-pricing-cta">
-                  Start with 1 screen
-                </Button>
-              </Link>
+          
+          {/* Hardware Pricing */}
+          <div className="mb-16">
+            <h3 className="text-2xl font-semibold text-slate-900 dark:text-white text-center mb-8">
+              ExiBit Signage Stick Pro
+            </h3>
+            <p className="text-center text-gray-500 dark:text-gray-400 mb-8">
+              One-time hardware purchase. Plug into any TV with HDMI.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 max-w-4xl mx-auto">
+              {[
+                { units: 1, price: 89, perUnit: 89 },
+                { units: 2, price: 170, perUnit: 85 },
+                { units: 3, price: 249, perUnit: 83, popular: true },
+                { units: 4, price: 324, perUnit: 81 },
+                { units: 5, price: 395, perUnit: 79 },
+              ].map(({ units, price, perUnit, popular }) => (
+                <div 
+                  key={units} 
+                  className={`relative bg-white dark:bg-slate-800 rounded-lg border ${popular ? 'border-blue-600 ring-2 ring-blue-600' : 'border-gray-200 dark:border-slate-700'} p-6 text-center`}
+                  data-testid={`card-hardware-${units}-unit`}
+                >
+                  {popular && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                      <span className="inline-flex items-center bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap">
+                        Most Popular
+                      </span>
+                    </div>
+                  )}
+                  <div className={`${popular ? 'mt-2' : ''}`}>
+                    <p className="text-lg font-semibold text-slate-900 dark:text-white mb-1">
+                      {units} {units === 1 ? 'Unit' : 'Units'}
+                    </p>
+                    <p className="text-3xl font-bold text-slate-900 dark:text-white">${price}</p>
+                    {units > 1 && (
+                      <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">${perUnit}/unit</p>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="text-center mt-6">
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                A subscription is required for each screen.
-              </p>
+            <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+              Free shipping on all orders. 30-day money-back guarantee.
+            </p>
+          </div>
+
+          {/* CMS Subscription Pricing */}
+          <div className="max-w-3xl mx-auto">
+            <h3 className="text-2xl font-semibold text-slate-900 dark:text-white text-center mb-4">
+              ExiBit Cloud CMS
+            </h3>
+            <p className="text-center text-gray-500 dark:text-gray-400 mb-8">
+              CMS subscription is purchased separately after device activation. Includes a 14-day free trial.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              {/* Monthly */}
+              <div className="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-8">
+                <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">Monthly</h4>
+                <div className="mb-6">
+                  <span className="text-4xl font-bold text-slate-900 dark:text-white">$9.99</span>
+                  <span className="text-gray-500 dark:text-gray-400"> / screen / month</span>
+                </div>
+                <ul className="space-y-3 mb-6">
+                  {pricingFeatures.map((feature) => (
+                    <li key={feature} className="flex items-center gap-3 text-sm text-slate-900 dark:text-white">
+                      <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/register">
+                  <Button variant="outline" className="w-full" data-testid="button-pricing-monthly">
+                    Start Free Trial
+                  </Button>
+                </Link>
+              </div>
+              {/* Annual */}
+              <div className="bg-white dark:bg-slate-800 rounded-lg border border-blue-600 ring-2 ring-blue-600 p-8 relative">
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                  <span className="inline-flex items-center bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                    Save 25%
+                  </span>
+                </div>
+                <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4 mt-2">Annual</h4>
+                <div className="mb-6">
+                  <span className="text-4xl font-bold text-slate-900 dark:text-white">$7.50</span>
+                  <span className="text-gray-500 dark:text-gray-400"> / screen / month</span>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Billed $90 yearly per screen</p>
+                </div>
+                <ul className="space-y-3 mb-6">
+                  {pricingFeatures.map((feature) => (
+                    <li key={feature} className="flex items-center gap-3 text-sm text-slate-900 dark:text-white">
+                      <Check className="w-4 h-4 text-green-500 flex-shrink-0" />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/register">
+                  <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-pricing-annual">
+                    Start Free Trial
+                  </Button>
+                </Link>
+              </div>
             </div>
+            <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+              CMS subscription required for each active screen. Cancel anytime.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Device Compatibility */}
+      {/* Device Section */}
       <section id="devices" className="py-16 lg:py-24 bg-slate-50 dark:bg-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl lg:text-4xl font-semibold text-slate-900 dark:text-white mb-4">
-              No special hardware. Just works.
+              The ExiBit Signage Stick Pro
             </h2>
+            <p className="text-lg text-gray-500 dark:text-gray-400">
+              A purpose-built Android TV device for reliable digital signage.
+            </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-6">
-            {[
-              { icon: Tv, label: "Android TV" },
-              { icon: Monitor, label: "Android TV boxes" },
-              { icon: Smartphone, label: "Smart TVs" },
-              { icon: Tablet, label: "Tablets (coming soon)" },
-            ].map(({ icon: Icon, label }) => (
-              <div key={label} className="flex items-center gap-3 bg-white dark:bg-slate-900 rounded-lg px-6 py-4 border border-gray-200 dark:border-slate-700">
-                <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                <span className="text-slate-900 dark:text-white font-medium">{label}</span>
-              </div>
-            ))}
-          </div>
-          <div className="text-center mt-8">
-            <a 
-              href="#help" 
-              className="text-blue-600 dark:text-blue-400 font-medium hover:underline" 
-              data-testid="link-check-compatibility"
-            >
-              Check compatibility →
-            </a>
+          <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-lg border border-gray-200 dark:border-slate-700 p-8">
+            <div className="flex flex-wrap justify-center gap-6 mb-8">
+              {[
+                { icon: Tv, label: "HDMI plug-and-play" },
+                { icon: WifiOff, label: "Offline-first playback" },
+                { icon: RefreshCw, label: "Auto OTA updates" },
+                { icon: Shield, label: "Enterprise-grade reliability" },
+              ].map(({ icon: Icon, label }) => (
+                <div key={label} className="flex items-center gap-3">
+                  <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  <span className="text-slate-900 dark:text-white font-medium">{label}</span>
+                </div>
+              ))}
+            </div>
+            <div className="text-center">
+              <p className="text-gray-500 dark:text-gray-400 mb-4">
+                Works with any TV that has an HDMI port. No technical setup required.
+              </p>
+              <a 
+                href="#pricing" 
+                className="text-blue-600 dark:text-blue-400 font-medium hover:underline" 
+                data-testid="link-view-hardware-pricing"
+              >
+                View hardware pricing →
+              </a>
+            </div>
           </div>
         </div>
       </section>
