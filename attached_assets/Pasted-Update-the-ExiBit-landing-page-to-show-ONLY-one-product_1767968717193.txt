@@ -1,0 +1,86 @@
+Update the ExiBit landing page to show ONLY one product (ExiBit Signage Stick – Pro).
+Remove all Lite-related UI, copy, sections, and comparisons.
+Do not redesign the page — only remove or simplify sections.
+
+---
+
+1. HERO SECTION (TOP OF PAGE)
+
+CURRENT ISSUES:
+- Subheading mentions “Choose the right ExiBit player”
+- Two CTA buttons: “View ExiBit Lite” and “View ExiBit Pro”
+
+UPDATE TO:
+- Keep headline: “Turn any TV into digital signage.”
+- Update subheading to a single-product message, e.g.:
+  “Plug in the ExiBit Signage Stick and manage your screens from one powerful cloud dashboard.”
+
+- REMOVE the “View ExiBit Lite” button completely
+- KEEP a single primary CTA only:
+  - “View ExiBit Signage Stick” or “Order Now”
+
+---
+
+2. REMOVE ENTIRE SECTIONS (FULLY DELETE)
+
+Delete these sections completely from the landing page:
+
+- “Choose Your ExiBit Player”
+  (the two-card Lite vs Pro selector)
+
+- “Compare ExiBit Players”
+  (the Lite vs Pro comparison table)
+
+These sections must not exist anywhere on the landing page.
+
+---
+
+3. FEATURES SECTION CLEANUP
+
+In sections like:
+- “Built for scale. Designed for speed.”
+- Feature cards that show “PRO” badges
+
+UPDATE:
+- Remove any “PRO” labels or tier indicators
+- Present all features as standard ExiBit capabilities
+- Do NOT reference Lite, basic, or lower tiers
+
+---
+
+4. PRICING SECTION (BOTTOM)
+
+CURRENT ISSUE:
+- Pricing card implies tiering logic
+
+UPDATE TO:
+- Keep ONE pricing card only
+- Title it simply:
+  “ExiBit Cloud Pricing”
+
+Update pricing to:
+- Monthly: $9.99 per screen / month
+- Annual: $7.50 per screen / month (billed $90 yearly)
+
+Remove any tier labels or comparison language.
+
+---
+
+5. FINAL CONSISTENCY CHECKS
+
+Ensure:
+- The word “Lite” does NOT appear anywhere on the landing page
+- No copy suggests multiple hardware options
+- No “choose”, “compare”, or “which player” language remains
+- The page clearly communicates ONE product + ONE CMS
+
+Keep:
+- Existing visuals
+- Existing testimonials
+- Existing layout spacing
+- Existing branding and colours
+
+---
+
+GOAL:
+A clean, single-product landing page that sells ExiBit as one professional signage solution with no Lite/Pro confusion.

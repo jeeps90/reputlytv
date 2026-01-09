@@ -181,10 +181,10 @@ export default function LandingPage() {
           <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center">
             <div className="flex-1 space-y-6">
               <h1 className="text-4xl lg:text-6xl font-bold text-slate-900 dark:text-white leading-tight">
-                Control every screen. From one dashboard.
+                Turn any TV into digital signage.
               </h1>
               <p className="text-lg text-gray-500 dark:text-gray-400">
-                Exibit lets you manage digital signage across all your TVs — remotely, reliably, and at scale.
+                Plug in the ExiBit Signage Stick and manage your screens from one powerful cloud dashboard.
               </p>
               <div className="flex flex-wrap gap-4 text-sm text-gray-500 dark:text-gray-400">
                 <div className="flex items-center gap-2">
@@ -193,11 +193,11 @@ export default function LandingPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Tv className="w-4 h-4" />
-                  <span>Android TV compatible</span>
+                  <span>Plug-and-play hardware</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <WifiOff className="w-4 h-4" />
-                  <span>Offline playback supported</span>
+                  <span>Offline playback</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4" />
@@ -205,14 +205,16 @@ export default function LandingPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-4">
+                <a href="#pricing">
+                  <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-hero-order">
+                    Order Now
+                  </Button>
+                </a>
                 <Link href="/register">
-                  <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-hero-trial">
+                  <Button variant="outline" data-testid="button-hero-trial">
                     Start Free Trial
                   </Button>
                 </Link>
-                <a href="#pricing">
-                  <Button variant="outline" data-testid="button-hero-pricing">View Pricing</Button>
-                </a>
               </div>
               <p className="text-sm text-gray-500 dark:text-gray-400 pt-2">
                 Trusted by businesses managing screens across retail, hospitality, and offices.
@@ -436,7 +438,7 @@ export default function LandingPage() {
           {/* CMS Subscription Pricing */}
           <div className="max-w-3xl mx-auto">
             <h3 className="text-2xl font-semibold text-slate-900 dark:text-white text-center mb-4">
-              ExiBit Cloud CMS
+              ExiBit Cloud Pricing
             </h3>
             <p className="text-center text-gray-500 dark:text-gray-400 mb-8">
               CMS subscription is purchased separately after device activation. Includes a 14-day free trial.
