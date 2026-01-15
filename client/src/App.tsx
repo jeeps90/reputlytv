@@ -33,6 +33,7 @@ import SupportPage from "@/pages/support";
 import PairPage from "@/pages/pair";
 import OrderSuccessPage from "@/pages/order-success";
 import AdminApp from "./admin/AdminApp";
+import OnboardingPage from "@/pages/onboarding";
 
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const style = {
@@ -115,6 +116,7 @@ function Router() {
       <Route path="/forgot-password" component={ForgotPasswordPage} />
       <Route path="/reset-password/:token" component={ResetPasswordPage} />
       <Route path="/app/order-success" component={OrderSuccessPage} />
+      <Route path="/start" component={OnboardingPage} />
       <Route path="/setup" component={SetupPage} />
       <Route path="/pair">
         <ProtectedRoute>

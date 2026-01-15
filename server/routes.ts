@@ -5061,6 +5061,179 @@ Product context (use naturally, don't recite):
     }
   });
 
+  // ============================================
+  // ONBOARDING FLOW ENDPOINTS
+  // ============================================
+  
+  // Track onboarding events (public endpoint)
+  app.post("/api/onboarding/track", async (req, res) => {
+    try {
+      const { sessionId, eventType, metadata } = req.body;
+      
+      if (!sessionId || !eventType) {
+        return res.status(400).json({ message: "Session ID and event type are required" });
+      }
+      
+      await storage.createOnboardingEvent({
+        sessionId,
+        eventType,
+        metadata,
+        userId: req.session?.userId || null,
+        organizationId: req.session?.organizationId || null,
+      });
+      
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Track onboarding event error:", error);
+      return res.status(500).json({ message: "Failed to track event" });
+    }
+  });
+  
+  // Onboarding checkout - creates subscription checkout session
+  app.post("/api/onboarding/checkout", isAuthenticated, async (req, res) => {
+    try {
+      const { screenCount, billingInterval, sessionId } = req.body;
+      const organizationId = req.session.organizationId;
+      const userEmail = req.session.userEmail;
+      
+      if (!organizationId || !userEmail) {
+        return res.status(400).json({ message: "Missing session data" });
+      }
+      
+      if (!screenCount || screenCount < 1 || screenCount > 100) {
+        return res.status(400).json({ message: "Invalid screen count" });
+      }
+      
+      const org = await storage.getOrganization(organizationId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found" });
+      }
+      
+      // Get or create Stripe customer
+      const customer = await stripeService.getOrCreateCustomer(
+        userEmail,
+        org.name,
+        organizationId
+      );
+      
+      // Determine price based on billing interval
+      const monthlyPriceCents = 999; // $9.99
+      const annualPriceCents = 750; // $7.50/mo billed annually
+      const pricePerScreen = billingInterval === "annual" ? annualPriceCents : monthlyPriceCents;
+      
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      
+      // Create checkout session using Stripe API directly for dynamic pricing
+      const { getUncachableStripeClient } = await import('./stripeClient');
+      const stripe = await getUncachableStripeClient();
+      
+      const checkoutSession = await stripe.checkout.sessions.create({
+        customer: customer.id as string,
+        payment_method_types: ['card'],
+        line_items: [{
+          price_data: {
+            currency: 'usd',
+            product_data: {
+              name: 'ExiBit CMS Subscription',
+              description: `${screenCount} screen${screenCount > 1 ? 's' : ''} - ${billingInterval} billing`,
+            },
+            unit_amount: pricePerScreen,
+            recurring: {
+              interval: billingInterval === "annual" ? 'year' : 'month',
+            },
+          },
+          quantity: screenCount,
+        }],
+        mode: 'subscription',
+        success_url: `${baseUrl}/start?success=true&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/start`,
+        subscription_data: {
+          trial_period_days: 14,
+          metadata: { 
+            organizationId: organizationId.toString(),
+            screenCount: screenCount.toString(),
+            billingInterval,
+            onboardingSessionId: sessionId || '',
+          },
+        },
+        metadata: {
+          organizationId: organizationId.toString(),
+          screenCount: screenCount.toString(),
+          billingInterval,
+          source: 'onboarding',
+        },
+      });
+      
+      // Track the checkout initiation
+      if (sessionId) {
+        await storage.createOnboardingEvent({
+          sessionId,
+          eventType: "payment_initiated",
+          metadata: JSON.stringify({ screenCount, billingInterval }),
+          userId: req.session.userId,
+          organizationId,
+        });
+      }
+      
+      return res.json({ checkoutUrl: checkoutSession.url });
+    } catch (error: any) {
+      console.error("Onboarding checkout error:", error);
+      return res.status(500).json({ 
+        message: "Failed to create checkout session",
+        error: error?.message 
+      });
+    }
+  });
+  
+  // Register device from onboarding flow
+  app.post("/api/onboarding/register-device", isAuthenticated, async (req, res) => {
+    try {
+      const { serialNumber, screenName, sessionId } = req.body;
+      const organizationId = req.session.organizationId;
+      const userId = req.session.userId;
+      
+      if (!organizationId) {
+        return res.status(400).json({ message: "Organization context required" });
+      }
+      
+      if (!serialNumber) {
+        return res.status(400).json({ message: "Serial number is required" });
+      }
+      
+      // Create a new screen with the given name
+      const screen = await storage.createScreen({
+        name: screenName || "My First Screen",
+        description: `Registered via onboarding. Serial: ${serialNumber}`,
+        organizationId,
+        isActive: true,
+        rotation: 0,
+        deviceId: serialNumber,
+      });
+      
+      // Track the device registration event
+      if (sessionId) {
+        await storage.createOnboardingEvent({
+          sessionId,
+          eventType: "device_registered",
+          metadata: JSON.stringify({ serialNumber, screenName, screenId: screen.id }),
+          userId,
+          organizationId,
+        });
+      }
+      
+      return res.json({ 
+        success: true, 
+        screen,
+        message: "Device registered successfully" 
+      });
+    } catch (error: any) {
+      console.error("Register device error:", error);
+      return res.status(500).json({ 
+        message: error?.message || "Failed to register device" 
+      });
+    }
+  });
+
   // Schedule periodic cleanup (every hour)
   setInterval(async () => {
     try {

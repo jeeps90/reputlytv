@@ -859,3 +859,49 @@ export const insertOrderSchema = createInsertSchema(orders).omit({
 
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type Order = typeof orders.$inferSelect;
+
+// Onboarding tracking for QR → start → payment → first upload funnel
+export const onboardingEventTypes = [
+  "qr_scanned", 
+  "start_page_viewed", 
+  "screen_count_selected",
+  "account_created", 
+  "payment_initiated",
+  "payment_completed", 
+  "device_registered",
+  "first_content_uploaded"
+] as const;
+export type OnboardingEventType = typeof onboardingEventTypes[number];
+
+export const onboardingEvents = pgTable("onboarding_events", {
+  id: serial("id").primaryKey(),
+  sessionId: text("session_id").notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  organizationId: integer("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+  eventType: text("event_type").notNull().$type<OnboardingEventType>(),
+  metadata: text("metadata"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const onboardingEventsRelations = relations(onboardingEvents, ({ one }) => ({
+  user: one(users, { fields: [onboardingEvents.userId], references: [users.id] }),
+  organization: one(organizations, { fields: [onboardingEvents.organizationId], references: [organizations.id] }),
+}));
+
+export const insertOnboardingEventSchema = createInsertSchema(onboardingEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertOnboardingEvent = z.infer<typeof insertOnboardingEventSchema>;
+export type OnboardingEvent = typeof onboardingEvents.$inferSelect;
+
+// Onboarding session schema for multi-step state persistence
+export const onboardingSessionSchema = z.object({
+  sessionId: z.string(),
+  screenCount: z.number().min(1).max(100).optional(),
+  billingInterval: z.enum(["monthly", "annual"]).optional(),
+  email: z.string().email().optional(),
+  businessName: z.string().optional(),
+  step: z.enum(["welcome", "screens", "account", "payment", "device", "complete"]).default("welcome"),
+});

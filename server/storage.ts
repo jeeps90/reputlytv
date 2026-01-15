@@ -4,7 +4,7 @@ import {
   appVersions, reviewRewardClaims, siteConfig, devicePairingCodes,
   supportTickets, supportMessages, conversations, messages,
   auditLogs, loginAttempts, emailVerificationTokens, screenLogs,
-  tvAppVersions, appUpdateEvents, orders,
+  tvAppVersions, appUpdateEvents, orders, onboardingEvents,
   type User, type InsertUser,
   type Screen, type InsertScreen,
   type Media, type InsertMedia,
@@ -33,6 +33,7 @@ import {
   type AppUpdateEvent, type InsertAppUpdateEvent,
   type AppUpdateStatus,
   type Order, type InsertOrder,
+  type OnboardingEvent, type InsertOnboardingEvent,
   passwordResetTokens
 } from "@shared/schema";
 import { db } from "./db";
@@ -271,6 +272,10 @@ export interface IStorage {
   getUnclaimedOrdersByEmail(email: string): Promise<Order[]>;
   updateOrder(id: number, updates: Partial<Order>): Promise<Order | undefined>;
   claimOrdersForUser(email: string, userId: number, organizationId: number): Promise<number>;
+  
+  // Onboarding tracking
+  createOnboardingEvent(event: InsertOnboardingEvent): Promise<OnboardingEvent>;
+  getOnboardingEventsBySession(sessionId: string): Promise<OnboardingEvent[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1784,6 +1789,17 @@ export class DatabaseStorage implements IStorage {
 
   async getAllTickets(): Promise<SupportTicket[]> {
     return db.select().from(supportTickets).orderBy(desc(supportTickets.createdAt));
+  }
+
+  async createOnboardingEvent(event: InsertOnboardingEvent): Promise<OnboardingEvent> {
+    const [created] = await db.insert(onboardingEvents).values(event).returning();
+    return created;
+  }
+
+  async getOnboardingEventsBySession(sessionId: string): Promise<OnboardingEvent[]> {
+    return db.select().from(onboardingEvents)
+      .where(eq(onboardingEvents.sessionId, sessionId))
+      .orderBy(desc(onboardingEvents.createdAt));
   }
 }
 
