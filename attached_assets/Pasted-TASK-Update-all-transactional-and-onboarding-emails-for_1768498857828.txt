@@ -1,0 +1,101 @@
+TASK: Update all transactional and onboarding emails for ExiBit
+
+We need to redesign and rewrite all system emails (starting with the Welcome email) to:
+
+1. Brand & Tone
+	•	Use ExiBit branding only (no Reputly references anywhere)
+	•	Match the ExiBit website colour palette:
+	•	Primary: ExiBit blue / dark navy
+	•	Accent: subtle orange highlight (sparingly)
+	•	White background
+	•	Tone should be:
+	•	Professional
+	•	Friendly
+	•	Confident
+	•	Slightly energetic (but not salesy)
+
+2. Email Design Constraints (IMPORTANT – spam safe)
+	•	Use HTML emails, not images-only
+	•	Layout should be simple, clean, and lightweight
+	•	Avoid:
+	•	Large hero images
+	•	Heavy gradients
+	•	Excessive buttons
+	•	Marketing-style language
+	•	One primary CTA button max
+	•	Everything must be readable with images disabled
+
+3. Welcome Email – Rewrite & Redesign
+
+Update the Welcome email with:
+
+Subject options (A/B friendly):
+	•	“Welcome to ExiBit — let’s get your screen live”
+	•	“You’re in! Start displaying with ExiBit”
+
+Email content structure:
+	•	ExiBit logo at top (small, optional)
+	•	Clear headline:
+“Welcome to ExiBit 👋”
+	•	Short intro explaining value:
+	•	Turn any TV into digital signage
+	•	Manage content remotely
+	•	“Getting started” section with clear, short steps:
+	1.	Choose a subscription plan
+	2.	Create your first screen
+	3.	Upload content (images / videos)
+	4.	Connect your ExiBit stick using the on-screen code
+	•	Primary CTA button:
+	•	Text: “Go to Dashboard”
+	•	Secondary text link (not button):
+	•	“View setup guide”
+	•	Support footer:
+	•	support@exibit.ai
+	•	Plain-text fallback
+
+4. Other Emails to Update (same style)
+
+Apply the same visual + wording standard to:
+	•	Email verification
+	•	Password reset
+	•	Subscription confirmation
+	•	Payment receipt
+	•	Trial ending reminder (if applicable)
+	•	Device connected / screen activated email
+
+5. Technical Requirements
+	•	Use SendGrid-compatible HTML
+	•	Inline CSS only (no external stylesheets)
+	•	Mobile-first layout
+	•	Max width: 600px
+	•	Plain-text fallback for every email
+
+6. Deliverables
+	•	Updated HTML templates
+	•	Plain-text versions
+	•	Centralised email template component if possible
+	•	No breaking changes to existing email triggers
+
+Ask for confirmation before changing email subjects globally.
+
+END TASK.
+
+⸻
+
+🧠 WHY THIS APPROACH WORKS (IMPORTANT CONTEXT)
+
+Why your current email feels “basic”
+	•	Too text-heavy
+	•	No visual hierarchy
+	•	No emotional lift
+	•	Reads like a system notification, not a product experience
+
+Why we don’t want to go too fancy
+	•	Heavy images → spam
+	•	Marketing language → spam
+	•	Multiple CTAs → confusion
+	•	Bright colours → deliverability risk
+
+This brief strikes the ideal SaaS balance:
+
+“Human, clear, premium — but transactional”
