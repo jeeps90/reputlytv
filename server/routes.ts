@@ -5117,9 +5117,10 @@ Product context (use naturally, don't recite):
       );
       
       // Determine price based on billing interval
+      // Monthly: $9.99/screen/month
+      // Annual: $7.50/screen/month billed annually = $90/screen/year
       const monthlyPriceCents = 999; // $9.99
-      const annualPriceCents = 750; // $7.50/mo billed annually
-      const pricePerScreen = billingInterval === "annual" ? annualPriceCents : monthlyPriceCents;
+      const annualPriceCents = 9000; // $90/year per screen (= $7.50/month)
       
       const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
       
@@ -5137,7 +5138,7 @@ Product context (use naturally, don't recite):
               name: 'ExiBit CMS Subscription',
               description: `${screenCount} screen${screenCount > 1 ? 's' : ''} - ${billingInterval} billing`,
             },
-            unit_amount: pricePerScreen,
+            unit_amount: billingInterval === "annual" ? annualPriceCents : monthlyPriceCents,
             recurring: {
               interval: billingInterval === "annual" ? 'year' : 'month',
             },
@@ -5198,6 +5199,24 @@ Product context (use naturally, don't recite):
       
       if (!serialNumber) {
         return res.status(400).json({ message: "Serial number is required" });
+      }
+      
+      // Check for duplicate device ID
+      const existingScreens = await storage.getScreens(organizationId);
+      const duplicateDevice = existingScreens.find(s => s.deviceId === serialNumber);
+      if (duplicateDevice) {
+        return res.status(400).json({ 
+          message: "This device is already registered to your account",
+          existingScreen: duplicateDevice.name 
+        });
+      }
+      
+      // Check screen limit
+      const org = await storage.getOrganization(organizationId);
+      if (org && org.screenLimit && existingScreens.length >= org.screenLimit) {
+        return res.status(400).json({ 
+          message: `Screen limit reached (${org.screenLimit}). Please upgrade your subscription.` 
+        });
       }
       
       // Create a new screen with the given name

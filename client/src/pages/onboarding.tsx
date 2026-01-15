@@ -125,7 +125,7 @@ function WelcomeStep({ onNext, sessionId }: { onNext: () => void; sessionId: str
         <Button 
           size="lg" 
           onClick={onNext}
-          className="h-14 px-10 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+          className="shadow-xl shadow-blue-500/20"
           data-testid="button-get-started"
         >
           Get Started <ChevronRight className="ml-2" />
@@ -157,6 +157,9 @@ function ScreensStep({
   setBillingInterval: (interval: "monthly" | "annual") => void;
   sessionId: string;
 }) {
+  const [showCustomInput, setShowCustomInput] = useState(false);
+  const [customCount, setCustomCount] = useState("");
+  
   const pricePerScreen = billingInterval === "annual" ? ANNUAL_PRICE : MONTHLY_PRICE;
   const monthlyTotal = screenCount * pricePerScreen;
   const annualSavings = screenCount * (MONTHLY_PRICE - ANNUAL_PRICE) * 12;
@@ -168,6 +171,15 @@ function ScreensStep({
       monthlyTotal 
     });
     onNext();
+  };
+
+  const handleCustomSubmit = () => {
+    const num = parseInt(customCount);
+    if (num > 0 && num <= 100) {
+      setScreenCount(num);
+      setShowCustomInput(false);
+      setCustomCount("");
+    }
   };
 
   return (
@@ -182,68 +194,90 @@ function ScreensStep({
       </div>
 
       <div className="flex justify-center gap-4 mb-6">
-        <button
+        <Button
           type="button"
+          variant={billingInterval === "monthly" ? "default" : "outline"}
           onClick={() => setBillingInterval("monthly")}
-          className={`px-6 py-3 rounded-full font-bold text-sm transition-all ${
-            billingInterval === "monthly"
-              ? "bg-blue-600 text-white shadow-lg"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-          }`}
+          className="rounded-full"
           data-testid="button-billing-monthly"
         >
           Monthly
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant={billingInterval === "annual" ? "default" : "outline"}
           onClick={() => setBillingInterval("annual")}
-          className={`px-6 py-3 rounded-full font-bold text-sm transition-all flex items-center gap-2 ${
-            billingInterval === "annual"
-              ? "bg-blue-600 text-white shadow-lg"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-          }`}
+          className="rounded-full"
           data-testid="button-billing-annual"
         >
           Annual
-          <span className="bg-green-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+          <span className="bg-green-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold ml-2">
             SAVE 25%
           </span>
-        </button>
+        </Button>
       </div>
 
       <div className="grid grid-cols-5 gap-3 max-w-lg mx-auto">
         {[1, 2, 3, 5, 10].map((count) => (
-          <button
+          <Button
             key={count}
             type="button"
+            variant={screenCount === count ? "default" : "outline"}
             onClick={() => setScreenCount(count)}
-            className={`aspect-square rounded-2xl font-black text-xl transition-all ${
-              screenCount === count
-                ? "bg-blue-600 text-white ring-4 ring-blue-100 shadow-lg"
-                : "bg-gray-50 text-gray-700 hover:bg-gray-100"
+            className={`aspect-square text-xl font-black ${
+              screenCount === count ? "ring-4 ring-blue-100" : ""
             }`}
             data-testid={`button-screen-count-${count}`}
           >
             {count}
-          </button>
+          </Button>
         ))}
       </div>
       
-      <div className="text-center text-sm text-gray-500">
-        Need more than 10 screens?{" "}
-        <button 
-          type="button"
-          className="text-blue-600 font-bold hover:underline"
-          onClick={() => {
-            const custom = prompt("Enter number of screens (max 100):");
-            const num = parseInt(custom || "0");
-            if (num > 0 && num <= 100) setScreenCount(num);
-          }}
-          data-testid="button-custom-screens"
-        >
-          Enter custom amount
-        </button>
-      </div>
+      {showCustomInput ? (
+        <div className="flex items-center justify-center gap-2 max-w-xs mx-auto">
+          <Input
+            type="number"
+            min="1"
+            max="100"
+            value={customCount}
+            onChange={(e) => setCustomCount(e.target.value)}
+            placeholder="1-100"
+            className="h-10 text-center"
+            autoFocus
+            data-testid="input-custom-screens"
+          />
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleCustomSubmit}
+            disabled={!customCount || parseInt(customCount) < 1 || parseInt(customCount) > 100}
+            data-testid="button-confirm-custom"
+          >
+            <Check size={16} />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => { setShowCustomInput(false); setCustomCount(""); }}
+          >
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <div className="text-center text-sm text-gray-500">
+          Need more than 10 screens?{" "}
+          <button 
+            type="button"
+            className="text-blue-600 font-bold"
+            onClick={() => setShowCustomInput(true)}
+            data-testid="button-custom-screens"
+          >
+            Enter custom amount
+          </button>
+        </div>
+      )}
 
       <Card className="bg-gradient-to-br from-blue-50 to-white border-blue-100">
         <CardContent className="p-6">
@@ -277,7 +311,7 @@ function ScreensStep({
       <Button 
         size="lg"
         onClick={handleContinue}
-        className="w-full h-14 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+        className="w-full shadow-xl shadow-blue-500/20"
         data-testid="button-continue-to-account"
       >
         Continue <ChevronRight className="ml-2" />
@@ -464,7 +498,7 @@ function AccountStep({
             type="submit"
             size="lg"
             disabled={isLoading}
-            className="w-full h-14 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+            className="w-full shadow-xl shadow-blue-500/20"
             data-testid="button-create-account"
           >
             {isLoading ? (
@@ -584,7 +618,7 @@ function PaymentStep({
         size="lg"
         onClick={initiatePayment}
         disabled={isLoading}
-        className="w-full h-14 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+        className="w-full shadow-xl shadow-blue-500/20"
         data-testid="button-start-trial"
       >
         {isLoading ? (
@@ -714,7 +748,7 @@ function DeviceStep({ sessionId, onComplete }: { sessionId: string; onComplete: 
           size="lg"
           onClick={handleRegisterDevice}
           disabled={isLoading}
-          className="w-full h-14 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+          className="w-full shadow-xl shadow-blue-500/20"
           data-testid="button-register-device"
         >
           {isLoading ? (
@@ -769,7 +803,7 @@ function CompleteStep({ sessionId }: { sessionId: string }) {
         <Button 
           size="lg"
           onClick={() => setLocation("/app/media")}
-          className="w-full h-14 text-lg font-bold rounded-2xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-500/20"
+          className="w-full shadow-xl shadow-blue-500/20"
           data-testid="button-upload-content"
         >
           <Upload className="mr-2" />
@@ -780,7 +814,7 @@ function CompleteStep({ sessionId }: { sessionId: string }) {
           variant="outline"
           size="lg"
           onClick={() => setLocation("/app/dashboard")}
-          className="w-full h-12"
+          className="w-full"
           data-testid="button-go-to-dashboard"
         >
           Go to Dashboard
