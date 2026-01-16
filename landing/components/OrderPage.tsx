@@ -280,7 +280,7 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
                
                <div className="flex items-center justify-center gap-3 text-sm font-bold text-gray-400">
                   <Gift size={16} className="text-pink-500" />
-                  14-day free trial included with every stick order
+                  CMS subscription starts immediately after activation
                </div>
             </div>
 
@@ -309,7 +309,7 @@ export const OrderPage: React.FC<OrderPageProps> = ({ onAuthClick }) => {
             </div>
             
             <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold leading-relaxed">
-              * EACH STICK INCLUDES A 14-DAY FREE TRIAL. CMS SUBSCRIPTION IS $9.99/MO OR $7.50/MO (BILLED ANNUALLY) PER SCREEN. 24/7 TECHNICAL SUPPORT INCLUDED.
+              * CMS SUBSCRIPTION IS $9.99/MO OR $7.50/MO (BILLED ANNUALLY) PER SCREEN. 24/7 TECHNICAL SUPPORT INCLUDED.
             </p>
           </div>
         </div>

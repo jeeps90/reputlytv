@@ -31,6 +31,7 @@ The system is a Single-Page Application (SPA) built with React 18 and TypeScript
 - **Scrolling Ticker**: Per-screen scrolling text ticker at the bottom of the player display. Configurable from screen detail page with enable/disable toggle and custom text. Respects screen rotation settings (portrait/landscape).
 - **Content Scheduling:** Supports both screen-level and media-level scheduling with time-based rules, day-of-week selections, and start/end times. Timezone-aware calculations are performed server-side.
 - **Multi-Tenancy:** Organization-based isolation for data and user access, with role-based access control (Admin, Editor, Viewer).
+- **Subscription Model (No Free Trial):** Subscriptions start immediately upon payment with no trial period. All marketing and onboarding messaging emphasizes "Instant Activation" and "Get Started Today" rather than free trial language. Stripe checkout creates subscriptions without trial_period_days.
 - **Analytics:** Tracks playback events (start, complete, duration) and screen status, providing dashboard metrics like total screens, media library size, playback events, and top-performing content.
 - **Email System:** Integration with SendGrid for transactional emails (welcome, password reset, subscription notifications) with Exibit branding.
 - **Android TV App (v2.0.0 - Offline-First):** A Kotlin-based native media player for Android TV and HK1 RBOX devices. Features an offline-first architecture that downloads and stores content locally for reliable playback without internet dependency. Key features include:

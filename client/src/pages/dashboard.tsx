@@ -44,7 +44,7 @@ function SubscriptionCard({
   usedScreens: number;
   isLoading: boolean;
 }) {
-  const isActive = subscription?.status === "active" || subscription?.status === "trialing";
+  const isActive = subscription?.status === "active";
   const screenLimit = subscription?.screenLimit ?? 0;
   const screenUsage = screenLimit > 0 ? (usedScreens / screenLimit) * 100 : 0;
   const isNearLimit = screenUsage >= 80;
@@ -101,9 +101,7 @@ function SubscriptionCard({
             Subscription
           </CardTitle>
           <Badge variant={isActive ? "default" : "secondary"}>
-            {subscription.status === "active" ? "Active" : 
-             subscription.status === "trialing" ? "Trial" : 
-             subscription.status}
+            {subscription.status === "active" ? "Active" : subscription.status}
           </Badge>
         </div>
       </CardHeader>

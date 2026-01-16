@@ -66,7 +66,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             onClick={handleSignUp}
             className="w-full py-4 rounded-2xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-100 active:scale-[0.98] flex items-center justify-center gap-2"
           >
-            Create Free Account <ArrowRight size={18} />
+            Create Account <ArrowRight size={18} />
           </button>
           
           <button 

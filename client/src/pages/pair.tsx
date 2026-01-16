@@ -40,7 +40,7 @@ export default function PairPage() {
   });
 
   // Check if user can pair (has active subscription and available screens)
-  const isSubscriptionActive = subscription?.status === 'active' || subscription?.status === 'trialing';
+  const isSubscriptionActive = subscription?.status === 'active';
   const hasAvailableScreens = (subscription?.screenLimit || 0) > (screens?.length || 0);
   const canPair = isSubscriptionActive && (hasAvailableScreens || (screens && screens.length > 0));
 

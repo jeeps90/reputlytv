@@ -80,8 +80,6 @@ export default function AdminSubscriptionsPage() {
     switch (status) {
       case "active":
         return <Badge variant="default">Active</Badge>;
-      case "trialing":
-        return <Badge variant="outline" className="border-blue-500 text-blue-500">Trial</Badge>;
       case "past_due":
         return <Badge variant="destructive">Past Due</Badge>;
       case "canceled":
@@ -94,8 +92,8 @@ export default function AdminSubscriptionsPage() {
   };
 
   const activeCount = data?.subscriptions?.filter(s => s.subscriptionStatus === "active").length ?? 0;
-  const trialCount = data?.subscriptions?.filter(s => s.subscriptionStatus === "trialing").length ?? 0;
   const pastDueCount = data?.subscriptions?.filter(s => s.subscriptionStatus === "past_due").length ?? 0;
+  const canceledCount = data?.subscriptions?.filter(s => s.subscriptionStatus === "canceled").length ?? 0;
 
   return (
     <div className="p-6 space-y-6">
@@ -117,10 +115,10 @@ export default function AdminSubscriptionsPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Trialing</CardTitle>
+            <CardTitle className="text-sm font-medium">Canceled</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{trialCount}</div>
+            <div className="text-2xl font-bold">{canceledCount}</div>
           </CardContent>
         </Card>
         <Card>
@@ -148,7 +146,6 @@ export default function AdminSubscriptionsPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="trialing">Trial</SelectItem>
                 <SelectItem value="past_due">Past Due</SelectItem>
                 <SelectItem value="paused">Paused</SelectItem>
                 <SelectItem value="canceled">Canceled</SelectItem>

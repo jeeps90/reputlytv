@@ -13,7 +13,7 @@ export type AuthScope = typeof authScopes[number];
 export const staffRoles = ["SUPER_ADMIN", "SUPPORT_AGENT", "BILLING_SUPPORT"] as const;
 export type StaffRole = typeof staffRoles[number];
 
-export const subscriptionStatuses = ["active", "canceled", "past_due", "trialing", "inactive"] as const;
+export const subscriptionStatuses = ["active", "canceled", "past_due", "inactive"] as const;
 export type SubscriptionStatus = typeof subscriptionStatuses[number];
 
 export const organizations = pgTable("organizations", {

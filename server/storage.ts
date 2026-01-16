@@ -222,7 +222,6 @@ export interface IStorage {
   getUsersForAdmin(filters?: { 
     plan?: string; 
     status?: string; 
-    trialExpiring?: boolean; 
     pastDue?: boolean;
     page?: number;
     limit?: number;
@@ -255,7 +254,7 @@ export interface IStorage {
     usersCount: number;
     screensCount: number;
     activeSubscriptions: number;
-    trialSubscriptions: number;
+    canceledSubscriptions: number;
     pastDueSubscriptions: number;
     onlineScreens: number;
     ticketsOpen: number;
@@ -1542,7 +1541,6 @@ export class DatabaseStorage implements IStorage {
   async getUsersForAdmin(filters?: { 
     plan?: string; 
     status?: string; 
-    trialExpiring?: boolean; 
     pastDue?: boolean;
     page?: number;
     limit?: number;
@@ -1579,11 +1577,6 @@ export class DatabaseStorage implements IStorage {
       }
       if (filters?.pastDue && organization?.subscriptionStatus !== "past_due") {
         return null;
-      }
-      if (filters?.trialExpiring) {
-        if (organization?.subscriptionStatus !== "trialing") {
-          return null;
-        }
       }
       
       return { ...user, organization, screensCount };
@@ -1734,7 +1727,7 @@ export class DatabaseStorage implements IStorage {
     usersCount: number;
     screensCount: number;
     activeSubscriptions: number;
-    trialSubscriptions: number;
+    canceledSubscriptions: number;
     pastDueSubscriptions: number;
     onlineScreens: number;
     ticketsOpen: number;
@@ -1756,9 +1749,9 @@ export class DatabaseStorage implements IStorage {
       .where(eq(organizations.subscriptionStatus, "active"));
     const activeSubscriptions = Number(activeResult?.count ?? 0);
     
-    const [trialResult] = await db.select({ count: count() }).from(organizations)
-      .where(eq(organizations.subscriptionStatus, "trialing"));
-    const trialSubscriptions = Number(trialResult?.count ?? 0);
+    const [canceledResult] = await db.select({ count: count() }).from(organizations)
+      .where(eq(organizations.subscriptionStatus, "canceled"));
+    const canceledSubscriptions = Number(canceledResult?.count ?? 0);
     
     const [pastDueResult] = await db.select({ count: count() }).from(organizations)
       .where(eq(organizations.subscriptionStatus, "past_due"));
@@ -1778,7 +1771,7 @@ export class DatabaseStorage implements IStorage {
       usersCount,
       screensCount,
       activeSubscriptions,
-      trialSubscriptions,
+      canceledSubscriptions,
       pastDueSubscriptions,
       onlineScreens,
       ticketsOpen,

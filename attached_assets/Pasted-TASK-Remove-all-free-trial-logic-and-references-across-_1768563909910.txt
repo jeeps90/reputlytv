@@ -1,0 +1,81 @@
+TASK: Remove all free trial logic and references across ExiBit
+
+We are completely removing free trials from ExiBit.
+Users must select and pay for a subscription during registration before accessing any functionality.
+
+1. Website & Marketing Pages
+	•	Remove all mentions of:
+	•	“Free trial”
+	•	“Try free”
+	•	“X days free”
+	•	Update copy to:
+	•	“Get started”
+	•	“Choose a plan”
+	•	“Start displaying today”
+	•	Ensure pricing pages clearly state:
+	•	Subscription is required to create and manage screens
+
+2. Registration & Onboarding Flow
+	•	Update /start and all onboarding flows so that:
+	•	Users must choose a subscription plan during signup
+	•	Payment happens before dashboard access
+	•	Remove any logic that allows:
+	•	Account creation without an active subscription
+	•	Temporary access without payment
+
+3. Checkout & Subscriptions
+	•	Remove all:
+	•	Trial periods
+	•	Trial end dates
+	•	Trial reminders
+	•	Trial status flags
+	•	Stripe configuration:
+	•	Ensure plans have no trial_period_days
+	•	Subscriptions activate immediately upon successful payment
+
+4. Application Logic (Backend)
+	•	Remove or disable:
+	•	isTrial, trialEndsAt, trialDaysRemaining or similar fields
+	•	Access control:
+	•	Require activeSubscription === true for:
+	•	Screen creation
+	•	Content uploads
+	•	Device pairing
+	•	Playback
+
+5. Emails
+	•	Remove or disable:
+	•	Trial start emails
+	•	Trial ending reminders
+	•	Update existing templates to remove:
+	•	“trial”
+	•	“trial period”
+	•	“free”
+
+6. UI / UX Updates
+	•	Remove trial banners, countdowns, warnings
+	•	Replace with:
+	•	Clear subscription status
+	•	“Manage subscription” link
+
+7. Data & Migration Safety
+	•	For any existing users marked as trial:
+	•	Prompt them to choose a paid plan on next login
+	•	Gracefully restrict access until subscription is active
+	•	Do not delete historical records unless safe
+
+8. QA & Validation
+	•	Test flows:
+	•	New user → register → select plan → pay → dashboard
+	•	Login without subscription → blocked → redirected to plans
+	•	Ensure no dead-end states exist
+
+9. Documentation & Copy
+	•	Update help text, tooltips, FAQs to reflect:
+	•	“ExiBit is a paid subscription service”
+
+Confirm once complete with:
+	•	List of files changed
+	•	Any remaining trial-related fields left for legacy reasons
+
+END TASK.

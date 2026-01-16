@@ -41,8 +41,6 @@ export default function AdminUserDetailPage() {
     switch (status) {
       case "active":
         return <Badge variant="default">Active</Badge>;
-      case "trialing":
-        return <Badge variant="outline" className="border-blue-500 text-blue-500">Trial</Badge>;
       case "past_due":
         return <Badge variant="destructive">Past Due</Badge>;
       case "canceled":

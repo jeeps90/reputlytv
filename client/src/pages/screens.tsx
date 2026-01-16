@@ -520,7 +520,7 @@ export default function ScreensPage() {
   const screenCount = screens?.length ?? 0;
   const screenLimit = subscription?.screenLimit ?? 0;
   const isAtLimit = screenCount >= screenLimit;
-  const isSubscribed = subscription?.status === "active" || subscription?.status === "trialing";
+  const isSubscribed = subscription?.status === "active";
   const isDataReady = !subscriptionLoading && subscription !== undefined;
   
   // Admin users are exempt from all subscription requirements

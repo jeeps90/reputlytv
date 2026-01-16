@@ -936,7 +936,7 @@ export async function registerRoutes(
           const isDefaultOrg = org.slug === 'default';
           
           if (!isDefaultOrg) {
-            const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            const isActive = org.subscriptionStatus === 'active';
             
             if (!isActive) {
               return res.status(402).json({ 
@@ -2185,7 +2185,7 @@ export async function registerRoutes(
           // Default organization (admin) is exempt from subscription requirements
           const isDefaultOrg = org.slug === 'default';
           if (!isDefaultOrg) {
-            const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            const isStripeActive = org.subscriptionStatus === 'active';
             const hasReviewCredit = org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date();
             subscriptionExpired = !isStripeActive && !hasReviewCredit;
           }
@@ -2348,7 +2348,7 @@ export async function registerRoutes(
         if (org) {
           const isDefaultOrg = org.slug === 'default';
           if (!isDefaultOrg) {
-            const isStripeActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+            const isStripeActive = org.subscriptionStatus === 'active';
             const hasReviewCredit = !!(org.reviewCreditExpiresAt && new Date(org.reviewCreditExpiresAt) > new Date());
             subscriptionValid = isStripeActive || hasReviewCredit;
           }
@@ -4135,7 +4135,7 @@ export async function registerRoutes(
       const isDefaultOrg = org.name === "Default Organization" || org.slug === 'default';
       
       if (!isDefaultOrg && !isAdmin) {
-        const isActive = org.subscriptionStatus === 'active' || org.subscriptionStatus === 'trialing';
+        const isActive = org.subscriptionStatus === 'active';
         if (!isActive) {
           return res.status(403).json({ 
             message: "Active subscription required",
@@ -5149,7 +5149,6 @@ Product context (use naturally, don't recite):
         success_url: `${baseUrl}/start?success=true&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${baseUrl}/start`,
         subscription_data: {
-          trial_period_days: 14,
           metadata: { 
             organizationId: organizationId.toString(),
             screenCount: screenCount.toString(),

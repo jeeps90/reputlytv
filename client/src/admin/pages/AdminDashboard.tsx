@@ -8,7 +8,7 @@ interface DashboardStats {
   usersCount: number;
   screensCount: number;
   activeSubscriptions: number;
-  trialSubscriptions: number;
+  canceledSubscriptions: number;
   pastDueSubscriptions: number;
   onlineScreens: number;
   ticketsOpen: number;
@@ -108,7 +108,7 @@ export default function AdminDashboard() {
         <StatCard
           title="Active Subscriptions"
           value={stats?.activeSubscriptions ?? 0}
-          description={`${stats?.trialSubscriptions ?? 0} in trial`}
+          description={`${stats?.pastDueSubscriptions ?? 0} past due`}
           icon={CreditCard}
           isLoading={isLoading}
         />

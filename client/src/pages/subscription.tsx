@@ -188,7 +188,7 @@ export default function SubscriptionPage() {
   
   const formatPrice = (amount: number): string => amount.toFixed(2);
 
-  const isActive = subscriptionData?.status === "active" || subscriptionData?.status === "trialing";
+  const isActive = subscriptionData?.status === "active";
   const hasSubscription = !!subscriptionData?.stripeSubscriptionId;
   const screenLimit = subscriptionData?.screenLimit || 0;
   const screensUsed = screensData?.length || 0;

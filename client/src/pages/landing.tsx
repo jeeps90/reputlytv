@@ -211,8 +211,8 @@ export default function LandingPage() {
                   </Button>
                 </a>
                 <Link href="/register">
-                  <Button variant="outline" data-testid="button-hero-trial">
-                    Start Free Trial
+                  <Button variant="outline" data-testid="button-hero-subscribe">
+                    Get Started
                   </Button>
                 </Link>
               </div>
@@ -441,7 +441,7 @@ export default function LandingPage() {
               ExiBit Cloud Pricing
             </h3>
             <p className="text-center text-gray-500 dark:text-gray-400 mb-8">
-              CMS subscription is purchased separately after device activation. Includes a 14-day free trial.
+              CMS subscription is required to manage screens and display content. Cancel anytime.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {/* Monthly */}
@@ -461,7 +461,7 @@ export default function LandingPage() {
                 </ul>
                 <Link href="/register">
                   <Button variant="outline" className="w-full" data-testid="button-pricing-monthly">
-                    Start Free Trial
+                    Subscribe
                   </Button>
                 </Link>
               </div>
@@ -488,7 +488,7 @@ export default function LandingPage() {
                 </ul>
                 <Link href="/register">
                   <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-pricing-annual">
-                    Start Free Trial
+                    Subscribe
                   </Button>
                 </Link>
               </div>
@@ -567,8 +567,8 @@ export default function LandingPage() {
           </h2>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register">
-              <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-final-trial">
-                Start Free Trial
+              <Button className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600" data-testid="button-final-subscribe">
+                Get Started
               </Button>
             </Link>
             <Button variant="outline" className="text-white border-white/30 bg-white/10 hover:bg-white/20" data-testid="button-book-demo">

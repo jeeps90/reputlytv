@@ -71,8 +71,6 @@ export default function AdminUsersPage() {
     switch (status) {
       case "active":
         return <Badge variant="default">Active</Badge>;
-      case "trialing":
-        return <Badge variant="outline" className="border-blue-500 text-blue-500">Trial</Badge>;
       case "past_due":
         return <Badge variant="destructive">Past Due</Badge>;
       case "canceled":
@@ -114,7 +112,6 @@ export default function AdminUsersPage() {
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="trialing">Trial</SelectItem>
                   <SelectItem value="past_due">Past Due</SelectItem>
                   <SelectItem value="canceled">Canceled</SelectItem>
                   <SelectItem value="inactive">Inactive</SelectItem>

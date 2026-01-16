@@ -298,7 +298,7 @@ function ScreensStep({
             </div>
             <div className="text-right">
               <div className="text-[10px] text-blue-600 font-bold uppercase tracking-widest">
-                14-day free trial
+                Per screen
               </div>
               <div className="text-xs text-gray-400 font-medium mt-1">
                 Cancel anytime
@@ -568,10 +568,10 @@ function PaymentStep({
     <div className="space-y-8">
       <div className="text-center space-y-4">
         <h2 className="text-3xl font-black text-gray-900 tracking-tight">
-          Start your 14-day free trial
+          Complete your subscription
         </h2>
         <p className="text-gray-600 max-w-md mx-auto">
-          You won't be charged until after your trial ends. Cancel anytime.
+          Start displaying content on your screens today. Cancel anytime.
         </p>
       </div>
 
@@ -607,8 +607,8 @@ function PaymentStep({
             </div>
 
             <div className="bg-white/10 rounded-xl p-4 text-center">
-              <div className="text-sm font-bold">14-Day Free Trial</div>
-              <div className="text-xs text-blue-100 mt-1">Your card will be charged after the trial ends</div>
+              <div className="text-sm font-bold">Instant Activation</div>
+              <div className="text-xs text-blue-100 mt-1">Your subscription starts immediately after payment</div>
             </div>
           </div>
         </CardContent>
@@ -619,7 +619,7 @@ function PaymentStep({
         onClick={initiatePayment}
         disabled={isLoading}
         className="w-full shadow-xl shadow-blue-500/20"
-        data-testid="button-start-trial"
+        data-testid="button-subscribe-now"
       >
         {isLoading ? (
           <>
@@ -629,7 +629,7 @@ function PaymentStep({
         ) : (
           <>
             <CreditCard className="mr-2" />
-            Start Free Trial
+            Subscribe Now
           </>
         )}
       </Button>

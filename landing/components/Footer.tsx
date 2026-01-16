@@ -18,7 +18,7 @@ export const Footer: React.FC<FooterProps> = ({ onAuthClick, onViewChange }) => 
               href="/app/signup"
               className="rounded-full bg-gray-900 px-10 py-5 text-lg font-black text-white shadow-2xl transition-all hover:bg-black hover:scale-105 active:scale-95"
             >
-              Start your free trial
+              Get started today
             </a>
             <button 
               onClick={() => onViewChange('contact')}

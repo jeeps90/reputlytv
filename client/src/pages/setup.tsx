@@ -47,7 +47,7 @@ export default function SetupPage() {
     enabled: !!user,
   });
 
-  const isActive = subscriptionData?.status === "active" || subscriptionData?.status === "trialing";
+  const isActive = subscriptionData?.status === "active";
   const screenLimit = subscriptionData?.screenLimit ?? 0;
   const usedScreens = dashboardData?.totalScreens ?? 0;
   const canAddScreen = isActive && usedScreens < screenLimit;

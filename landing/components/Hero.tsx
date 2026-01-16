@@ -74,7 +74,7 @@ export const Hero: React.FC<HeroProps> = ({ onAuthClick }) => {
               href="/app/signup"
               className="group relative flex items-center gap-2 rounded-full bg-gray-900 px-8 py-4 text-lg font-semibold text-white transition-all hover:bg-black hover:shadow-2xl hover:shadow-blue-200 active:scale-95"
             >
-              Get started for free
+              Get started today
               <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
               <div className="border-beam" />
             </a>

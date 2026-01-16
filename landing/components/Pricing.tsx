@@ -62,9 +62,9 @@ export const Pricing: React.FC<PricingProps> = ({ onAuthClick }) => {
                  href="/app/signup"
                  className="w-full bg-white text-blue-600 py-5 rounded-2xl font-black text-lg hover:bg-gray-50 transition-all shadow-xl shadow-black/10 active:scale-[0.98] block text-center"
                >
-                 Get started for free
+                 Get started today
                </a>
-               <p className="text-center text-[10px] text-blue-200/60 mt-4 font-black uppercase tracking-[0.2em]">No credit card required</p>
+               <p className="text-center text-[10px] text-blue-200/60 mt-4 font-black uppercase tracking-[0.2em]">Cancel anytime</p>
             </div>
 
             {/* Features Column */}
