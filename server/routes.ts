@@ -3196,18 +3196,47 @@ export async function registerRoutes(
 
   app.get("/api/subscription/products", async (_req, res) => {
     try {
-      // Use environment variable price IDs directly for reliable pricing
-      // This avoids issues with Stripe sync not picking up new products
-      const monthlyPriceId = process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
-      const annualPriceId = process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+      
+      // Use environment-specific price IDs
+      // Development (TEST mode): Use STRIPE_CMS_* env vars with correct prices
+      // Production (LIVE mode): Use STRIPE_LIVE_* env vars (need to be set with LIVE mode prices)
+      let monthlyPriceId: string | undefined;
+      let annualPriceId: string | undefined;
+      let monthlyAmount: number;
+      let annualAmount: number;
+      
+      if (isProduction) {
+        // Production: Use LIVE mode price IDs (fallback to legacy if not set)
+        monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+        // Use legacy prices if LIVE-specific prices not configured
+        monthlyAmount = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID ? 999 : 999;
+        annualAmount = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID ? 9000 : 9000;
+      } else {
+        // Development: Use TEST mode price IDs
+        monthlyPriceId = process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+        monthlyAmount = 999; // $9.99
+        annualAmount = 9000; // $90.00
+      }
+      
+      console.log("SUBSCRIPTION_PRODUCTS_CONFIG", {
+        isProduction,
+        monthlyPriceId: monthlyPriceId?.substring(0, 20),
+        annualPriceId: annualPriceId?.substring(0, 20),
+      });
       
       if (!monthlyPriceId || !annualPriceId) {
-        console.error("Missing Stripe price environment variables");
+        console.error("Missing Stripe price environment variables", {
+          isProduction,
+          monthlyPriceId,
+          annualPriceId,
+        });
         return res.status(500).json({ message: "Stripe pricing not configured" });
       }
       
-      // Return hardcoded product with correct prices from env vars
-      // Prices: $9.99/month, $90/year (configured in Stripe)
+      // Return product with prices from env vars
       const products = [{
         id: process.env.STRIPE_CMS_MONTHLY_PRODUCT_ID || "cms_subscription",
         name: "Screen Subscription",
@@ -3216,14 +3245,14 @@ export async function registerRoutes(
         prices: [
           {
             id: monthlyPriceId,
-            unit_amount: 999, // $9.99
+            unit_amount: monthlyAmount,
             currency: "usd",
             recurring: { interval: "month" },
             active: true
           },
           {
             id: annualPriceId,
-            unit_amount: 9000, // $90.00
+            unit_amount: annualAmount,
             currency: "usd",
             recurring: { interval: "year" },
             active: true
@@ -3316,6 +3345,13 @@ export async function registerRoutes(
         cancelUrl: `${baseUrl}/subscription/cancel`,
       });
 
+      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+      console.log("STRIPE_CHECKOUT_ENVIRONMENT", {
+        isProduction,
+        replitDeployment: process.env.REPLIT_DEPLOYMENT,
+        priceIdPrefix: priceId?.substring(0, 15),
+      });
+
       const session = await stripeService.createCheckoutSession(
         customer.id as string,
         priceId,
@@ -3332,18 +3368,22 @@ export async function registerRoutes(
 
       res.json({ url: session.url });
     } catch (error: any) {
+      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
       console.error("STRIPE_CHECKOUT_ERROR", {
+        isProduction,
         message: error?.message,
         type: error?.type,
         code: error?.code,
         param: error?.param,
         statusCode: error?.statusCode,
+        raw: error?.raw?.message,
       });
       res.status(500).json({ 
         message: "Failed to create checkout session", 
         stripeMessage: error?.message,
         stripeCode: error?.code,
         stripeType: error?.type,
+        isProduction,
       });
     }
   });
