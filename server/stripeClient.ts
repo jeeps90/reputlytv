@@ -20,17 +20,30 @@ export function getStripeMode(): 'test' | 'live' {
   return cachedStripeMode;
 }
 
-// Validate that key matches mode
-function validateKeyModeMatch(secretKey: string, mode: 'test' | 'live') {
-  const keyPrefix = secretKey.substring(0, 7);
-  const isTestKey = secretKey.startsWith('sk_test');
-  const isLiveKey = secretKey.startsWith('sk_live');
+// Validate that keys match mode
+function validateKeyModeMatch(secretKey: string, publishableKey: string, mode: 'test' | 'live') {
+  const skPrefix = secretKey.substring(0, 7);
+  const pkPrefix = publishableKey.substring(0, 7);
+  const isTestSk = secretKey.startsWith('sk_test');
+  const isLiveSk = secretKey.startsWith('sk_live');
+  const isTestPk = publishableKey.startsWith('pk_test');
+  const isLivePk = publishableKey.startsWith('pk_live');
   
-  if (mode === 'test' && isLiveKey) {
-    throw new Error(`Stripe misconfigured: STRIPE_MODE=test but STRIPE_SECRET_KEY is live (${keyPrefix}...)`);
+  if (mode === 'test') {
+    if (isLiveSk) {
+      throw new Error(`Stripe misconfigured: STRIPE_MODE=test but STRIPE_SECRET_KEY is live (${skPrefix}...)`);
+    }
+    if (isLivePk) {
+      throw new Error(`Stripe misconfigured: STRIPE_MODE=test but STRIPE_PUBLISHABLE_KEY is live (${pkPrefix}...)`);
+    }
   }
-  if (mode === 'live' && isTestKey) {
-    throw new Error(`Stripe misconfigured: STRIPE_MODE=live but STRIPE_SECRET_KEY is test (${keyPrefix}...)`);
+  if (mode === 'live') {
+    if (isTestSk) {
+      throw new Error(`Stripe misconfigured: STRIPE_MODE=live but STRIPE_SECRET_KEY is test (${skPrefix}...)`);
+    }
+    if (isTestPk) {
+      throw new Error(`Stripe misconfigured: STRIPE_MODE=live but STRIPE_PUBLISHABLE_KEY is test (${pkPrefix}...)`);
+    }
   }
 }
 
@@ -89,8 +102,8 @@ async function getCredentials() {
   const secretKey = connectionSettings.settings.secret;
   const publishableKey = connectionSettings.settings.publishable;
   
-  // Validate key matches mode
-  validateKeyModeMatch(secretKey, stripeMode);
+  // Validate keys match mode
+  validateKeyModeMatch(secretKey, publishableKey, stripeMode);
 
   // Log key prefix to verify TEST vs LIVE mode (first 7 chars only for security)
   console.log("STRIPE_CREDENTIALS_LOADED", {

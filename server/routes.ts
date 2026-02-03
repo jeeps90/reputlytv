@@ -3211,8 +3211,9 @@ export async function registerRoutes(
         monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID;
         annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID;
       } else {
-        monthlyPriceId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
-        annualPriceId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+        // Test mode: only use STRIPE_TEST_* env vars (no fallback to avoid live/test mismatch)
+        monthlyPriceId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID;
       }
       
       console.log("SUBSCRIPTION_PRODUCTS_CONFIG", {
@@ -3222,15 +3223,16 @@ export async function registerRoutes(
       });
       
       if (!monthlyPriceId || !annualPriceId) {
+        const requiredEnvVars = stripeMode === 'live' 
+          ? ['STRIPE_LIVE_MONTHLY_PRICE_ID', 'STRIPE_LIVE_ANNUAL_PRICE_ID']
+          : ['STRIPE_TEST_MONTHLY_PRICE_ID', 'STRIPE_TEST_ANNUAL_PRICE_ID'];
         console.error("Missing Stripe price environment variables", {
           stripeMode,
           monthlyPriceId,
           annualPriceId,
-          envVarsChecked: stripeMode === 'live' 
-            ? ['STRIPE_LIVE_MONTHLY_PRICE_ID', 'STRIPE_LIVE_ANNUAL_PRICE_ID']
-            : ['STRIPE_TEST_MONTHLY_PRICE_ID', 'STRIPE_CMS_MONTHLY_PRICE_ID'],
+          requiredEnvVars,
         });
-        return res.status(500).json({ message: `Stripe pricing not configured for ${stripeMode} mode` });
+        return res.status(500).json({ message: `Stripe pricing not configured for ${stripeMode} mode. Set: ${requiredEnvVars.join(', ')}` });
       }
       
       // Return product with prices from env vars
@@ -3311,6 +3313,32 @@ export async function registerRoutes(
 
       const { getStripeMode } = await import('./stripeClient');
       const stripeMode = getStripeMode();
+      
+      // Validate priceId is in the allowed set for current stripeMode
+      let allowedPriceIds: string[];
+      if (stripeMode === 'live') {
+        allowedPriceIds = [
+          process.env.STRIPE_LIVE_MONTHLY_PRICE_ID,
+          process.env.STRIPE_LIVE_ANNUAL_PRICE_ID,
+        ].filter(Boolean) as string[];
+      } else {
+        allowedPriceIds = [
+          process.env.STRIPE_TEST_MONTHLY_PRICE_ID,
+          process.env.STRIPE_TEST_ANNUAL_PRICE_ID,
+        ].filter(Boolean) as string[];
+      }
+      
+      if (!allowedPriceIds.includes(priceId)) {
+        console.error("STRIPE_CHECKOUT_INVALID_PRICE", {
+          stripeMode,
+          priceId,
+          allowedPriceIds: allowedPriceIds.map(id => id?.substring(0, 15)),
+        });
+        return res.status(400).json({ 
+          message: `Invalid price ID for ${stripeMode} mode. Ensure you're using the correct pricing.`,
+          stripeMode,
+        });
+      }
       
       console.log("STRIPE_CHECKOUT_DEBUG_START", {
         stripeMode,
