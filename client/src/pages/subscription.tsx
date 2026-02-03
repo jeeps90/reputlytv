@@ -45,6 +45,15 @@ interface Product {
   }[];
 }
 
+interface ProductsResponse {
+  ok: boolean;
+  products: Product[];
+  reason?: string;
+  missing?: string[];
+  mode?: string;
+  message?: string;
+}
+
 type WizardStep = "screens" | "select_screens" | "billing" | "confirm";
 
 interface ScreenData {
@@ -70,7 +79,7 @@ export default function SubscriptionPage() {
     queryKey: ["/api/subscription/status"],
   });
 
-  const { data: productsData, isLoading: productsLoading } = useQuery<{ products: Product[] }>({
+  const { data: productsData, isLoading: productsLoading, refetch: refetchProducts } = useQuery<ProductsResponse>({
     queryKey: ["/api/subscription/products"],
   });
 
@@ -165,6 +174,62 @@ export default function SubscriptionPage() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  // Check for billing configuration error
+  const billingConfigError = productsData?.ok === false;
+  const billingConfigMode = productsData?.mode || 'unknown';
+  const billingMissingEnvVars = productsData?.missing || [];
+
+  // Show configuration error banner if billing is not configured
+  if (billingConfigError) {
+    return (
+      <div className="container max-w-4xl py-8 space-y-8">
+        <div className="text-center space-y-2">
+          <h1 className="text-3xl font-bold" data-testid="heading-subscription">Subscription</h1>
+          <p className="text-muted-foreground">
+            Manage your Exibit subscription
+          </p>
+        </div>
+
+        <Card className="border-orange-500/30 bg-orange-500/5">
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-4">
+              <div className="h-10 w-10 rounded-full bg-orange-500/10 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="h-5 w-5 text-orange-600" />
+              </div>
+              <div className="flex-1 space-y-3">
+                <div>
+                  <div className="font-medium text-lg">Billing Not Configured</div>
+                  <div className="text-sm text-muted-foreground mt-1">
+                    Billing isn't configured for <Badge variant="outline" className="mx-1">{billingConfigMode}</Badge> mode.
+                  </div>
+                </div>
+                {billingMissingEnvVars.length > 0 && (
+                  <div className="text-sm text-muted-foreground">
+                    <span className="font-medium">Missing environment variables:</span>
+                    <ul className="list-disc list-inside mt-1 space-y-1">
+                      {billingMissingEnvVars.map((envVar, index) => (
+                        <li key={index} className="text-xs font-mono">{envVar}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="pt-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => refetchProducts()}
+                    data-testid="button-refresh-billing"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }

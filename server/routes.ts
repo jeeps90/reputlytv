@@ -3347,6 +3347,7 @@ export async function registerRoutes(
       const stripeMode = getStripeMode();
       
       // Validate priceId is in the allowed set for current stripeMode
+      // Use same fallback logic as /api/subscription/products endpoint
       let allowedPriceIds: string[];
       if (stripeMode === 'live') {
         allowedPriceIds = [
@@ -3354,10 +3355,14 @@ export async function registerRoutes(
           process.env.STRIPE_LIVE_ANNUAL_PRICE_ID,
         ].filter(Boolean) as string[];
       } else {
-        allowedPriceIds = [
-          process.env.STRIPE_TEST_MONTHLY_PRICE_ID,
-          process.env.STRIPE_TEST_ANNUAL_PRICE_ID,
-        ].filter(Boolean) as string[];
+        // Test mode: use fallback chain for backward compatibility
+        const testMonthlyId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID 
+          || process.env.STRIPE_CMS_MONTHLY_PRICE_ID 
+          || process.env.STRIPE_MONTHLY_PRICE_ID;
+        const testAnnualId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID 
+          || process.env.STRIPE_CMS_ANNUAL_PRICE_ID 
+          || process.env.STRIPE_YEARLY_PRICE_ID;
+        allowedPriceIds = [testMonthlyId, testAnnualId].filter(Boolean) as string[];
       }
       
       if (!allowedPriceIds.includes(priceId)) {
