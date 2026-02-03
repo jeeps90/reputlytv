@@ -3206,20 +3206,12 @@ export async function registerRoutes(
       let monthlyAmount: number;
       let annualAmount: number;
       
-      if (isProduction) {
-        // Production: Use LIVE mode price IDs (fallback to legacy if not set)
-        monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
-        annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
-        // Use legacy prices if LIVE-specific prices not configured
-        monthlyAmount = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID ? 999 : 999;
-        annualAmount = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID ? 9000 : 9000;
-      } else {
-        // Development: Use TEST mode price IDs
-        monthlyPriceId = process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
-        annualPriceId = process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
-        monthlyAmount = 999; // $9.99
-        annualAmount = 9000; // $90.00
-      }
+      // Use LIVE price IDs for both production and development
+      // The Stripe integration connector handles TEST vs LIVE mode based on environment
+      monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+      annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+      monthlyAmount = 999; // $9.99
+      annualAmount = 9000; // $90.00
       
       console.log("SUBSCRIPTION_PRODUCTS_CONFIG", {
         isProduction,

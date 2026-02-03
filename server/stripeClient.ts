@@ -18,6 +18,12 @@ async function getCredentials() {
   const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
   const targetEnvironment = isProduction ? 'production' : 'development';
 
+  console.log("STRIPE_CREDENTIALS_FETCH", {
+    isProduction,
+    targetEnvironment,
+    hostname: hostname?.substring(0, 30),
+  });
+
   const url = new URL(`https://${hostname}/api/v2/connection`);
   url.searchParams.set('include_secrets', 'true');
   url.searchParams.set('connector_names', connectorName);
@@ -35,8 +41,20 @@ async function getCredentials() {
   connectionSettings = data.items?.[0];
 
   if (!connectionSettings || (!connectionSettings.settings.publishable || !connectionSettings.settings.secret)) {
+    console.error("STRIPE_CREDENTIALS_MISSING", {
+      targetEnvironment,
+      hasItems: !!data.items,
+      itemCount: data.items?.length,
+    });
     throw new Error(`Stripe ${targetEnvironment} connection not found`);
   }
+
+  // Log key prefix to verify TEST vs LIVE mode (first 7 chars only for security)
+  console.log("STRIPE_CREDENTIALS_LOADED", {
+    targetEnvironment,
+    publishableKeyPrefix: connectionSettings.settings.publishable?.substring(0, 7),
+    secretKeyPrefix: connectionSettings.settings.secret?.substring(0, 7),
+  });
 
   return {
     publishableKey: connectionSettings.settings.publishable,
