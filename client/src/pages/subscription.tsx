@@ -93,17 +93,21 @@ export default function SubscriptionPage() {
         priceId,
         quantity: 1,
       });
-      return response.json();
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.stripeMessage || data.message || "Checkout failed");
+      }
+      return data;
     },
     onSuccess: (data) => {
       if (data.url) {
         window.location.href = data.url;
       }
     },
-    onError: () => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
-        description: "Failed to create checkout session. Please try again.",
+        description: error.message || "Failed to create checkout session. Please try again.",
         variant: "destructive",
       });
     },
