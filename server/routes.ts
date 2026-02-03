@@ -3196,36 +3196,41 @@ export async function registerRoutes(
 
   app.get("/api/subscription/products", async (_req, res) => {
     try {
-      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+      const { getStripeMode } = await import('./stripeClient');
+      const stripeMode = getStripeMode();
       
-      // Use environment-specific price IDs
-      // Development (TEST mode): Use STRIPE_CMS_* env vars with correct prices
-      // Production (LIVE mode): Use STRIPE_LIVE_* env vars (need to be set with LIVE mode prices)
+      // Use STRIPE_MODE to determine which price IDs to use
+      // - STRIPE_MODE=test: Use STRIPE_TEST_* env vars (for testing with TEST mode Stripe keys)
+      // - STRIPE_MODE=live: Use STRIPE_LIVE_* env vars (for production with LIVE mode Stripe keys)
       let monthlyPriceId: string | undefined;
       let annualPriceId: string | undefined;
-      let monthlyAmount: number;
-      let annualAmount: number;
+      const monthlyAmount = 999; // $9.99
+      const annualAmount = 9000; // $90.00
       
-      // Use LIVE price IDs for both production and development
-      // The Stripe integration connector handles TEST vs LIVE mode based on environment
-      monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
-      annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
-      monthlyAmount = 999; // $9.99
-      annualAmount = 9000; // $90.00
+      if (stripeMode === 'live') {
+        monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID;
+      } else {
+        monthlyPriceId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID || process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID || process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+      }
       
       console.log("SUBSCRIPTION_PRODUCTS_CONFIG", {
-        isProduction,
+        stripeMode,
         monthlyPriceId: monthlyPriceId?.substring(0, 20),
         annualPriceId: annualPriceId?.substring(0, 20),
       });
       
       if (!monthlyPriceId || !annualPriceId) {
         console.error("Missing Stripe price environment variables", {
-          isProduction,
+          stripeMode,
           monthlyPriceId,
           annualPriceId,
+          envVarsChecked: stripeMode === 'live' 
+            ? ['STRIPE_LIVE_MONTHLY_PRICE_ID', 'STRIPE_LIVE_ANNUAL_PRICE_ID']
+            : ['STRIPE_TEST_MONTHLY_PRICE_ID', 'STRIPE_CMS_MONTHLY_PRICE_ID'],
         });
-        return res.status(500).json({ message: "Stripe pricing not configured" });
+        return res.status(500).json({ message: `Stripe pricing not configured for ${stripeMode} mode` });
       }
       
       // Return product with prices from env vars
@@ -3304,10 +3309,15 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Price ID is required" });
       }
 
+      const { getStripeMode } = await import('./stripeClient');
+      const stripeMode = getStripeMode();
+      
       console.log("STRIPE_CHECKOUT_DEBUG_START", {
+        stripeMode,
         env: process.env.NODE_ENV,
         domain: req.headers.origin,
         priceId,
+        priceIdPrefix: priceId?.substring(0, 15),
         quantity,
         organizationId,
         userEmail,
@@ -3337,11 +3347,9 @@ export async function registerRoutes(
         cancelUrl: `${baseUrl}/subscription/cancel`,
       });
 
-      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
       console.log("STRIPE_CHECKOUT_ENVIRONMENT", {
-        isProduction,
+        stripeMode,
         replitDeployment: process.env.REPLIT_DEPLOYMENT,
-        priceIdPrefix: priceId?.substring(0, 15),
       });
 
       const session = await stripeService.createCheckoutSession(
@@ -3360,22 +3368,31 @@ export async function registerRoutes(
 
       res.json({ url: session.url });
     } catch (error: any) {
-      const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+      const { getStripeMode } = await import('./stripeClient');
+      const stripeMode = getStripeMode();
       console.error("STRIPE_CHECKOUT_ERROR", {
-        isProduction,
+        stripeMode,
         message: error?.message,
         type: error?.type,
         code: error?.code,
         param: error?.param,
         statusCode: error?.statusCode,
         raw: error?.raw?.message,
+        stack: error?.stack?.substring(0, 500),
       });
-      res.status(500).json({ 
-        message: "Failed to create checkout session", 
+      
+      // Determine if this is a Stripe-specific error
+      const isStripeError = error?.type?.startsWith('Stripe') || error?.statusCode;
+      const statusCode = error?.statusCode || 500;
+      
+      res.status(statusCode).json({ 
+        message: isStripeError 
+          ? `Stripe error: ${error?.message}` 
+          : "Failed to create checkout session",
         stripeMessage: error?.message,
         stripeCode: error?.code,
         stripeType: error?.type,
-        isProduction,
+        stripeMode,
       });
     }
   });
