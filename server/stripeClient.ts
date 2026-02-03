@@ -1,6 +1,38 @@
 import Stripe from 'stripe';
 
 let connectionSettings: any;
+let cachedStripeMode: 'test' | 'live' | null = null;
+
+// Get Stripe mode from env var or detect from key prefix
+export function getStripeMode(): 'test' | 'live' {
+  if (cachedStripeMode) return cachedStripeMode;
+  
+  // Explicit STRIPE_MODE env var takes precedence
+  const explicitMode = process.env.STRIPE_MODE?.toLowerCase();
+  if (explicitMode === 'test' || explicitMode === 'live') {
+    cachedStripeMode = explicitMode;
+    return explicitMode;
+  }
+  
+  // Default based on REPLIT_DEPLOYMENT
+  const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+  cachedStripeMode = isProduction ? 'live' : 'test';
+  return cachedStripeMode;
+}
+
+// Validate that key matches mode
+function validateKeyModeMatch(secretKey: string, mode: 'test' | 'live') {
+  const keyPrefix = secretKey.substring(0, 7);
+  const isTestKey = secretKey.startsWith('sk_test');
+  const isLiveKey = secretKey.startsWith('sk_live');
+  
+  if (mode === 'test' && isLiveKey) {
+    throw new Error(`Stripe misconfigured: STRIPE_MODE=test but STRIPE_SECRET_KEY is live (${keyPrefix}...)`);
+  }
+  if (mode === 'live' && isTestKey) {
+    throw new Error(`Stripe misconfigured: STRIPE_MODE=live but STRIPE_SECRET_KEY is test (${keyPrefix}...)`);
+  }
+}
 
 async function getCredentials() {
   const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
@@ -14,11 +46,15 @@ async function getCredentials() {
     throw new Error('X_REPLIT_TOKEN not found for repl/depl');
   }
 
+  const stripeMode = getStripeMode();
   const connectorName = 'stripe';
   const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
-  const targetEnvironment = isProduction ? 'production' : 'development';
+  // Use 'production' connector environment for live mode, 'development' for test mode
+  const targetEnvironment = stripeMode === 'live' ? 'production' : 'development';
 
-  console.log("STRIPE_CREDENTIALS_FETCH", {
+  console.log("STRIPE_CONFIG_STARTUP", {
+    STRIPE_MODE: process.env.STRIPE_MODE || '(not set)',
+    detectedMode: stripeMode,
     isProduction,
     targetEnvironment,
     hostname: hostname?.substring(0, 30),
@@ -42,23 +78,31 @@ async function getCredentials() {
 
   if (!connectionSettings || (!connectionSettings.settings.publishable || !connectionSettings.settings.secret)) {
     console.error("STRIPE_CREDENTIALS_MISSING", {
+      stripeMode,
       targetEnvironment,
       hasItems: !!data.items,
       itemCount: data.items?.length,
     });
-    throw new Error(`Stripe ${targetEnvironment} connection not found`);
+    throw new Error(`Stripe ${targetEnvironment} connection not found. Ensure Stripe keys are configured for ${stripeMode} mode.`);
   }
+
+  const secretKey = connectionSettings.settings.secret;
+  const publishableKey = connectionSettings.settings.publishable;
+  
+  // Validate key matches mode
+  validateKeyModeMatch(secretKey, stripeMode);
 
   // Log key prefix to verify TEST vs LIVE mode (first 7 chars only for security)
   console.log("STRIPE_CREDENTIALS_LOADED", {
+    stripeMode,
     targetEnvironment,
-    publishableKeyPrefix: connectionSettings.settings.publishable?.substring(0, 7),
-    secretKeyPrefix: connectionSettings.settings.secret?.substring(0, 7),
+    publishableKeyPrefix: publishableKey?.substring(0, 7),
+    secretKeyPrefix: secretKey?.substring(0, 7),
   });
 
   return {
-    publishableKey: connectionSettings.settings.publishable,
-    secretKey: connectionSettings.settings.secret,
+    publishableKey,
+    secretKey,
   };
 }
 
