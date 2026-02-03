@@ -3199,40 +3199,72 @@ export async function registerRoutes(
       const { getStripeMode } = await import('./stripeClient');
       const stripeMode = getStripeMode();
       
-      // Use STRIPE_MODE to determine which price IDs to use
-      // - STRIPE_MODE=test: Use STRIPE_TEST_* env vars (for testing with TEST mode Stripe keys)
-      // - STRIPE_MODE=live: Use STRIPE_LIVE_* env vars (for production with LIVE mode Stripe keys)
+      // Resolve price IDs with fallback chain for backward compatibility
+      // Test mode: STRIPE_TEST_* -> STRIPE_CMS_* -> STRIPE_* (legacy)
+      // Live mode: STRIPE_LIVE_* only (no fallback to prevent mismatch)
       let monthlyPriceId: string | undefined;
       let annualPriceId: string | undefined;
       const monthlyAmount = 999; // $9.99
       const annualAmount = 9000; // $90.00
       
+      // Track which env vars exist for logging
+      const envVarStatus: Record<string, boolean> = {};
+      
       if (stripeMode === 'live') {
+        // Live mode: strict, no fallback
         monthlyPriceId = process.env.STRIPE_LIVE_MONTHLY_PRICE_ID;
         annualPriceId = process.env.STRIPE_LIVE_ANNUAL_PRICE_ID;
+        envVarStatus['STRIPE_LIVE_MONTHLY_PRICE_ID'] = !!process.env.STRIPE_LIVE_MONTHLY_PRICE_ID;
+        envVarStatus['STRIPE_LIVE_ANNUAL_PRICE_ID'] = !!process.env.STRIPE_LIVE_ANNUAL_PRICE_ID;
       } else {
-        // Test mode: only use STRIPE_TEST_* env vars (no fallback to avoid live/test mismatch)
-        monthlyPriceId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID;
-        annualPriceId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID;
+        // Test mode: fallback chain for backward compatibility
+        monthlyPriceId = process.env.STRIPE_TEST_MONTHLY_PRICE_ID 
+          || process.env.STRIPE_CMS_MONTHLY_PRICE_ID 
+          || process.env.STRIPE_MONTHLY_PRICE_ID;
+        annualPriceId = process.env.STRIPE_TEST_ANNUAL_PRICE_ID 
+          || process.env.STRIPE_CMS_ANNUAL_PRICE_ID 
+          || process.env.STRIPE_YEARLY_PRICE_ID;
+        
+        envVarStatus['STRIPE_TEST_MONTHLY_PRICE_ID'] = !!process.env.STRIPE_TEST_MONTHLY_PRICE_ID;
+        envVarStatus['STRIPE_CMS_MONTHLY_PRICE_ID'] = !!process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+        envVarStatus['STRIPE_MONTHLY_PRICE_ID'] = !!process.env.STRIPE_MONTHLY_PRICE_ID;
+        envVarStatus['STRIPE_TEST_ANNUAL_PRICE_ID'] = !!process.env.STRIPE_TEST_ANNUAL_PRICE_ID;
+        envVarStatus['STRIPE_CMS_ANNUAL_PRICE_ID'] = !!process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+        envVarStatus['STRIPE_YEARLY_PRICE_ID'] = !!process.env.STRIPE_YEARLY_PRICE_ID;
       }
       
-      console.log("SUBSCRIPTION_PRODUCTS_CONFIG", {
+      console.log("SUBSCRIPTION_PRODUCTS_ENDPOINT", {
         stripeMode,
-        monthlyPriceId: monthlyPriceId?.substring(0, 20),
-        annualPriceId: annualPriceId?.substring(0, 20),
+        monthlyPriceIdResolved: !!monthlyPriceId,
+        annualPriceIdResolved: !!annualPriceId,
+        monthlyPriceIdPrefix: monthlyPriceId?.substring(0, 10),
+        annualPriceIdPrefix: annualPriceId?.substring(0, 10),
+        envVarStatus,
       });
       
+      // If missing required price IDs, return structured error response (not 500)
       if (!monthlyPriceId || !annualPriceId) {
-        const requiredEnvVars = stripeMode === 'live' 
-          ? ['STRIPE_LIVE_MONTHLY_PRICE_ID', 'STRIPE_LIVE_ANNUAL_PRICE_ID']
-          : ['STRIPE_TEST_MONTHLY_PRICE_ID', 'STRIPE_TEST_ANNUAL_PRICE_ID'];
-        console.error("Missing Stripe price environment variables", {
+        const missing: string[] = [];
+        if (stripeMode === 'live') {
+          if (!monthlyPriceId) missing.push('STRIPE_LIVE_MONTHLY_PRICE_ID');
+          if (!annualPriceId) missing.push('STRIPE_LIVE_ANNUAL_PRICE_ID');
+        } else {
+          if (!monthlyPriceId) missing.push('STRIPE_TEST_MONTHLY_PRICE_ID (or STRIPE_CMS_MONTHLY_PRICE_ID, STRIPE_MONTHLY_PRICE_ID)');
+          if (!annualPriceId) missing.push('STRIPE_TEST_ANNUAL_PRICE_ID (or STRIPE_CMS_ANNUAL_PRICE_ID, STRIPE_YEARLY_PRICE_ID)');
+        }
+        
+        console.warn("SUBSCRIPTION_PRODUCTS_MISSING_ENV", {
           stripeMode,
-          monthlyPriceId,
-          annualPriceId,
-          requiredEnvVars,
+          missing,
         });
-        return res.status(500).json({ message: `Stripe pricing not configured for ${stripeMode} mode. Set: ${requiredEnvVars.join(', ')}` });
+        
+        return res.json({
+          ok: false,
+          reason: "missing_env",
+          missing,
+          mode: stripeMode,
+          products: [],
+        });
       }
       
       // Return product with prices from env vars
@@ -3259,10 +3291,10 @@ export async function registerRoutes(
         ]
       }];
       
-      res.json({ products });
+      res.json({ ok: true, products });
     } catch (error) {
       console.error("Get products error:", error);
-      res.status(500).json({ message: "Failed to get products" });
+      res.status(500).json({ ok: false, reason: "server_error", message: "Failed to get products", products: [] });
     }
   });
 
