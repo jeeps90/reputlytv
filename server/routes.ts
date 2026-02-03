@@ -3405,9 +3405,12 @@ export async function registerRoutes(
         orgName: org.name,
       });
 
-      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      // Use custom domain if available, otherwise fall back to REPLIT_DOMAINS
+      const domain = process.env.CUSTOM_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0];
+      const baseUrl = `https://${domain}`;
       console.log("STRIPE_CHECKOUT_URLS", {
         baseUrl,
+        customDomain: process.env.CUSTOM_DOMAIN,
         successUrl: `${baseUrl}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${baseUrl}/subscription/cancel`,
       });
@@ -3481,7 +3484,8 @@ export async function registerRoutes(
       else if (qty === 2) unitPrice = 6900;
       else unitPrice = 7900;
       
-      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      const domain = process.env.CUSTOM_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0];
+      const baseUrl = `https://${domain}`;
       
       const session = await stripeService.createOneTimeCheckoutSession({
         customerEmail: email.toLowerCase().trim(),
@@ -3570,7 +3574,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "No Stripe customer found" });
       }
 
-      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      const domain = process.env.CUSTOM_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0];
+      const baseUrl = `https://${domain}`;
       const session = await stripeService.createCustomerPortalSession(
         org.stripeCustomerId,
         `${baseUrl}/dashboard`
@@ -5270,7 +5275,8 @@ Product context (use naturally, don't recite):
       const monthlyPriceCents = 999; // $9.99
       const annualPriceCents = 9000; // $90/year per screen (= $7.50/month)
       
-      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+      const domain = process.env.CUSTOM_DOMAIN || process.env.REPLIT_DOMAINS?.split(',')[0];
+      const baseUrl = `https://${domain}`;
       
       // Create checkout session using Stripe API directly for dynamic pricing
       const { getUncachableStripeClient } = await import('./stripeClient');
