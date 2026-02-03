@@ -3196,7 +3196,41 @@ export async function registerRoutes(
 
   app.get("/api/subscription/products", async (_req, res) => {
     try {
-      const products = await stripeService.getProducts();
+      // Use environment variable price IDs directly for reliable pricing
+      // This avoids issues with Stripe sync not picking up new products
+      const monthlyPriceId = process.env.STRIPE_CMS_MONTHLY_PRICE_ID;
+      const annualPriceId = process.env.STRIPE_CMS_ANNUAL_PRICE_ID;
+      
+      if (!monthlyPriceId || !annualPriceId) {
+        console.error("Missing Stripe price environment variables");
+        return res.status(500).json({ message: "Stripe pricing not configured" });
+      }
+      
+      // Return hardcoded product with correct prices from env vars
+      // Prices: $9.99/month, $90/year (configured in Stripe)
+      const products = [{
+        id: process.env.STRIPE_CMS_MONTHLY_PRODUCT_ID || "cms_subscription",
+        name: "Screen Subscription",
+        description: "Monthly subscription per digital signage screen",
+        active: true,
+        prices: [
+          {
+            id: monthlyPriceId,
+            unit_amount: 999, // $9.99
+            currency: "usd",
+            recurring: { interval: "month" },
+            active: true
+          },
+          {
+            id: annualPriceId,
+            unit_amount: 9000, // $90.00
+            currency: "usd",
+            recurring: { interval: "year" },
+            active: true
+          }
+        ]
+      }];
+      
       res.json({ products });
     } catch (error) {
       console.error("Get products error:", error);
