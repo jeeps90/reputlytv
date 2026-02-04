@@ -397,6 +397,7 @@ export default function PlayerPage() {
   const [config, setConfig] = useState<PlayerConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [playbackCycle, setPlaybackCycle] = useState(0); // Force re-render for single-item playlists
   const [isLoading, setIsLoading] = useState(true);
   const [online, setOnline] = useState(isOnline());
   const [cachedMediaUrls, setCachedMediaUrls] = useState<Record<string, string>>({});
@@ -501,6 +502,8 @@ export default function PlayerPage() {
   const handleMediaComplete = useCallback(() => {
     if (config && config.playlist.length > 0) {
       setCurrentIndex((prev) => (prev + 1) % config.playlist.length);
+      // Increment cycle to force re-render even for single-item playlists
+      setPlaybackCycle((prev) => prev + 1);
     }
   }, [config]);
 
@@ -509,6 +512,7 @@ export default function PlayerPage() {
     console.warn("Media failed to load, skipping to next item");
     if (config && config.playlist.length > 0) {
       setCurrentIndex((prev) => (prev + 1) % config.playlist.length);
+      setPlaybackCycle((prev) => prev + 1);
     }
   }, [config]);
 
@@ -586,6 +590,7 @@ export default function PlayerPage() {
       <div style={rotationStyles} className="relative w-full h-full">
         {isVideo ? (
           <VideoPlayer 
+            key={`video-${currentIndex}-${playbackCycle}`}
             media={currentMedia} 
             cachedUrl={cachedUrl}
             onEnded={handleMediaComplete}
@@ -594,6 +599,7 @@ export default function PlayerPage() {
           />
         ) : (
           <ImagePlayer 
+            key={`image-${currentIndex}-${playbackCycle}`}
             media={currentMedia} 
             cachedUrl={cachedUrl}
             onComplete={handleMediaComplete}
