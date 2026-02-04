@@ -329,6 +329,7 @@ function ImagePlayer({
   screenToken,
   onError,
   displayDuration,
+  cycle,
 }: { 
   media: Media & { orderIndex: number }; 
   cachedUrl?: string | null;
@@ -336,33 +337,50 @@ function ImagePlayer({
   screenToken: string;
   onError: () => void;
   displayDuration?: number;
+  cycle: number;
 }) {
   const [loaded, setLoaded] = useState(false);
   const url = cachedUrl || media.url;
   const hasErrored = useRef(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const previousUrlRef = useRef<string | null>(null);
   
   // Use per-media displayDuration (in seconds) or fall back to default
   const durationMs = (displayDuration && displayDuration > 0) 
     ? displayDuration * 1000 
     : DEFAULT_IMAGE_DURATION;
 
+  // Track if URL changed (different media) vs just a cycle restart (same media)
+  const urlChanged = previousUrlRef.current !== url;
+  
   useEffect(() => {
-    setLoaded(false);
+    // Only reset loaded state if the URL actually changed
+    if (urlChanged) {
+      setLoaded(false);
+      previousUrlRef.current = url;
+    }
+    
     hasErrored.current = false;
     sendPlaybackEvent(screenToken, media.id, "start");
+    
+    // Clear any existing timer
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    
     timerRef.current = setTimeout(() => {
       if (!hasErrored.current) {
         sendPlaybackEvent(screenToken, media.id, "complete", Math.round(durationMs / 1000));
         onComplete();
       }
     }, durationMs);
+    
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [url, onComplete, screenToken, media.id, durationMs]);
+  }, [url, cycle, onComplete, screenToken, media.id, durationMs, urlChanged]);
 
   const handleError = useCallback(() => {
     console.error("Image error for media:", media.id, media.filenameOriginal);
@@ -599,13 +617,13 @@ export default function PlayerPage() {
           />
         ) : (
           <ImagePlayer 
-            key={`image-${currentIndex}-${playbackCycle}`}
             media={currentMedia} 
             cachedUrl={cachedUrl}
             onComplete={handleMediaComplete}
             screenToken={token!}
             onError={handleMediaError}
             displayDuration={currentMedia.displayDuration}
+            cycle={playbackCycle}
           />
         )}
         {tickerEnabled && tickerText && <ScrollingTicker text={tickerText} />}
