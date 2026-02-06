@@ -2411,13 +2411,22 @@ export async function registerRoutes(
           
           if (mediaItem.objectPath) {
             try {
-              // Generate signed URL valid for 6 hours for download
-              downloadUrl = await objectStorageService.getSignedReadUrl(mediaItem.objectPath, 21600);
-              // Compute MD5 checksum for integrity verification (uses 24-hour cache)
+              if (mediaItem.objectPath.startsWith("/objects/")) {
+                downloadUrl = await objectStorageService.getSignedReadUrl(mediaItem.objectPath, 21600);
+              } else if (isR2Configured()) {
+                downloadUrl = getPublicUrl(mediaItem.objectPath);
+              } else if (mediaItem.url) {
+                downloadUrl = mediaItem.url;
+              }
               checksum = await getMediaChecksum(mediaItem.objectPath);
             } catch (err) {
               console.error(`Failed to generate download URL for media ${mediaItem.id}:`, err);
+              if (mediaItem.url) {
+                downloadUrl = mediaItem.url;
+              }
             }
+          } else if (mediaItem.url) {
+            downloadUrl = mediaItem.url;
           }
 
           // Determine if media has scheduling
