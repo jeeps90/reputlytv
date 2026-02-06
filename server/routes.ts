@@ -32,7 +32,8 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2, downloadFromR2, uploadBufferToR2, configureR2Cors } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2, downloadFromR2, uploadBufferToR2, initiateMultipartUpload, uploadPart, completeMultipartUpload, abortMultipartUpload } from "./r2Storage";
+import express from "express";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -295,10 +296,6 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   const isProduction = process.env.NODE_ENV === "production";
-  
-  if (isR2Configured()) {
-    configureR2Cors().catch(err => console.warn("R2 CORS configuration failed:", err));
-  }
   
   if (isProduction) {
     app.set("trust proxy", 1);
@@ -1379,6 +1376,101 @@ export async function registerRoutes(
       console.error("Get upload URL error:", error);
       const message = error?.message || "Failed to get upload URL";
       return res.status(500).json({ message });
+    }
+  });
+
+  app.post("/api/media/upload-init", canManageContent, async (req, res) => {
+    const clientIp = getClientIp(req);
+    if (!checkRateLimit(`upload:${clientIp}`, 30, 60000)) {
+      return res.status(429).json({ message: "Too many upload requests." });
+    }
+
+    try {
+      const { filename, contentType } = req.body;
+      if (!filename || !contentType) {
+        return res.status(400).json({ message: "filename and contentType are required" });
+      }
+
+      const organizationId = req.session.organizationId;
+
+      if (!isR2Configured()) {
+        return res.status(400).json({ message: "Chunked upload requires R2 storage" });
+      }
+
+      const { uploadId, objectKey } = await initiateMultipartUpload(filename, contentType, organizationId);
+      return res.json({ uploadId, objectKey });
+    } catch (error: any) {
+      console.error("Upload init error:", error);
+      return res.status(500).json({ message: error?.message || "Failed to initiate upload" });
+    }
+  });
+
+  app.post("/api/media/upload-chunk", canManageContent, express.raw({ type: "application/octet-stream", limit: "10mb" }), async (req, res) => {
+    try {
+      const uploadId = req.headers["x-upload-id"] as string;
+      const objectKey = req.headers["x-object-key"] as string;
+      const partNumber = parseInt(req.headers["x-part-number"] as string, 10);
+
+      if (!uploadId || !objectKey || isNaN(partNumber)) {
+        return res.status(400).json({ message: "Missing required headers: x-upload-id, x-object-key, x-part-number" });
+      }
+
+      const body = req.body as Buffer;
+      if (!body || body.length === 0) {
+        return res.status(400).json({ message: "Empty chunk" });
+      }
+
+      const result = await uploadPart(objectKey, uploadId, partNumber, body);
+      return res.json(result);
+    } catch (error: any) {
+      console.error("Upload chunk error:", error);
+      return res.status(500).json({ message: error?.message || "Failed to upload chunk" });
+    }
+  });
+
+  app.post("/api/media/upload-complete", canManageContent, async (req, res) => {
+    try {
+      const { uploadId, objectKey, parts, filename, mimeType, size } = req.body;
+
+      if (!uploadId || !objectKey || !parts || !filename) {
+        return res.status(400).json({ message: "Missing required fields" });
+      }
+
+      await completeMultipartUpload(objectKey, uploadId, parts);
+
+      const organizationId = req.session.organizationId!;
+      const publicUrl = getPublicUrl(objectKey);
+
+      const correctMimeType = getCorrectMimeType(filename, mimeType || "application/octet-stream");
+
+      const isDocument = isDocumentMimeType(correctMimeType);
+      const isVideo = correctMimeType.startsWith("video/");
+      let mediaType: "image" | "video" | "document" = "image";
+      let processingStatus: "pending" | "ready" = "ready";
+
+      if (isDocument) {
+        mediaType = "document";
+        processingStatus = "pending";
+      } else if (isVideo) {
+        mediaType = "video";
+      }
+
+      const mediaItem = await storage.createMedia({
+        filenameOriginal: filename,
+        objectPath: objectKey,
+        url: publicUrl,
+        mimeType: correctMimeType,
+        sizeBytes: size || 0,
+        organizationId,
+        mediaType,
+        processingStatus,
+      });
+
+      console.log(`Media created via chunked upload: id=${mediaItem.id}, filename=${filename}, path=${objectKey}`);
+      return res.json(mediaItem);
+    } catch (error: any) {
+      console.error("Upload complete error:", error);
+      return res.status(500).json({ message: error?.message || "Failed to complete upload" });
     }
   });
 

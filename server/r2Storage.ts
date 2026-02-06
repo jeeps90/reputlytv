@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutBucketCorsCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutBucketCorsCommand, CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID, createHash } from "crypto";
 
@@ -375,4 +375,95 @@ export async function uploadBufferToR2(
     key,
     url: publicUrl,
   };
+}
+
+export async function initiateMultipartUpload(
+  originalFilename: string,
+  mimeType: string,
+  organizationId?: number | null
+): Promise<{ uploadId: string; objectKey: string }> {
+  const client = getR2Client();
+  const objectKey = generateMediaKey(originalFilename, organizationId);
+  
+  const command = new CreateMultipartUploadCommand({
+    Bucket: R2_BUCKET,
+    Key: objectKey,
+    ContentType: mimeType,
+  });
+  
+  const response = await client.send(command);
+  if (!response.UploadId) {
+    throw new Error("Failed to initiate multipart upload");
+  }
+  
+  console.log(`[R2] Multipart upload initiated: ${objectKey} (uploadId: ${response.UploadId})`);
+  return { uploadId: response.UploadId, objectKey };
+}
+
+export async function uploadPart(
+  objectKey: string,
+  uploadId: string,
+  partNumber: number,
+  body: Buffer
+): Promise<{ etag: string; partNumber: number }> {
+  const client = getR2Client();
+  
+  const command = new UploadPartCommand({
+    Bucket: R2_BUCKET,
+    Key: objectKey,
+    UploadId: uploadId,
+    PartNumber: partNumber,
+    Body: body,
+  });
+  
+  const response = await client.send(command);
+  if (!response.ETag) {
+    throw new Error(`Failed to upload part ${partNumber}`);
+  }
+  
+  console.log(`[R2] Part ${partNumber} uploaded for ${objectKey} (${body.length} bytes, ETag: ${response.ETag})`);
+  return { etag: response.ETag, partNumber };
+}
+
+export async function completeMultipartUpload(
+  objectKey: string,
+  uploadId: string,
+  parts: Array<{ etag: string; partNumber: number }>
+): Promise<{ key: string; url: string }> {
+  const client = getR2Client();
+  
+  const command = new CompleteMultipartUploadCommand({
+    Bucket: R2_BUCKET,
+    Key: objectKey,
+    UploadId: uploadId,
+    MultipartUpload: {
+      Parts: parts.map(p => ({
+        ETag: p.etag,
+        PartNumber: p.partNumber,
+      })),
+    },
+  });
+  
+  await client.send(command);
+  const publicUrl = `${getR2PublicBaseUrl()}/${objectKey}`;
+  console.log(`[R2] Multipart upload completed: ${objectKey}`);
+  return { key: objectKey, url: publicUrl };
+}
+
+export async function abortMultipartUpload(
+  objectKey: string,
+  uploadId: string
+): Promise<void> {
+  try {
+    const client = getR2Client();
+    const command = new AbortMultipartUploadCommand({
+      Bucket: R2_BUCKET,
+      Key: objectKey,
+      UploadId: uploadId,
+    });
+    await client.send(command);
+    console.log(`[R2] Multipart upload aborted: ${objectKey}`);
+  } catch (err) {
+    console.error(`[R2] Failed to abort multipart upload: ${objectKey}`, err);
+  }
 }

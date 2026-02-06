@@ -96,53 +96,83 @@ async function serverUpload(file: File, onProgress?: (progress: number) => void)
   });
 }
 
+const CHUNK_SIZE = 8 * 1024 * 1024; // 8MB chunks
+
 async function uploadFileToServer(file: File, onProgress?: (progress: number) => void): Promise<Media> {
   const effectiveMimeType = getEffectiveMimeType(file);
 
+  if (file.size <= CHUNK_SIZE) {
+    return serverUpload(file, onProgress);
+  }
+
   try {
-    const urlRes = await fetch("/api/objects/upload", {
+    const initRes = await fetch("/api/media/upload-init", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ contentType: effectiveMimeType, filename: file.name }),
+      body: JSON.stringify({ filename: file.name, contentType: effectiveMimeType }),
     });
-    if (!urlRes.ok) {
-      throw new Error(`Failed to get upload URL: ${urlRes.status}`);
+    if (!initRes.ok) {
+      const err = await initRes.json().catch(() => ({}));
+      throw new Error(err.message || `Init failed: ${initRes.status}`);
     }
-    const { uploadURL, objectPath } = await urlRes.json();
+    const { uploadId, objectKey } = await initRes.json();
 
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.upload.addEventListener("progress", (e) => {
-        if (e.lengthComputable && onProgress) {
-          const progress = Math.round((e.loaded / e.total) * 100);
-          onProgress(progress);
-        }
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    const parts: Array<{ etag: string; partNumber: number }> = [];
+
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * CHUNK_SIZE;
+      const end = Math.min(start + CHUNK_SIZE, file.size);
+      const chunk = file.slice(start, end);
+      const chunkBuffer = await chunk.arrayBuffer();
+
+      const chunkRes = await fetch("/api/media/upload-chunk", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "x-upload-id": uploadId,
+          "x-object-key": objectKey,
+          "x-part-number": String(i + 1),
+        },
+        credentials: "include",
+        body: chunkBuffer,
       });
-      xhr.addEventListener("load", () => {
-        if (xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(`Direct upload failed with status ${xhr.status}`));
-        }
-      });
-      xhr.addEventListener("error", () => {
-        reject(new Error("Direct upload failed - network error"));
-      });
-      xhr.open("PUT", uploadURL);
-      xhr.setRequestHeader("Content-Type", effectiveMimeType || "application/octet-stream");
-      xhr.send(file);
+
+      if (!chunkRes.ok) {
+        throw new Error(`Chunk ${i + 1} upload failed: ${chunkRes.status}`);
+      }
+
+      const partResult = await chunkRes.json();
+      parts.push(partResult);
+
+      if (onProgress) {
+        onProgress(Math.round(((i + 1) / totalChunks) * 95));
+      }
+    }
+
+    const completeRes = await fetch("/api/media/upload-complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        uploadId,
+        objectKey,
+        parts,
+        filename: file.name,
+        mimeType: effectiveMimeType,
+        size: file.size,
+      }),
     });
 
-    const media = await confirmUpload({
-      objectPath,
-      filename: file.name,
-      mimeType: effectiveMimeType,
-      size: file.size,
-    });
-    return media;
-  } catch (directError) {
-    console.warn("Direct R2 upload failed, falling back to server upload:", directError);
+    if (!completeRes.ok) {
+      throw new Error("Failed to complete chunked upload");
+    }
+
+    if (onProgress) onProgress(100);
+    return await completeRes.json();
+  } catch (chunkedError) {
+    console.warn("Chunked upload failed, trying direct upload:", chunkedError);
     return serverUpload(file, onProgress);
   }
 }
