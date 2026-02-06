@@ -2404,7 +2404,7 @@ export async function registerRoutes(
       }
 
       // Build playlist with download URLs
-      console.log(`[DEVICE-SYNC] Token=${screenToken} Screen=${screen.id} PlaylistSize=${expandedPlaylistForDevice.length}`);
+      console.log(`[DEVICE-SYNC] Token=${token} Screen=${screen.id} PlaylistSize=${expandedPlaylistForDevice.length}`);
       const playlistWithUrls = await Promise.all(
         expandedPlaylistForDevice.map(async (mediaItem, index) => {
           let downloadUrl = "";
