@@ -2403,7 +2403,8 @@ export async function registerRoutes(
         }
       }
 
-      // Build playlist with download URLs (signed URLs valid for 6 hours)
+      // Build playlist with download URLs
+      console.log(`[DEVICE-SYNC] Token=${screenToken} Screen=${screen.id} PlaylistSize=${expandedPlaylistForDevice.length}`);
       const playlistWithUrls = await Promise.all(
         expandedPlaylistForDevice.map(async (mediaItem, index) => {
           let downloadUrl = "";
@@ -2419,14 +2420,16 @@ export async function registerRoutes(
                 downloadUrl = mediaItem.url;
               }
               checksum = await getMediaChecksum(mediaItem.objectPath);
+              console.log(`[DEVICE-SYNC] Media ${mediaItem.id}: url=${downloadUrl.substring(0, 80)}... checksum=${checksum}`);
             } catch (err) {
-              console.error(`Failed to generate download URL for media ${mediaItem.id}:`, err);
+              console.error(`[DEVICE-SYNC] Failed to generate download URL for media ${mediaItem.id}:`, err);
               if (mediaItem.url) {
                 downloadUrl = mediaItem.url;
               }
             }
           } else if (mediaItem.url) {
             downloadUrl = mediaItem.url;
+            console.log(`[DEVICE-SYNC] Media ${mediaItem.id}: using stored url=${downloadUrl.substring(0, 80)}...`);
           }
 
           // Determine if media has scheduling
