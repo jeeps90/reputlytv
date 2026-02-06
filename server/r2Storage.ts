@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutBucketCorsCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID, createHash } from "crypto";
 
@@ -177,17 +177,40 @@ export function clearChecksumCache(): void {
   checksumCache.clear();
 }
 
+export async function configureR2Cors(): Promise<void> {
+  const client = getR2Client();
+  const command = new PutBucketCorsCommand({
+    Bucket: R2_BUCKET,
+    CORSConfiguration: {
+      CORSRules: [
+        {
+          AllowedOrigins: ["*"],
+          AllowedMethods: ["GET", "PUT", "HEAD"],
+          AllowedHeaders: ["*"],
+          ExposeHeaders: ["ETag"],
+          MaxAgeSeconds: 3600,
+        },
+      ],
+    },
+  });
+  await client.send(command);
+  console.log("[R2] CORS configuration applied successfully");
+}
+
 // Generate a presigned URL for direct client upload to R2
 export async function getPresignedUploadUrl(
   organizationId?: number | null,
-  expiresIn: number = 900 // 15 minutes
+  expiresIn: number = 900,
+  contentType?: string,
+  filename?: string
 ): Promise<{ uploadUrl: string; objectKey: string; publicUrl: string }> {
   const client = getR2Client();
-  const objectKey = generateMediaKey("upload", organizationId);
+  const objectKey = generateMediaKey(filename || "upload", organizationId);
   
   const command = new PutObjectCommand({
     Bucket: R2_BUCKET,
     Key: objectKey,
+    ...(contentType ? { ContentType: contentType } : {}),
   });
   
   const uploadUrl = await getSignedUrl(client, command, { expiresIn });

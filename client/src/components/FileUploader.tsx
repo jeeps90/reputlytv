@@ -54,8 +54,7 @@ function getFileIcon(mimeType: string) {
   return File;
 }
 
-// Server-side upload - bypasses CORS issues with cloud storage
-async function uploadFileToServer(file: File, onProgress?: (progress: number) => void): Promise<Media> {
+async function serverUpload(file: File, onProgress?: (progress: number) => void): Promise<Media> {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     formData.append("file", file);
@@ -95,6 +94,57 @@ async function uploadFileToServer(file: File, onProgress?: (progress: number) =>
     xhr.withCredentials = true;
     xhr.send(formData);
   });
+}
+
+async function uploadFileToServer(file: File, onProgress?: (progress: number) => void): Promise<Media> {
+  const effectiveMimeType = getEffectiveMimeType(file);
+
+  try {
+    const urlRes = await fetch("/api/objects/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ contentType: effectiveMimeType, filename: file.name }),
+    });
+    if (!urlRes.ok) {
+      throw new Error(`Failed to get upload URL: ${urlRes.status}`);
+    }
+    const { uploadURL, objectPath } = await urlRes.json();
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable && onProgress) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          onProgress(progress);
+        }
+      });
+      xhr.addEventListener("load", () => {
+        if (xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Direct upload failed with status ${xhr.status}`));
+        }
+      });
+      xhr.addEventListener("error", () => {
+        reject(new Error("Direct upload failed - network error"));
+      });
+      xhr.open("PUT", uploadURL);
+      xhr.setRequestHeader("Content-Type", effectiveMimeType || "application/octet-stream");
+      xhr.send(file);
+    });
+
+    const media = await confirmUpload({
+      objectPath,
+      filename: file.name,
+      mimeType: effectiveMimeType,
+      size: file.size,
+    });
+    return media;
+  } catch (directError) {
+    console.warn("Direct R2 upload failed, falling back to server upload:", directError);
+    return serverUpload(file, onProgress);
+  }
 }
 
 async function confirmUpload(data: {

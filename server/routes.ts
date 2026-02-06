@@ -32,7 +32,7 @@ import {
 } from "@shared/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2, downloadFromR2, uploadBufferToR2 } from "./r2Storage";
+import { getMediaChecksum, getPresignedUploadUrl, objectExists, isR2Configured, getPublicUrl, uploadMediaToR2, uploadApkToR2, deleteApkFromR2, downloadFromR2, uploadBufferToR2, configureR2Cors } from "./r2Storage";
 
 const MIME_TYPE_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -295,6 +295,10 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   const isProduction = process.env.NODE_ENV === "production";
+  
+  if (isR2Configured()) {
+    configureR2Cors().catch(err => console.warn("R2 CORS configuration failed:", err));
+  }
   
   if (isProduction) {
     app.set("trust proxy", 1);
@@ -1359,9 +1363,10 @@ export async function registerRoutes(
     try {
       const organizationId = req.session.organizationId;
       
-      // Use R2 for production (R2 is configured) - Replit object storage sidecar not available in production
+      const { contentType, filename } = req.body || {};
+      
       if (isR2Configured()) {
-        const { uploadUrl, objectKey, publicUrl } = await getPresignedUploadUrl(organizationId);
+        const { uploadUrl, objectKey, publicUrl } = await getPresignedUploadUrl(organizationId, 900, contentType, filename);
         console.log("R2 Upload URL generated:", objectKey);
         return res.json({ uploadURL: uploadUrl, objectPath: objectKey, publicUrl });
       }
