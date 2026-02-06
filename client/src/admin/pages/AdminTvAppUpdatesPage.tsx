@@ -630,23 +630,29 @@ export default function TvAppUpdatesPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
+                        <span className="text-xs text-muted-foreground font-mono truncate max-w-[140px]" title={`${window.location.origin}/d/${version.versionCode}`}>
+                          /d/{version.versionCode}
+                        </span>
                         <Button
                           variant="ghost"
                           size="icon"
                           onClick={() => {
-                            navigator.clipboard.writeText(version.apkUrl);
+                            const domain = window.location.hostname === 'localhost' 
+                              ? window.location.origin 
+                              : 'https://exibit.tv';
+                            navigator.clipboard.writeText(`${domain}/d/${version.versionCode}`);
                             toast({
                               title: "Copied!",
-                              description: "APK URL copied to clipboard",
+                              description: "Short download URL copied to clipboard",
                             });
                           }}
-                          title="Copy APK URL"
+                          title="Copy short download URL"
                           data-testid={`button-copy-url-${version.id}`}
                         >
                           <Copy className="w-4 h-4" />
                         </Button>
                         <a
-                          href={version.apkUrl}
+                          href={`/d/${version.versionCode}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           title="Download APK"

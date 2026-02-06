@@ -2162,6 +2162,26 @@ export async function registerRoutes(
     }
   });
 
+  // Short APK download redirect: /d/<versionCode> → R2 URL
+  app.get("/d/:versionCode", async (req, res) => {
+    try {
+      const versionCode = parseInt(req.params.versionCode);
+      if (isNaN(versionCode)) {
+        return res.status(404).send("Not found");
+      }
+      
+      const version = await storage.getTvAppVersionByCode(versionCode);
+      if (!version) {
+        return res.status(404).send("Version not found");
+      }
+      
+      return res.redirect(302, version.apkUrl);
+    } catch (error) {
+      console.error("APK download redirect error:", error);
+      return res.status(500).send("Internal server error");
+    }
+  });
+
   app.get("/api/player-config/:token", async (req, res) => {
     const clientIp = getClientIp(req);
     
