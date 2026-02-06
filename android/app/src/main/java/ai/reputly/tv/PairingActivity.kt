@@ -213,6 +213,12 @@ class PairingActivity : Activity() {
                 showStep(5)
                 displayFinishScreen()
                 startPlaybackButton.requestFocus()
+                handler.postDelayed({
+                    if (!isFinishing) {
+                        Log.d(TAG, "Auto-launching player after setup complete")
+                        launchPlayerActivity()
+                    }
+                }, 3000)
             }
             else -> showStep(step)
         }
