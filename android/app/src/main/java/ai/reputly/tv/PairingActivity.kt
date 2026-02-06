@@ -340,8 +340,8 @@ class PairingActivity : Activity() {
                     Toast.makeText(this, "Connected to ${response.screen?.name ?: "screen"}", Toast.LENGTH_SHORT).show()
                     
                     handler.postDelayed({
-                        goToStep(3)
-                    }, 1000)
+                        goToStep(4)
+                    }, 1500)
                 } else {
                     Log.e(TAG, "No screen token in pairing response")
                     showError("Pairing incomplete. Please try again.")
@@ -600,17 +600,16 @@ class PairingActivity : Activity() {
                         startSetupButton.requestFocus()
                         return true
                     }
-                    3 -> {
-                        showStep(2)
-                        return true
-                    }
-                    4 -> {
-                        showStep(3)
-                        networkContinueButton.requestFocus()
-                        return true
-                    }
-                    5 -> {
-                        launchPlayerActivity()
+                    3, 4, 5 -> {
+                        if (ScreenPreferences.hasScreenId(this)) {
+                            Log.d(TAG, "Back pressed on step $currentStep with screen ID - launching player")
+                            launchPlayerActivity()
+                        } else {
+                            Log.d(TAG, "Back pressed on step $currentStep without screen ID - restarting setup")
+                            stopPairingPolling()
+                            showStep(1)
+                            startSetupButton.requestFocus()
+                        }
                         return true
                     }
                 }

@@ -4338,6 +4338,19 @@ export async function registerRoutes(
       }
 
       if (pairing.status === "paired") {
+        if (pairing.screenId) {
+          const existingScreen = await storage.getScreen(pairing.screenId);
+          if (existingScreen) {
+            return res.json({
+              success: true,
+              screenId: existingScreen.id,
+              screenName: existingScreen.name,
+              screenToken: existingScreen.token,
+              deviceId: pairing.deviceId,
+              alreadyPaired: true,
+            });
+          }
+        }
         return res.status(400).json({ message: "This code has already been used" });
       }
 
