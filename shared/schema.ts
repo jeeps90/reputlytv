@@ -63,7 +63,7 @@ export const processingStages = [
 ] as const;
 export type ProcessingStage = typeof processingStages[number];
 
-export const appUpdateStatuses = ["up_to_date", "update_available", "downloading", "installing", "failed", "updated"] as const;
+export const appUpdateStatuses = ["up_to_date", "update_available", "downloading", "downloading_pending_install", "installing", "installed_on_reboot", "failed", "updated"] as const;
 export type AppUpdateStatus = typeof appUpdateStatuses[number];
 
 export const screens = pgTable("screens", {
@@ -94,6 +94,7 @@ export const screens = pgTable("screens", {
   lastUpdateCheckAt: timestamp("last_update_check_at"),
   lastUpdateStatus: text("last_update_status").$type<AppUpdateStatus>(),
   lastUpdateError: text("last_update_error"),
+  isCanary: boolean("is_canary").default(false).notNull(),
   tickerEnabled: boolean("ticker_enabled").default(false).notNull(),
   tickerText: text("ticker_text"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -631,6 +632,8 @@ export const auditLogActions = [
   "screen.token_rotated",
   "screen.disabled",
   "screen.enabled",
+  "screen.canary_enabled",
+  "screen.canary_disabled",
   "screen.force_sync",
   "user.login",
   "user.login_failed",

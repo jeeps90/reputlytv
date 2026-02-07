@@ -5029,15 +5029,41 @@ Product context (use naturally, don't recite):
         lastUpdateCheckAt: new Date(),
       });
       
-      // Check rollout eligibility
-      const { eligible, hashValue } = isScreenEligibleForRollout(screen.id, latestVersion.rolloutPercentage);
-      
       // Check if screen needs update
       const currentVersionCode = screen.appVersionCode || 0;
-      const shouldUpdate = eligible && latestVersion.versionCode > currentVersionCode;
+      const needsUpdate = latestVersion.versionCode > currentVersionCode;
       
-      // Log the update decision
-      console.log(`[TV OTA] Update check for screen ${screen.id}: bucket=${hashValue}, rollout=${latestVersion.rolloutPercentage}%, eligible=${eligible}, currentVersion=${currentVersionCode}, latestVersion=${latestVersion.versionCode}, returning=${shouldUpdate ? 'update' : '204'}`);
+      if (!needsUpdate) {
+        console.log(`[TV OTA] Screen ${screen.id} already up to date (current=${currentVersionCode}, latest=${latestVersion.versionCode})`);
+        return res.status(204).send();
+      }
+      
+      // Canary devices bypass rollout percentage
+      const isCanary = !!(screen as any).isCanary;
+      let shouldUpdate = false;
+      let reason = "";
+      
+      if (isCanary) {
+        shouldUpdate = true;
+        reason = "CANARY_BYPASS_ROLLOUT";
+      } else {
+        const { eligible, hashValue } = isScreenEligibleForRollout(screen.id, latestVersion.rolloutPercentage);
+        shouldUpdate = eligible;
+        reason = eligible ? `ROLLOUT_ELIGIBLE (bucket=${hashValue}, rollout=${latestVersion.rolloutPercentage}%)` : `ROLLOUT_NOT_ELIGIBLE (bucket=${hashValue}, rollout=${latestVersion.rolloutPercentage}%)`;
+      }
+      
+      // Log the update decision with canary info
+      console.log(`[TV OTA] Update check for screen ${screen.id}: isCanary=${isCanary}, reason=${reason}, currentVersion=${currentVersionCode}, latestVersion=${latestVersion.versionCode}, returning=${shouldUpdate ? 'update' : '204'}`);
+      
+      // Log canary bypass event
+      if (isCanary && shouldUpdate) {
+        await storage.createAppUpdateEvent({
+          screenId: screen.id,
+          status: "update_available",
+          versionCode: latestVersion.versionCode,
+          error: "CANARY_BYPASS_ROLLOUT",
+        });
+      }
       
       if (!shouldUpdate) {
         return res.status(204).send();

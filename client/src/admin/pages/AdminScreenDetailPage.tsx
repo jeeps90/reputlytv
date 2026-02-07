@@ -1,10 +1,11 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
-import { ArrowLeft, Monitor, Wifi, WifiOff, RefreshCw, Power, PowerOff, Building2, Smartphone } from "lucide-react";
+import { ArrowLeft, Monitor, Wifi, WifiOff, RefreshCw, Power, PowerOff, Building2, Smartphone, Bird } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { format } from "date-fns";
@@ -16,6 +17,7 @@ interface ScreenDetail {
   token: string;
   isActive: boolean;
   isOnline: boolean;
+  isCanary: boolean;
   isPaired: boolean;
   pairedAt: string | null;
   lastHeartbeat: string | null;
@@ -85,6 +87,19 @@ export default function AdminScreenDetailPage() {
     },
   });
 
+  const canaryMutation = useMutation({
+    mutationFn: async (isCanary: boolean) => {
+      await apiRequest("POST", `/api/admin/screens/${screenId}/canary`, { isCanary });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/screens", screenId] });
+      toast({ title: screen?.isCanary ? "Canary status removed" : "Screen marked as canary" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update canary status", variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-6 space-y-6">
@@ -125,6 +140,9 @@ export default function AdminScreenDetailPage() {
               <h1 className="text-3xl font-bold tracking-tight">{screen.name}</h1>
               {!screen.isActive && (
                 <Badge variant="secondary">Disabled</Badge>
+              )}
+              {screen.isCanary && (
+                <Badge variant="outline" className="text-amber-600 border-amber-600 dark:text-amber-400 dark:border-amber-400">Canary</Badge>
               )}
             </div>
             <p className="text-muted-foreground font-mono">{screen.token}</p>
@@ -306,6 +324,18 @@ export default function AdminScreenDetailPage() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Created</span>
               <span className="text-sm">{format(new Date(screen.createdAt), "PPP")}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Bird className="w-4 h-4" />
+                Canary Device
+              </span>
+              <Switch
+                checked={screen.isCanary}
+                onCheckedChange={(checked) => canaryMutation.mutate(checked)}
+                disabled={canaryMutation.isPending}
+                data-testid="switch-canary"
+              />
             </div>
           </div>
         </CardContent>

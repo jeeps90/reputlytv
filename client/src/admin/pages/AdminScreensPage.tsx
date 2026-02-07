@@ -30,6 +30,7 @@ interface AdminScreen {
   token: string;
   isActive: boolean;
   isOnline: boolean;
+  isCanary: boolean;
   isPaired: boolean;
   lastHeartbeat: string | null;
   organizationId: number | null;
@@ -189,6 +190,9 @@ export default function AdminScreensPage() {
                             {screen.name}
                             {!screen.isActive && (
                               <Badge variant="secondary">Disabled</Badge>
+                            )}
+                            {screen.isCanary && (
+                              <Badge variant="outline" className="text-amber-600 border-amber-600 dark:text-amber-400 dark:border-amber-400">Canary</Badge>
                             )}
                           </div>
                           <div className="text-xs text-muted-foreground font-mono">{screen.token}</div>

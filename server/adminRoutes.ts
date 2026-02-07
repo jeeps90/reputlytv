@@ -370,6 +370,36 @@ router.post("/screens/:id/enable", requirePermission("screens.write"), async (re
   }
 });
 
+router.post("/screens/:id/canary", requirePermission("screens.write"), async (req: Request, res: Response) => {
+  try {
+    const screenId = parseInt(req.params.id, 10);
+    const screen = await storage.getScreen(screenId);
+    
+    if (!screen) {
+      return res.status(404).json({ message: "Screen not found" });
+    }
+    
+    const { isCanary } = req.body;
+    if (typeof isCanary !== "boolean") {
+      return res.status(400).json({ message: "isCanary must be a boolean" });
+    }
+    
+    await storage.updateScreen(screenId, { isCanary });
+    
+    await logAdminAction(req, isCanary ? "screen.canary_enabled" : "screen.canary_disabled", {
+      targetType: "screen",
+      targetId: String(screenId),
+      targetName: screen.name,
+      organizationId: screen.organizationId,
+    });
+    
+    return res.json({ message: isCanary ? "Screen marked as canary" : "Screen removed from canary" });
+  } catch (error) {
+    console.error("Toggle canary error:", error);
+    return res.status(500).json({ message: "Failed to toggle canary status" });
+  }
+});
+
 router.get("/tickets", requirePermission("tickets.read"), async (req: Request, res: Response) => {
   try {
     const { status, priority, category, assignedTo, page, limit } = req.query;
